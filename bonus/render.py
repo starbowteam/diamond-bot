@@ -305,6 +305,98 @@ def render_daily_deal(user_id, balance, deal, hours_left):
     return buf
 
 # ═══════════════════════════════════════════════════
+# ЭКРАН 1.1: ПОКУПКА ПО АКЦИИ ОФОРМЛЕНА
+# ═══════════════════════════════════════════════════
+def _int(value, fallback=0) -> int:
+    for v in (value, fallback):
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            continue
+    return 0
+
+def render_deal_success(user_id, deal, outcome):
+    """Подтверждение покупки по акции дня: товар, списанная сумма, выгода."""
+    img, d = _canvas("покупка по акции")
+    deal = deal or {}
+    outcome = outcome or {}
+    item = deal.get("item_data") or {}
+
+    name = str(outcome.get("name") or item.get("name") or "Товар")
+    cat = str(item.get("category") or deal.get("category_label") or "Акция дня")
+    price = _int(outcome.get("price"), deal.get("new_price"))
+    orig = _int(deal.get("original_price"), price)
+    disc = _int(deal.get("discount"), 0)
+    role_name = str(outcome.get("role_name") or "")
+
+    color = GREEN
+
+    # ── Баннер «успешно»
+    bx1, by1, bx2, by2 = 60, 180, W - 60, 470
+    _grad(img, (bx1, by1, bx2, by2), color, color, alpha=40, radius=24)
+    d.rounded_rectangle((bx1, by1, bx2, by2), radius=24,
+                        outline=_lighten(color, 0.3) + (255,), width=3)
+
+    cx, cy, r = 250, 325, 92
+    _alpha(img, (cx - r, cy - r, cx + r, cy + r), color, alpha=45, radius=r)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color + (255,), width=4)
+    _icon(d, cx, cy, I_CHECK, 104, TEXT)
+
+    tx = 400
+    d.text((tx, by1 + 54), "ПОКУПКА ОФОРМЛЕНА", font=_font(20), fill=color)
+    name_font = _font(60)
+    d.text((tx, by1 + 92), _el(d, name, name_font, bx2 - 60 - tx), font=name_font, fill=TEXT)
+    d.text((tx, by1 + 178), cat, font=_font(24), fill=TEXT_SOFT)
+    if role_name:
+        d.text((tx, by1 + 216), f"Роль: {role_name}", font=_font(20), fill=MUTED)
+
+    # ── Сколько списано
+    cx1, cy1, cx2, cy2 = 60, 510, W - 60, 862
+    d.rounded_rectangle((cx1, cy1, cx2, cy2), radius=24,
+                        fill=INNER_BG + (255,), outline=STACK_BRD + (255,), width=3)
+
+    d.text((cx1 + 44, cy1 + 38), "СПИСАНО С БАЛАНСА", font=_font(16), fill=MUTED)
+
+    price_str = str(price)
+    pf = _font(120)
+    d.text((cx1 + 44, cy1 + 74), price_str, font=pf, fill=GREEN)
+    pw = _tw(d, price_str, pf)
+    d.text((cx1 + 44 + pw + 18, cy1 + 74 + pf.size - 52), "DC", font=_font(44), fill=GREEN)
+
+    if orig > price > 0:
+        old_str = f"{orig} DC"
+        of = _font(44)
+        ow = _tw(d, old_str, of)
+        ox = cx2 - 60 - ow
+        d.text((ox, cy1 + 96), old_str, font=of, fill=DIM)
+        d.line((ox, cy1 + 124, ox + ow, cy1 + 124), fill=DIM, width=3)
+
+    if disc > 0:
+        pill = f"−{disc}%"
+        pf2 = _font(34)
+        pw2 = _tw(d, pill, pf2)
+        px1 = cx2 - 60 - pw2 - 56
+        py1 = cy1 + 200
+        d.rounded_rectangle((px1, py1, cx2 - 60, py1 + 74), radius=18,
+                            fill=(30, 30, 36) + (255,), outline=GOLD + (255,), width=2)
+        d.text((px1 + 28, py1 + 16), pill, font=pf2, fill=GOLD)
+        lw = _tw(d, "выгода", _font(16))
+        d.text(((px1 + cx2 - 60) // 2 - lw // 2, py1 + 80), "выгода", font=_font(16), fill=MUTED)
+
+    foot_y = H - PAD_Y - 20
+    d.line((PAD_X, foot_y - 12, W - PAD_X, foot_y - 12), fill=STACK_HDR + (255,), width=2)
+    _icon(d, PAD_X + 12, foot_y + 10, I_GIFT, 16, DIM)
+    d.text((PAD_X + 38, foot_y), "Спасибо, что выбираете Diamond!", font=_font(15), fill=DIM)
+    uid = f"ID {user_id}"
+    uw = _tw(d, uid, _font(15))
+    d.text((W - PAD_X - uw, foot_y), uid, font=_font(15), fill=DIM)
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+# ═══════════════════════════════════════════════════
 # ЭКРАН 2: РЕФ-ПАНЕЛЬ
 # ═══════════════════════════════════════════════════
 def render_ref_panel(user_id, username, stats, link_url):

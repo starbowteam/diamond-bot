@@ -273,7 +273,6 @@ class DealView(View):
         outcome = {"kind": kind, "name": name, "price": price, "role_name": role_name}
 
         try:
-            from bonus import render_deal_success
             buf = await asyncio.to_thread(brender.render_deal_success, inter.author.id, self.deal, outcome)
             fname = f"bonus_deal_ok_{inter.author.id}.png"
             file = disnake.File(buf, filename=fname)
