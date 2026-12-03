@@ -1405,7 +1405,7 @@ def tip_thanks_line(tip: int) -> str:
     tip = int(tip or 0)
     if tip <= 0:
         return ""
-    return f"\n\n> 🎁 **Чаевые: {tip} ₽** — спасибо большое, очень приятно! 💛"
+    return f"\n\n🎁 **Чаевые: {tip} ₽** — спасибо большое, очень приятно! 💛"
 
 
 async def _receipt_reject(channel, message, text: str, reason: str, escalate_now: bool = False):
