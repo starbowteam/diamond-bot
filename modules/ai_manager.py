@@ -395,7 +395,7 @@ def init_ai_manager_tables():
         post_invoice_text_count INTEGER DEFAULT 0, invoice_amount INTEGER DEFAULT 0,
         invoice_order_id TEXT DEFAULT '', invoice_items TEXT DEFAULT '',
         invoice_created_at INTEGER DEFAULT 0, receipt_attempts INTEGER DEFAULT 0,
-        greeting_sent INTEGER DEFAULT 0
+        greeting_sent INTEGER DEFAULT 0, tip_amount INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS ai_manager_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL,
@@ -438,6 +438,7 @@ def init_ai_manager_tables():
     _ensure_col("ai_manager_sessions", "invoice_created_at", "invoice_created_at INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "receipt_attempts", "receipt_attempts INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "greeting_sent", "greeting_sent INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "tip_amount", "tip_amount INTEGER DEFAULT 0")
 
 def _ensure_col(table: str, column: str, ddl: str):
     try:
@@ -1159,15 +1160,19 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
         ai_logger.exception(f"send_invoice: {e}")
         return None
 
-async def _auto_confirm_receipt(channel, message, sess, receipt_att=None):
+async def _auto_confirm_receipt(channel, message, sess, receipt_att=None, tip: int = 0):
     user_id = sess.get("user_id") or message.author.id
+    tip = int(tip or 0)
     try: await message.add_reaction(YES_EMOJI)
     except Exception: pass
 
     sellers_ping = f"<@&{SELLER_ROLE}>"
     embed = disnake.Embed(
         title="💚 Оплата принята.",
-        description=f">>> Чек у меня, все проверил. Спасибо что выбираете нас!\n\n{sellers_ping} скоро подключатся и выдадут заказ! ",
+        description=(
+            ">>> Чек у меня, все проверил. Спасибо что выбираете нас!"
+            f"{tip_thanks_line(tip)}\n\n{sellers_ping} скоро подключатся и выдадут заказ! "
+        ),
         color=COLOR_GREEN
     )
     embed.set_image(url=IMG_STRIPE)
@@ -1192,7 +1197,8 @@ async def _auto_confirm_receipt(channel, message, sess, receipt_att=None):
     update_session(
         channel.id, invoice_sent=0,
         receipt_url=(receipt_att.url if receipt_att else (message.attachments[0].url if message.attachments else "")),
-        post_invoice_text_count=0, last_ai_response_ts=int(time.time()), escalated=1
+        post_invoice_text_count=0, last_ai_response_ts=int(time.time()), escalated=1,
+        tip_amount=int(sess.get("tip_amount") or 0) + tip,
     )
 
 # ------------------------------------------------------------
@@ -1210,7 +1216,11 @@ RECEIPT_SYSTEM_PROMPT = """Ты читаешь скриншот или PDF из 
 - payment_confirmation — подтверждение перевода: видно «Выполнено», «Успешно», «Перевод совершён», «Оплачено», «Чек», «Квитанция».
 - invoice — счёт на оплату или реквизиты: заголовки «Счёт», «Реквизиты», «Шаг 1 · Оплата», кнопки «Оплатить», «Перевести».
 - всё остальное (переписка, товар, мем, просто баланс) — other.
-- amount — итоговая сумма именно перевода. Не бери баланс, комиссию, номер карты, номер телефона, дату.
+- amount — сколько денег реально получил получатель, то есть сумма перевода.
+- Если клиент добавил чаевые или перевёл больше — возвращай полную сумму перевода, вместе с чаевыми.
+- Комиссию банка в amount НЕ включай. Если в чеке есть и сумма перевода, и комиссия, и итог списания — бери сумму, которую получил получатель.
+- Не бери баланс, номер карты, номер телефона, дату.
+- Пробелы внутри суммы («1 250 ₽») не мешают: верни число 1250.
 - Если сумму не видно или не уверен — null, не угадывай."""
 
 
@@ -1363,7 +1373,7 @@ async def read_receipt(attachment) -> dict:
 
 
 def check_receipt_amount(data: dict, expected: int) -> str:
-    """Вердикт: ok | invoice | not_receipt | no_amount | amount_mismatch | error."""
+    """Вердикт: ok | ok_tip | invoice | not_receipt | no_amount | amount_mismatch | error."""
     if not data or data.get("error"):
         return "error"
     if data.get("doc_type") == "invoice":
@@ -1375,7 +1385,27 @@ def check_receipt_amount(data: dict, expected: int) -> str:
         return "no_amount"
     if abs(amount - expected) <= RECEIPT_TOLERANCE:
         return "ok"
+    if amount > expected + RECEIPT_TOLERANCE:
+        # Клиент перевёл больше счёта — это чаевые, а не ошибка.
+        return "ok_tip"
     return "amount_mismatch"
+
+
+def receipt_tip(amount, expected: int) -> int:
+    """Сколько клиент перевёл сверх счёта. 0 — чаевых нет или сумму не разобрали."""
+    paid = _parse_amount(amount)
+    if paid is None or expected <= 0:
+        return 0
+    diff = int(round(paid - expected))
+    return diff if diff > RECEIPT_TOLERANCE else 0
+
+
+def tip_thanks_line(tip: int) -> str:
+    """Благодарность за чаевые с суммой. Пустая строка, если чаевых нет."""
+    tip = int(tip or 0)
+    if tip <= 0:
+        return ""
+    return f"\n\n> 🎁 **Чаевые: {tip} ₽** — спасибо большое, очень приятно! 💛"
 
 
 async def _receipt_reject(channel, message, text: str, reason: str, escalate_now: bool = False):
@@ -1441,14 +1471,17 @@ async def _process_receipt(channel, message, sess):
         f"модель={data.get('model')}, файл={att.filename}, ошибка={data.get('error')}"
     )
 
-    if verdict == "ok":
+    if verdict in ("ok", "ok_tip"):
+        tip = receipt_tip(data.get("amount"), expected)
         await log_discord(
-            "✅ Чек проверен",
+            "✅ Чек проверен" + (" · с чаевыми" if tip else ""),
             f"> **Канал:** <#{channel.id}>\n> **Клиент:** <@{message.author.id}>\n"
-            f"> **Сумма:** `{expected} ₽` совпадает\n> **Файл:** `{att.filename}`",
+            f"> **Сумма:** `{expected} ₽` совпадает"
+            + (f"\n> **Чаевые:** `+{tip} ₽` (оплачено {_fmt_amount(data.get('amount'))} ₽)" if tip else "")
+            + f"\n> **Файл:** `{att.filename}`",
             color=COLOR_GREEN,
         )
-        await _auto_confirm_receipt(channel, message, sess, receipt_att=att)
+        await _auto_confirm_receipt(channel, message, sess, receipt_att=att, tip=tip)
         return
 
     if verdict == "amount_mismatch":
@@ -1487,6 +1520,62 @@ async def _process_receipt(channel, message, sess):
         f"Ошибка проверки чека: {data.get('error') or 'сумма счёта неизвестна'}",
         escalate_now=True,
     )
+
+async def _handle_tip_only(channel, message, sess):
+    """Клиент прислал перевод без выставленного счёта — считаем это чаевыми.
+
+    Обычные скриншоты (товар, переписка, мем) молча игнорируем:
+    ругать клиента за картинку в тикете нельзя.
+    """
+    if not sess:
+        return
+    if not (sess.get("escalated") or sess.get("invoice_order_id")):
+        return
+    att = next((a for a in message.attachments if _media_kind(a)), None)
+    if not att:
+        return
+
+    lock = get_lock(channel.id)
+    if lock.locked():
+        return
+    async with lock:
+        data = await read_receipt(att)
+        if data.get("error") or data.get("doc_type") != "payment_confirmation":
+            ai_logger.info(
+                f"Вложение без счёта {channel.id}: не подтверждение перевода "
+                f"({data.get('doc_type')}, ошибка={data.get('error')}) — пропущено"
+            )
+            return
+
+        paid = _parse_amount(data.get("amount"))
+        if paid is None or paid <= 0:
+            return
+
+        invoice_amount = int(sess.get("invoice_amount") or 0)
+        if sess.get("receipt_url") and invoice_amount and abs(paid - invoice_amount) <= RECEIPT_TOLERANCE:
+            # Тот же чек прислали повторно — не благодарим второй раз за ту же оплату.
+            ai_logger.info(f"Повторный чек на сумму счёта {channel.id}: пропущено")
+            return
+
+        tip = int(round(paid))
+        try:
+            await message.reply(
+                f"🎁 Спасибо за чаевые — **{tip} ₽**! Очень приятно 💛\n"
+                "> Передал продавцу, он увидит сумму.",
+                mention_author=False,
+            )
+        except Exception:
+            try: await channel.send(f"🎁 Спасибо за чаевые — **{tip} ₽**! 💛")
+            except Exception: pass
+
+        update_session(channel.id, tip_amount=int(sess.get("tip_amount") or 0) + tip)
+        await log_discord(
+            "🎁 Чаевые",
+            f"> **Канал:** <#{channel.id}>\n> **Клиент:** <@{message.author.id}>\n"
+            f"> **Сумма:** `+{tip} ₽`\n> **Файл:** `{att.filename}`",
+            color=COLOR_GREEN,
+        )
+
 
 async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = False):
     if not user_text.strip() or _is_paid_category(channel) or _is_coins_category(channel): return
@@ -1778,8 +1867,12 @@ async def on_message(message: disnake.Message):
         sess = get_session(channel.id)
         if sess and sess.get("invoice_sent"):
             await _handle_receipt(channel, message, sess)
-            return
-        else: return
+        else:
+            if sess is None:
+                create_session(channel.id, message.author.id)
+                sess = get_session(channel.id)
+            await _handle_tip_only(channel, message, sess)
+        return
 
     text = (message.content or "").strip()
     if not text: return
