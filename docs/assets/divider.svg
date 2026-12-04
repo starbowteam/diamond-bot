@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="28" viewBox="0 0 1200 28" fill="none" role="presentation">
+  <defs>
+    <linearGradient id="dividerLine" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.18" stop-color="#ffffff" stop-opacity="0.025"/>
+      <stop offset="0.44" stop-color="#ffffff" stop-opacity="0.11"/>
+      <stop offset="0.5" stop-color="#5e6ad2" stop-opacity="0.55"/>
+      <stop offset="0.56" stop-color="#ffffff" stop-opacity="0.11"/>
+      <stop offset="0.82" stop-color="#ffffff" stop-opacity="0.025"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 14H588" stroke="url(#dividerLine)"/>
+  <path d="M612 14H1200" stroke="url(#dividerLine)"/>
+  <path d="M600 7L607 14L600 21L593 14L600 7Z" fill="#5e6ad2"/>
+  <path d="M600 10L604 14L600 18L596 14L600 10Z" fill="#aab4ff" fill-opacity="0.65"/>
+</svg>
