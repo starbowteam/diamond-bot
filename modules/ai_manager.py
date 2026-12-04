@@ -27,6 +27,7 @@ from core.utils import (
 )
 from core.catalog import load_catalog_from_db, auto_init
 from modules.tickets import ReceiptView, generate_receipt_png, generate_receipt_id
+from modules.system_discounts import get_system_discount_percent
 from modules.commands_tickets import (
     CustomRoleSetupView, get_user_purchases, remove_purchase
 )
@@ -61,6 +62,11 @@ HISTORY_MAX_MSG = 10
 MANAGER_SILENCE_SEC = 300
 FALLBACK_WAIT_SEC = 300
 CLIENT_MAX_SILENCE_SEC = 600
+
+# Дожим неоплаченного счёта: 15 минут, 2 часа, сутки.
+INVOICE_FOLLOWUP_STEPS = (15 * 60, 2 * 60 * 60, 24 * 60 * 60)
+# Сколько сообщений клиента после счёта ИИ разбирает сам, прежде чем позвать человека.
+POST_INVOICE_MAX_AI = 10
 
 ABUSE_COOLDOWN_SEC = 120
 SPAM_WINDOW_SEC = 60
@@ -377,7 +383,79 @@ def resolve_invoice_line(item_name: str, claimed_price, quantity) -> dict:
             f"⚠️ Цена скорректирована по каталогу: «{item_name}» "
             f"{claimed:.0f} ₽ → {total} ₽ (каталог: {item['category']} / {item['name']}, {item['kind']})"
         )
-    return {"status": "ok", "price": total, "name": item_name}
+    return {
+        "status": "ok",
+        "price": total,
+        "name": item_name,
+        "catalog_name": item["name"],
+        "qty": qty,
+        "unit": catalog_price,
+    }
+
+
+def resolve_invoice_items(items_list) -> dict:
+    """Считает корзину целиком: итог, строки для счёта и названия.
+
+    Возвращает status=ok | ambiguous | not_found | negotiable | bad_price.
+    Ничего не отправляет и не пишет в БД — удобно тестировать.
+    """
+    total = 0
+    lines = []
+    names = []
+    for itm in items_list or []:
+        item_name = str(itm.get("item_name", "")).strip() or "Товар"
+        line = resolve_invoice_line(item_name, itm.get("price", 0), itm.get("quantity", 1))
+        if line["status"] != "ok":
+            return {"status": line["status"], "name": item_name, "total": 0, "lines": [], "names": []}
+
+        qty = int(line.get("qty") or 1)
+        display_name = line.get("catalog_name") or item_name
+        total += int(line["price"])
+        lines.append({
+            "name": display_name,
+            "qty": qty,
+            "total": int(line["price"]),
+        })
+        names.append(f"{display_name} × {qty}" if qty > 1 else display_name)
+
+    if total <= 0:
+        return {"status": "bad_price", "name": "", "total": 0, "lines": [], "names": []}
+    return {"status": "ok", "total": total, "lines": lines, "names": names}
+
+
+def invoice_items_detail(lines) -> str:
+    """Строки корзины для текста счёта: «Товар × 2 — 380 ₽»."""
+    out = []
+    for ln in lines or []:
+        qty = int(ln.get("qty") or 1)
+        name = ln.get("name") or "Товар"
+        suffix = f" × {qty}" if qty > 1 else ""
+        out.append(f"• {name}{suffix} — {int(ln.get('total') or 0)} ₽")
+    return "\n".join(out)
+
+
+def followup_step_due(sess: dict, now: int) -> Optional[int]:
+    """Какой по счёту дожим пора отправить (0,1,2) или None."""
+    if not sess or not sess.get("invoice_sent"):
+        return None
+    if sess.get("receipt_url") or sess.get("escalated") or sess.get("abuse_closed"):
+        return None
+    if (sess.get("invoice_status") or "active") != "active":
+        return None
+    created = int(sess.get("invoice_created_at") or 0)
+    if created <= 0:
+        return None
+    count = int(sess.get("followup_count") or 0)
+    if count >= len(INVOICE_FOLLOWUP_STEPS):
+        return None
+    if now < created + INVOICE_FOLLOWUP_STEPS[count]:
+        return None
+    # Активный диалог или ответ менеджера — не перебиваем.
+    if int(sess.get("last_client_msg_ts") or 0) > now - 300:
+        return None
+    if int(sess.get("last_manager_msg_ts") or 0) > created:
+        return None
+    return count
 
 # ============================================================
 # БД И МИГРАЦИИ
@@ -395,7 +473,10 @@ def init_ai_manager_tables():
         post_invoice_text_count INTEGER DEFAULT 0, invoice_amount INTEGER DEFAULT 0,
         invoice_order_id TEXT DEFAULT '', invoice_items TEXT DEFAULT '',
         invoice_created_at INTEGER DEFAULT 0, receipt_attempts INTEGER DEFAULT 0,
-        greeting_sent INTEGER DEFAULT 0, tip_amount INTEGER DEFAULT 0
+        greeting_sent INTEGER DEFAULT 0, tip_amount INTEGER DEFAULT 0,
+        invoice_message_id INTEGER DEFAULT 0, invoice_status TEXT DEFAULT '',
+        invoice_history TEXT DEFAULT '', followup_count INTEGER DEFAULT 0,
+        last_followup_ts INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS ai_manager_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL,
@@ -439,6 +520,11 @@ def init_ai_manager_tables():
     _ensure_col("ai_manager_sessions", "receipt_attempts", "receipt_attempts INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "greeting_sent", "greeting_sent INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "tip_amount", "tip_amount INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "invoice_message_id", "invoice_message_id INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "invoice_status", "invoice_status TEXT DEFAULT ''")
+    _ensure_col("ai_manager_sessions", "invoice_history", "invoice_history TEXT DEFAULT ''")
+    _ensure_col("ai_manager_sessions", "followup_count", "followup_count INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "last_followup_ts", "last_followup_ts INTEGER DEFAULT 0")
 
 def _ensure_col(table: str, column: str, ddl: str):
     try:
@@ -993,7 +1079,17 @@ SYSTEM_PROMPT = """ты — ai-менеджер магазина diamond shop в
   3. Если клиент соглашается, СНАЧАЛА добавь новый товар в корзину.
   4. При вызове `create_invoice` передай параметр `discount_percent: 5`.
 
+КОРЗИНА (НЕСКОЛЬКО ТОВАРОВ ОДНИМ СЧЁТОМ):
+- Если клиент берёт несколько товаров — собери ВСЕ позиции в один `create_invoice` (массив `items`), один счёт на всё, одна оплата.
+- Сначала покажи состав корзины и итог, спроси подтверждение, и только потом выставляй счёт.
+
+СМЕНА ВЫБОРА (КЛИЕНТ ПЕРЕДУМАЛ):
+- Если клиент уже получил счёт, но меняет товар, количество или состав — выставляй `create_invoice` заново на ОБНОВЛЁННЫЙ состав.
+- Старый счёт бот сам отменит (удалит) и выставит новый; история и память сохраняются. Не теряй, что клиент хотел сначала.
+- Если по старому счёту уже прислали чек — не выставляй новый молча, уточни, вернуть/зачесть ли оплату.
+
 ТОРГ (СКИДКИ В РУБЛЯХ ЗАПРЕЩЕНЫ):
+- «Дорого» — не терять клиента: если клиент сомневается из-за цены, СНАЧАЛА предложи вариант дешевле, другой срок или комплект, а уже потом «ну так стоит». Один раз, ненавязчиво.
 - Если клиент просит скидку в рублях, которую ты не можешь дать, или торгуется:
   - Предложи ему альтернативу: "Я не могу снизить цену в рублях, но могу начислить вам 200 DC на баланс за эту покупку. Устроит?"
   - Если да — применяй стандартную цену (без `discount_percent`), а в поле `item_name` добавь пометку (DC кэшбек).
@@ -1132,8 +1228,9 @@ def _clean_ticket_name(text: str, user_id: int) -> str:
     clean = clean.strip("- _")
     return clean[:80] or f"order-{user_id}"
 
-async def send_invoice(channel, product_display: str, amount: int, discount: int, user_name: str) -> Optional[Tuple[int, str]]:
-    """Отправляет счёт. Возвращает (сумма к оплате, номер заказа) или None."""
+async def send_invoice(channel, product_display: str, amount: int, discount: int, user_name: str,
+                       items_detail: str = "") -> Optional[Tuple[int, str, object]]:
+    """Отправляет счёт. Возвращает (сумма к оплате, номер заказа, сообщение) или None."""
     try:
         clean_name = _clean_ticket_name(product_display, channel.id)
         try:
@@ -1148,17 +1245,72 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
         )
         file = disnake.File(buf, filename=f"receipt_{order_id}.png")
         total = amount - int(amount * discount / 100)
+        body = (items_detail or f"• {product_display}").strip()
+        items_block = "\n".join(f"> {line}" for line in body.splitlines())
         embed = disnake.Embed(
             title=f"Счёт для оплаты: к оплате {total} ₽",
-            description=f"> **Товары:** {product_display}\n> **Сумма:** `{amount} ₽`" + (f"\n> **Скидка:** `{discount}%`" if discount else "") + "\n\n> Проверьте реквизиты и пришлите чек скриншотом или PDF — я сверю сумму автоматически.",
+            description=(
+                f"> **Состав заказа:**\n{items_block}\n"
+                + (f"> **Скидка:** `{discount}%`\n" if discount else "")
+                + "\n> Проверьте реквизиты и пришлите чек скриншотом или PDF — я сверю сумму автоматически."
+            ),
             color=COLOR_GREY,
         )
         embed.set_image(url=f"attachment://receipt_{order_id}.png")
-        await channel.send(embed=embed, file=file, view=ReceiptView())
-        return total, order_id
+        message = await channel.send(embed=embed, file=file, view=ReceiptView())
+        return total, order_id, message
     except Exception as e:
         ai_logger.exception(f"send_invoice: {e}")
         return None
+
+async def cancel_invoice(channel, reason: str, delete_message: bool = True) -> bool:
+    """Гасит текущий счёт, но сохраняет его в истории сессии.
+
+    Старое сообщение со счётом удаляем (если по нему ещё не было оплаты),
+    а состав, сумма и номер заказа остаются в invoice_history и в истории диалога.
+    """
+    sess = get_session(channel.id)
+    if not sess or not sess.get("invoice_sent"):
+        return False
+
+    record = {
+        "order_id": sess.get("invoice_order_id") or "",
+        "items": sess.get("invoice_items") or "",
+        "amount": int(sess.get("invoice_amount") or 0),
+        "created_at": int(sess.get("invoice_created_at") or 0),
+        "cancelled_at": int(time.time()),
+        "reason": (reason or "")[:200],
+        "receipt_url": sess.get("receipt_url") or "",
+    }
+    try:
+        history = json.loads(sess.get("invoice_history") or "[]")
+        if not isinstance(history, list):
+            history = []
+    except Exception:
+        history = []
+    history.append(record)
+    history = history[-20:]
+
+    if delete_message and not sess.get("receipt_url"):
+        message_id = int(sess.get("invoice_message_id") or 0)
+        if message_id:
+            try:
+                old = await channel.fetch_message(message_id)
+                await old.delete()
+            except Exception as e:
+                ai_logger.warning(f"cancel_invoice: не удалось удалить счёт {message_id}: {e}")
+
+    update_session(
+        channel.id,
+        invoice_sent=0, invoice_status="cancelled", invoice_amount=0,
+        invoice_order_id="", invoice_items="", invoice_message_id=0,
+        invoice_created_at=0, followup_count=0, last_followup_ts=0,
+        invoice_history=json.dumps(history, ensure_ascii=False),
+    )
+    hist_append(channel.id, "system", f"[старый счёт отменён: {reason or 'клиент изменил заказ'}]")
+    ai_logger.info(f"Счёт отменён: {channel.id} ({reason})")
+    return True
+
 
 async def _auto_confirm_receipt(channel, message, sess, receipt_att=None, tip: int = 0):
     user_id = sess.get("user_id") or message.author.id
@@ -1195,7 +1347,8 @@ async def _auto_confirm_receipt(channel, message, sess, receipt_att=None, tip: i
         ai_logger.warning(f"auto_confirm: seller perms failed: {e}")
 
     update_session(
-        channel.id, invoice_sent=0,
+        channel.id, invoice_sent=0, invoice_status="paid", invoice_message_id=0,
+        followup_count=0,
         receipt_url=(receipt_att.url if receipt_att else (message.attachments[0].url if message.attachments else "")),
         post_invoice_text_count=0, last_ai_response_ts=int(time.time()), escalated=1,
         tip_amount=int(sess.get("tip_amount") or 0) + tip,
@@ -1590,7 +1743,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             create_session(channel.id, user_id)
             sess = get_session(channel.id)
         
-        if sess.get("escalated") or sess.get("abuse_closed") or sess.get("invoice_sent"): return
+        if sess.get("escalated") or sess.get("abuse_closed"): return
 
         try:
             if await _check_and_close_abuse(channel, user_id): return
@@ -1609,7 +1762,8 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             await escalate(channel, "Клиент злится (капс)", user_text)
             return
 
-        discount = await get_ticket_discount(channel)
+        # Скидка = скидка в тикете, но не меньше глобальной системной скидки сервера.
+        discount = max(await get_ticket_discount(channel), get_system_discount_percent())
         user_history = _get_user_history_text(user_id)
         
         system_prompt = SYSTEM_PROMPT.format(
@@ -1660,41 +1814,47 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
 
             if name == "create_invoice":
                 fresh_sess = get_session(channel.id)
-                if fresh_sess and fresh_sess.get("invoice_sent"): return
-                    
+
                 items_list = args.get("items", [])
                 if not items_list:
                     await channel.send("⚠️ Не удалось распознать товар.")
                     return
 
-                # Сверяем каждую строку с каталогом: цену берём из JSON, а не из ответа модели.
-                total_amount = 0
-                receipt_names = []
-                for itm in items_list:
-                    item_name = str(itm.get("item_name", "")).strip() or "Товар"
-                    line = resolve_invoice_line(item_name, itm.get("price", 0), itm.get("quantity", 1))
+                # Корзина: сверяем КАЖДУЮ строку с каталогом, цену берём из JSON, а не из ответа модели.
+                cart = resolve_invoice_items(items_list)
 
-                    if line["status"] == "ambiguous":
-                        await channel.send("⚠️ Уточните товар: в каталоге несколько вариантов с похожим названием.")
-                        await escalate(channel, f"Неоднозначный товар в счёте: {item_name}", user_text)
-                        return
-                    if line["status"] in ("not_found", "negotiable", "bad_price"):
-                        await channel.send("⚠️ Не могу выставить счёт: позиции нет в каталоге или цена обсуждается. Передаю продавцу.")
-                        await escalate(channel, f"Товар вне каталога: {item_name}", user_text)
-                        return
+                if cart["status"] == "ambiguous":
+                    await channel.send("⚠️ Уточните товар: в каталоге несколько вариантов с похожим названием.")
+                    await escalate(channel, f"Неоднозначный товар в счёте: {cart['name']}", user_text)
+                    return
+                if cart["status"] in ("not_found", "negotiable", "bad_price"):
+                    await channel.send("⚠️ Не могу выставить счёт: позиции нет в каталоге или цена обсуждается. Передаю продавцу.")
+                    await escalate(channel, f"Товар вне каталога: {cart['name']}", user_text)
+                    return
 
-                    total_amount += line["price"]
-                    receipt_names.append(item_name)
+                total_amount = cart["total"]
+                product_display = ", ".join(cart["names"])
+                items_detail = invoice_items_detail(cart["lines"])
 
-                product_display = ", ".join(receipt_names)
+                # Идея 15: клиент передумал / изменил выбор → старый счёт гасим, память сохраняем.
+                if fresh_sess and fresh_sess.get("invoice_sent"):
+                    await cancel_invoice(
+                        channel,
+                        reason="клиент изменил заказ / новый выбор",
+                        delete_message=not bool(fresh_sess.get("receipt_url")),
+                    )
+                    try:
+                        await channel.send("♻️ Старый счёт отменён — выставил новый на обновлённый состав.")
+                    except Exception:
+                        pass
 
-                # Скидка ограничена: скидка тикета или UpSell 5% при заказе от 750 ₽.
+                # Скидка ограничена: системная + скидка тикета, или UpSell 5% при заказе от 750 ₽.
                 upsell_discount = max(0, int(args.get("discount_percent", 0) or 0))
                 allowed_discount = discount
                 if total_amount >= 750:
                     allowed_discount = max(allowed_discount, 5)
                 final_discount = min(max(upsell_discount, discount), allowed_discount, 90)
-                
+
                 if final_discount > discount:
                     purchases = await get_user_purchases(author.id, only_unused=True)
                     found_inv = False
@@ -1717,17 +1877,23 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                                 ai_logger.info(f"Скидка {p['value']} удалена из инвентаря {author.id} (применена в счете).")
                                 break
 
-                invoice = await send_invoice(channel, product_display, total_amount, final_discount, author.display_name)
+                invoice = await send_invoice(
+                    channel, product_display, total_amount, final_discount, author.display_name,
+                    items_detail=items_detail,
+                )
                 if invoice:
-                    invoice_total, invoice_order_id = invoice
+                    invoice_total, invoice_order_id, invoice_message = invoice
+                    invoice_message_id = int(getattr(invoice_message, "id", 0) or 0)
                     ai_logger.info(f"Счёт: {channel.id} → {product_display} (к оплате {invoice_total} Р, скидка {final_discount}%)")
                     hist_clear(channel.id)
                     hist_append(channel.id, "ai", f"[счёт выставлен: {product_display}]")
                     update_session(
-                        channel.id, invoice_sent=1, message_count=0, fail_count=0,
+                        channel.id, invoice_sent=1, invoice_status="active", message_count=0, fail_count=0,
                         invoice_amount=invoice_total, invoice_order_id=invoice_order_id,
                         invoice_items=product_display[:500],
                         invoice_created_at=int(time.time()), receipt_attempts=0,
+                        invoice_message_id=invoice_message_id,
+                        followup_count=0, last_followup_ts=0,
                     )
                     touch_ai_response(channel.id)
 
@@ -1764,6 +1930,7 @@ async def on_ready():
         _CLEANUP_STARTED = True
         asyncio.create_task(_cleanup_loop())
         if not fallback_task.is_running(): fallback_task.start()
+        if not invoice_followup_task.is_running(): invoice_followup_task.start()
         if not activity_ping_task.is_running(): activity_ping_task.start()
         if not ads_cleanup_task.is_running(): ads_cleanup_task.start()
         if not analytics_task.is_running(): analytics_task.start()
@@ -1958,6 +2125,52 @@ async def fallback_task():
             if member: await _handle_dialog(channel, member, last_text, is_fallback=True)
         except Exception as e:
             ai_logger.exception(f"fallback dialog: {e}")
+
+@tasks.loop(minutes=1)
+async def invoice_followup_task():
+    """Дожим неоплаченного счёта: 15 мин → 2 ч → сутки. Не перебивает активный диалог/менеджера."""
+    await bot.wait_until_ready()
+    now = int(time.time())
+    try:
+        rows = cur.execute("SELECT * FROM ai_manager_sessions WHERE invoice_sent = 1").fetchall()
+    except Exception as e:
+        ai_logger.exception(f"invoice_followup query: {e}")
+        return
+    for r in rows:
+        try:
+            sess = {k: r[k] for k in r.keys()}
+        except Exception:
+            sess = dict(r)
+        step = followup_step_due(sess, now)
+        if step is None:
+            continue
+        channel = bot.get_channel(sess["channel_id"])
+        if not channel or not _is_ai_ticket(channel):
+            continue
+        amount = int(sess.get("invoice_amount") or 0)
+        order_id = sess.get("invoice_order_id") or ""
+        items = sess.get("invoice_items") or ""
+        stage_texts = [
+            "⏰ Напоминание: счёт ещё не оплачен.",
+            "🔔 Второе напоминание: счёт всё ещё ждёт оплаты.",
+            "📌 Последнее напоминание: счёт скоро перестанет быть актуальным. Если передумали — напишите, всё отменим.",
+        ]
+        text = (
+            f"{stage_texts[step]}\\n"
+            + (f"> **Товары:** {items}\\n" if items else "")
+            + f"> **К оплате:** `{amount} ₽`\\n"
+            + (f"> **Заказ:** `{order_id}`\\n" if order_id else "")
+            + "> После оплаты пришлите чек скриншотом или PDF. Напишите «передумал» — отменим счёт."
+        )
+        try:
+            await channel.send(text)
+            cur.execute(
+                "UPDATE ai_manager_sessions SET followup_count = followup_count + 1, last_followup_ts = ? WHERE channel_id = ?",
+                (now, sess["channel_id"]),
+            )
+            db.commit()
+        except Exception as e:
+            ai_logger.warning(f"invoice_followup send: {e}")
 
 @tasks.loop(minutes=1)
 async def activity_ping_task():

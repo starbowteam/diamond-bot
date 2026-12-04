@@ -322,7 +322,12 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
     embed_order_info = embeds_list[1] if len(embeds_list) > 1 else disnake.Embed(title="Информация о заказе", color=0x7c3131)
     embed_order_info.clear_fields()
     embed_order_info.add_field(name="> Заказчик", value=f"```{user.display_name}```", inline=True)
-    embed_order_info.add_field(name="> Скидка на товар", value="```Не активирована```", inline=True)
+    try:
+        from modules.system_discounts import system_discount_field_value
+        _discount_value = system_discount_field_value()
+    except Exception:
+        _discount_value = "Не активирована"
+    embed_order_info.add_field(name="> Скидка на товар", value=f"```{_discount_value}```", inline=True)
 
     current_time = int(_time.time())
     embed_order_info.description = (
@@ -825,6 +830,12 @@ class PromoCodeModal(Modal):
         await inter.response.send_message(f"✅ Промокод **{code}** активирован!\n> **Скидка:** `{value}`\n\n> Ввести повторно уже нельзя.", ephemeral=True)
         await log_discord(title="🎟️ Промокод активирован", description=f"> **Пользователь:** {inter.author.mention}\n> **Тикет:** {channel.mention}\n> **Код:** `{code}` — {value}", color=0x00ff00, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
+def _is_system_only_discount(raw: str) -> bool:
+    """Скидка стоит ТОЛЬКО потому, что включена системная (глобальная) скидка сервера."""
+    v = (raw or "").strip("`\n ").lower()
+    return "системная" in v
+
+
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -880,7 +891,7 @@ class TicketView(View):
         async for msg in channel.history(limit=50):
             if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2:
                 for field in msg.embeds[1].fields:
-                    if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"]:
+                    if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"] and not _is_system_only_discount(field.value.strip("`\n ")):
                         return await inter.response.send_message("❌ Скидка уже применена.", ephemeral=True)
                 break
         all_purchases = await get_user_purchases(inter.author.id, only_unused=True)
@@ -907,7 +918,7 @@ class TicketView(View):
             async for msg in channel.history(limit=50):
                 if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2:
                     for field in msg.embeds[1].fields:
-                        if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"]:
+                        if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"] and not _is_system_only_discount(field.value.strip("`\n ")):
                             return await inter.response.send_message("❌ Скидка уже применена.", ephemeral=True)
                     break
             item_value = discounts[discount_index]['value']

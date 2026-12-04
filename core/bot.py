@@ -590,6 +590,8 @@ async def on_ready():
         bot.add_view(WorkView())
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
+        from modules.system_discounts import SystemDiscountsView
+        bot.add_view(SystemDiscountsView())
         bot.add_view(PromoView())
         bot.add_view(AdminView())
 

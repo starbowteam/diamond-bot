@@ -121,8 +121,9 @@ class EconSelect(ui.StringSelect):
             disnake.SelectOption(label="8. Категории трат", description="Куда игроки больше всего сливают DC", value="expense", emoji="🛒"),
             disnake.SelectOption(label="9. Кит-лист (>100k DC)", description="Игроки, которые могут обрушить рынок", value="whales", emoji="🐋"),
             disnake.SelectOption(label="10. Здоровье экономики", description="Общий вердикт по инфляции", value="health", emoji="🩺"),
+            disnake.SelectOption(label="11. 🎟️ Системные скидки", description="Глобальная скидка на все тикеты сервера", value="system_discounts", emoji="🎟️"),
         ]
-        super().__init__(placeholder="Выберите раздел экономической аналитики...", min_values=1, max_values=1, options=options, custom_id="econ_panel_select")
+        super().__init__(placeholder="Выберите раздел экономики сервера...", min_values=1, max_values=1, options=options, custom_id="econ_panel_select")
 
     async def callback(self, inter: disnake.MessageInteraction):
         await inter.response.defer(ephemeral=True)
@@ -243,7 +244,12 @@ class EconSelect(ui.StringSelect):
                 f"> **Вердикт:** {health_text}\n\n"
                 f"> *Рекомендация:* Если инфляция высокая, нужно добавить дорогие товары или поднять цены в казино."
             )
-            
+
+        elif val == "system_discounts":
+            from modules.system_discounts import build_system_discounts_embed, SystemDiscountsView
+            await inter.followup.send(embed=build_system_discounts_embed(), view=SystemDiscountsView(), ephemeral=True)
+            return
+
         await inter.followup.send(embed=e, ephemeral=True)
 
 class EconPanelView(ui.View):
@@ -272,9 +278,9 @@ async def _send_panel(bot):
         pass
 
     e1 = disnake.Embed(
-        title="💼 Экономический Аналитик (Временный)",
+        title="💼 Экономика сервера",
         description=(
-            "Панель для отслеживания инфляции и покрытия валюты.\n"
+            "Панель для отслеживания инфляции, покрытия валюты и системных скидок сервера.\n"
             "**Исключены из расчетов:** <@796293832751972352> и <@1124040555240898631>.\n\n"
             "> Выберите нужный параметр в меню ниже, чтобы увидеть подробные цифры."
         ),

@@ -800,9 +800,11 @@ async def send_staff_panels():
                 pass
 
     dc_embed = disnake.Embed(
-        title="Экономическая панель Diamond Coins",
+        title="Экономическая панель сервера",
         description=(
-            "> Управление балансом DC вручную: начисление, списание, просмотр покупок.\n"
+            "> **Diamond Coins:** управление балансом DC вручную — начисление, списание, просмотр покупок.\n"
+            "> **Системные скидки:** отдельная панель ниже + пункт в экономике.\n"
+            "> **Весь сервер:** не только Diamond Coin, но и заказы за реальные деньги / ИИ-менеджер.\n"
             "> Работает через модальные окна — вводишь ID и сумму, ничего лишнего.\n"
             "> Все действия логируются в служебный канал."
         ),
@@ -810,6 +812,10 @@ async def send_staff_panels():
     )
     dc_embed.set_image(url=IMG_STRIPE)
     await channel.send(embed=dc_embed, view=DCView())
+
+    # Системные скидки на весь сервер (отдельная панель + она же в экономике).
+    from modules.system_discounts import SystemDiscountsView, build_system_discounts_embed
+    await channel.send(embed=build_system_discounts_embed(), view=SystemDiscountsView())
 
     promo_embed = disnake.Embed(
         title="Управление промокодами",
