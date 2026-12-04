@@ -121,7 +121,7 @@ class EconSelect(ui.StringSelect):
             disnake.SelectOption(label="8. Категории трат", description="Куда игроки больше всего сливают DC", value="expense", emoji="🛒"),
             disnake.SelectOption(label="9. Кит-лист (>100k DC)", description="Игроки, которые могут обрушить рынок", value="whales", emoji="🐋"),
             disnake.SelectOption(label="10. Здоровье экономики", description="Общий вердикт по инфляции", value="health", emoji="🩺"),
-            disnake.SelectOption(label="11. 🎟️ Системные скидки", description="Глобальная скидка на все тикеты сервера", value="system_discounts", emoji="🎟️"),
+            disnake.SelectOption(label="11. Системные скидки", description="Глобальная скидка на все тикеты сервера", value="system_discounts"),
         ]
         super().__init__(placeholder="Выберите раздел экономики сервера...", min_values=1, max_values=1, options=options, custom_id="econ_panel_select")
 

@@ -17,7 +17,7 @@ from core.utils import (
 )
 
 SYSTEM_DISCOUNT_KEY = "system_discount_percent"
-SYSTEM_DISCOUNT_LABEL = "системная"
+SYSTEM_DISCOUNT_MARK = "АКЦИЯ!"
 
 IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png"
 
@@ -56,11 +56,11 @@ def set_system_discount_percent(percent) -> int:
 
 
 def system_discount_field_value() -> str:
-    """Текст для графы «Скидка на товар»."""
+    """Текст для графы «Скидка на товар»: ровно `X% - АКЦИЯ!`."""
     p = get_system_discount_percent()
     if p <= 0:
         return "Не активирована"
-    return f"{p}% ({SYSTEM_DISCOUNT_LABEL})"
+    return f"{p}% - {SYSTEM_DISCOUNT_MARK}"
 
 
 # ============================================================
@@ -69,23 +69,20 @@ def system_discount_field_value() -> str:
 def build_system_discounts_embed() -> disnake.Embed:
     p = get_system_discount_percent()
     if p > 0:
-        status = f"🟢 **Включена** — `{p}%` на все тикеты сервера."
+        status = f"включена — `{p}%` на все тикеты сервера."
     else:
-        status = "⚪ **Выключена** — скидок сейчас нет."
+        status = "выключена — скидок сейчас нет."
     e = disnake.Embed(
-        title="🎟️ Системные скидки сервера",
+        title="Системные скидки сервера",
         description=(
-            "> Поставь одну цифру — и **все тикеты сервера** сразу выставляются с этой скидкой.\n"
-            "> Она сразу видна в графе **«Скидка на товар»**, и **ИИ-менеджер** применяет её в счетах.\n\n"
-            f"> **Сейчас:** {status}\n\n"
-            "**Как работает:** например, поставишь `5` — на всё будет `5%`. "
-            "`0` — скидки нет. Это минимум для всех; если в тикете уже стоит больше (промокод/купленная скидка) — оставляем больше."
+            f"> **Сейчас:** {status}\n"
+            "> Одна цифра — и **все тикеты сервера** сразу выставляются с этой скидкой.\n"
+            "> Скидка сразу видна в графе **«Скидка на товар»**, а **ИИ-менеджер** называет клиенту цену уже со скидкой.\n"
+            "> `0` — скидки нет. Это минимум для всех: если в тикете уже стоит больше (промокод/купленная скидка) — оставляем больше.\n"
+            "> Меняй выбор в меню ниже, применяется моментально."
         ),
         color=COLOR,
     )
-    e.add_field(name="> 🏷️ Текущая скидка", value=f"```{p}%```", inline=True)
-    e.add_field(name="> 🧾 В счёте", value="```" + ("скидка " + str(p) + "%" if p > 0 else "без скидки") + "```", inline=True)
-    e.set_footer(text="Меняй выбор в меню ниже. Применяется ко всем тикетам сервера моментально.")
     try:
         e.set_image(url=IMG_STRIPE)
     except Exception:
@@ -106,14 +103,14 @@ class SetSystemDiscountModal(disnake.ui.Modal):
                 max_length=3,
             )
         ]
-        super().__init__(title="🎟️ Системная скидка сервера", components=components, custom_id="system_discount_modal")
+        super().__init__(title="Системная скидка сервера", components=components, custom_id="system_discount_modal")
 
     async def callback(self, inter: disnake.ModalInteraction):
         raw = inter.text_values.get("percent", "").strip()
         try:
             p = set_system_discount_percent(raw)
         except ValueError as e:
-            return await inter.response.send_message(f"❌ {e}", ephemeral=True)
+            return await inter.response.send_message(f"{e}", ephemeral=True)
         await _apply_and_refresh(inter, p, note=f"custom:{raw}")
 
 
@@ -121,14 +118,14 @@ class SystemDiscountsSelect(disnake.ui.StringSelect):
     def __init__(self):
         current = get_system_discount_percent()
         options = [
-            SelectOption(label="Установить свою скидку…", description="Ввести любое число 0-100", emoji="✏️", value="custom"),
-            SelectOption(label="5% на всё", description="Поставить глобальную скидку 5%", emoji="🏷️", value="5", default=current == 5),
-            SelectOption(label="10% на всё", description="Поставить глобальную скидку 10%", emoji="🎁", value="10", default=current == 10),
-            SelectOption(label="15% на всё", description="Поставить глобальную скидку 15%", emoji="🔥", value="15", default=current == 15),
-            SelectOption(label="20% на всё", description="Поставить глобальную скидку 20%", emoji="💥", value="20", default=current == 20),
-            SelectOption(label="25% на всё", description="Поставить глобальную скидку 25%", emoji="🚀", value="25", default=current == 25),
-            SelectOption(label="50% на всё", description="Поставить глобальную скидку 50%", emoji="🤑", value="50", default=current == 50),
-            SelectOption(label="Выключить скидку (0%)", description="Убрать глобальную скидку", emoji="🔁", value="0", default=current == 0),
+            SelectOption(label="Установить свою скидку…", description="Ввести любое число 0-100", value="custom"),
+            SelectOption(label="5% на всё", description="Поставить глобальную скидку 5%", value="5", default=current == 5),
+            SelectOption(label="10% на всё", description="Поставить глобальную скидку 10%", value="10", default=current == 10),
+            SelectOption(label="15% на всё", description="Поставить глобальную скидку 15%", value="15", default=current == 15),
+            SelectOption(label="20% на всё", description="Поставить глобальную скидку 20%", value="20", default=current == 20),
+            SelectOption(label="25% на всё", description="Поставить глобальную скидку 25%", value="25", default=current == 25),
+            SelectOption(label="50% на всё", description="Поставить глобальную скидку 50%", value="50", default=current == 50),
+            SelectOption(label="Выключить скидку (0%)", description="Убрать глобальную скидку", value="0", default=current == 0),
         ]
         super().__init__(
             placeholder="Выберите действие…",
@@ -137,14 +134,14 @@ class SystemDiscountsSelect(disnake.ui.StringSelect):
 
     async def callback(self, inter: disnake.MessageInteraction):
         if not has_admin_command_roles(inter.author):
-            return await inter.response.send_message("⛔ Только для администрации.", ephemeral=True)
+            return await inter.response.send_message("Только для администрации.", ephemeral=True)
         value = (inter.data.values[0] if inter.data.values else "").strip()
         if value == "custom":
             return await inter.response.send_modal(SetSystemDiscountModal())
         try:
             p = set_system_discount_percent(value)
         except ValueError as e:
-            return await inter.response.send_message(f"❌ {e}", ephemeral=True)
+            return await inter.response.send_message(f"{e}", ephemeral=True)
         await _apply_and_refresh(inter, p, note=f"preset:{value}")
 
 
@@ -163,7 +160,7 @@ async def _apply_and_refresh(inter, percent: int, note: str = ""):
     except Exception:
         # Модалка из select'а: пробуем отредактировать исходное сообщение.
         try:
-            await inter.response.send_message(f"✅ Системная скидка: **{percent}%**", ephemeral=True)
+            await inter.response.send_message(f"Системная скидка: **{percent}%**", ephemeral=True)
         except Exception:
             pass
         msg = getattr(inter, "message", None)
@@ -174,7 +171,7 @@ async def _apply_and_refresh(inter, percent: int, note: str = ""):
                 pass
     try:
         await log_discord(
-            title="🎟️ Системная скидка изменена",
+            title="Системная скидка изменена",
             description=(
                 f"> **Кто:** {inter.author.mention}\n"
                 f"> **Новая скидка:** `{percent}%` на все тикеты сервера\n"

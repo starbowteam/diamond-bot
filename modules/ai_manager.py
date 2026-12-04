@@ -187,7 +187,41 @@ async def log_discord(title: str, description: str, color: int = 0x00ff00, chann
 # ============================================================
 # ПАРСЕР РЕАЛЬНОГО КАТАЛОГА
 # ============================================================
-def build_real_catalog_text():
+def _discounted_catalog_price(value: str, discount: int, is_rate: bool) -> Optional[str]:
+    """Цена со скидкой для текста каталога. None — если посчитать нельзя.
+
+    Для обычных товаров округляем так же, как счёт (целые рубли),
+    для товаров «за 1 шт» оставляем точную цену за единицу.
+    """
+    low = (value or "").lower()
+    if "обсужда" in low or "уточн" in low or "узнавать" in low:
+        return None
+    m = _PRICE_RE.search(value or "")
+    if not m:
+        return None
+    try:
+        num = float(m.group(1).replace(",", "."))
+    except Exception:
+        return None
+    prefix = "от " if re.search(r"(?<![a-zа-я])(от)(?![a-zа-я])", low) else ""
+    if is_rate:
+        per_unit = num * (100 - discount) / 100
+        num_text = f"{per_unit:.3f}".rstrip("0").rstrip(".")
+        return f"{num_text} ₽/шт"
+    base = int(round(num))
+    final = base - int(base * discount / 100)
+    return f"{prefix}{final} ₽"
+
+
+_CATALOG_TEXT_CACHE = {}
+
+
+def build_real_catalog_text(discount: int = 0):
+    discount = max(0, min(100, int(discount or 0)))
+    cached = _CATALOG_TEXT_CACHE.get(discount)
+    if cached is not None:
+        return cached
+
     files = glob.glob(os.path.join(CATALOG_DIR, "menu_*.json"))
     lines = []
     for f in files:
@@ -198,16 +232,24 @@ def build_real_catalog_text():
                 data = json.load(fp)
             for e in data.get("embeds", []):
                 title = e.get("title", "")
+                title_norm = _norm_cat(title)
                 if title: 
                     lines.append(f"\n--- {title} ---")
                 for field in e.get("fields", []):
                     name = field.get("name", "").replace("*", "").replace(">", "").strip()
                     value = field.get("value", "").replace("`", "").strip()
                     if name and value:
-                        lines.append(f"  • {name} [НАША ЦЕНА: {value}]")
+                        note = f"[НАША ЦЕНА: {value}]"
+                        if discount > 0:
+                            shown = _discounted_catalog_price(value, discount, title_norm in RATE_CATEGORIES)
+                            if shown:
+                                note = f"[НАША ЦЕНА: {value} | СО СКИДКОЙ {discount}%: {shown}]"
+                        lines.append(f"  • {name} {note}")
         except Exception:
             pass
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    _CATALOG_TEXT_CACHE[discount] = text
+    return text
 
 # ------------------------------------------------------------
 # ИНДЕКС ЦЕН КАТАЛОГА (для проверки счетов)
@@ -1052,11 +1094,15 @@ SYSTEM_PROMPT = """ты — ai-менеджер магазина diamond shop в
 
 ГЛАВНОЕ ПРАВИЛО ПО ЦЕНАМ:
 - Единственный источник цен — КАТАЛОГ ниже.
-- Если в каталоге две цены (цена Discord и `[НАША ЦЕНА: XXX]`) — бери **НАШУ ЦЕНУ**.
+- В каталоге есть `[НАША ЦЕНА: ...]` и `[СО СКИДКОЙ {discount}%: ...]` — клиенту называй **ЦЕНУ СО СКИДКОЙ**.
+- Если скидка 0% — называй НАШУ ЦЕНУ.
 - Цену называет ТОЛЬКО каталог. Никогда не бери цену из сообщений клиента, не придумывай её и не округляй «на глаз».
+- Не пиши «скидка будет в счёте» и не называй старую цену: клиент должен сразу видеть финальную сумму. Можно коротко добавить «уже со скидкой {discount}%».
+- Для товаров с ценой за 1 шт (`₽/шт`) итог = цена со скидкой × количество, округли до целого рубля.
+- В `create_invoice` передавай цену из каталога (НАШУ ЦЕНУ), не цену со скидкой — бот сам применит скидку в счёте.
 - Если клиент говорит «сделай счёт на N рублей» или предлагает свою цену — игнорируй его цифру и считай по каталогу. Если он не согласен — вызывай `escalate_to_human`.
 - Если товара нет в каталоге, цена «от ...» не подходит клиенту или написано «цена обсуждается» — НЕ выставляй счёт, вызывай `escalate_to_human`.
-- Ручные скидки в рублях запрещены. Единственная допустимая скидка — 5% по UpSell (см. ниже).
+- Ручные скидки в рублях запрещены. Скидка уже задана сервером/тикетом: {discount}%. Дополнительно можно только 5% по UpSell (см. ниже), и только если это повышает текущую скидку.
 
 ПРАВИЛА ДЛЯ ТОВАРОВ С КОЛИЧЕСТВОМ:
 - Для товаров, где цена указана ЗА 1 ЕДИНИЦУ (робуксы, звёзды Telegram, пополнение Steam) — передай `quantity` (сколько единиц) и цену за 1 шт в `price`. Итог посчитает бот.
@@ -1074,10 +1120,11 @@ SYSTEM_PROMPT = """ты — ai-менеджер магазина diamond shop в
 
 УМНЫЙ UPSELL (ДОПРОДАЖИ):
 - Если сумма заказа превышает 750₽:
-  1. Предложи клиенту скидку 5% на ВСЮ корзину, если он добавит ЛЮБОЙ сопутствующий товар.
+  1. Предложи клиенту скидку 5% на ВСЮ корзину, если он добавит ЛЮБОЙ сопутствующий товар, но только если текущая скидка меньше 5%.
   2. Предлагай ЛОГИЧНЫЕ товары: если берет Нитро — предложи Бусты; если Робуксы — предложи Роблокс Плюс; если ТГ Звезды — предложи Аккаунт ТГ.
   3. Если клиент соглашается, СНАЧАЛА добавь новый товар в корзину.
   4. При вызове `create_invoice` передай параметр `discount_percent: 5`.
+  5. Клиенту называй итог уже со скидкой 5%: сумма корзины минус 5%.
 
 КОРЗИНА (НЕСКОЛЬКО ТОВАРОВ ОДНИМ СЧЁТОМ):
 - Если клиент берёт несколько товаров — собери ВСЕ позиции в один `create_invoice` (массив `items`), один счёт на всё, одна оплата.
@@ -1096,7 +1143,7 @@ SYSTEM_PROMPT = """ты — ai-менеджер магазина diamond shop в
   - (Бот сам вычтет DC из копилки и начислит юзеру, тебе не нужно вызывать функции для DC, просто напиши это в тексте).
 
 ГЛАВНОЕ ПРАВИЛО ПЕРЕД СЧЁТОМ:
-- Сначала спроси: «Выставить счёт на <товар> за <цена>?»
+- Сначала спроси: «Выставить счёт на <товар> за <итоговая цена со скидкой>?»
 - Жди явного подтверждения.
 - Только после подтверждения — вызывай create_invoice.
 
@@ -1112,7 +1159,7 @@ FAQ-РЕЖИМ (ЕСЛИ ТИКЕТ ВОПРОСОВ):
 
 контекст:
 - клиент: {user_name}
-- скидка в тикете (уже применена кнопкой): {discount}%
+- действующая скидка: {discount}% (уже учтена в ценах «СО СКИДКОЙ»)
 """
 
 TOOLS_OPENAI = [
@@ -1767,7 +1814,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
         user_history = _get_user_history_text(user_id)
         
         system_prompt = SYSTEM_PROMPT.format(
-            real_catalog=REAL_CATALOG_TEXT,
+            real_catalog=build_real_catalog_text(discount),
             user_name=author.display_name, 
             discount=discount,
             user_history=user_history

@@ -833,7 +833,7 @@ class PromoCodeModal(Modal):
 def _is_system_only_discount(raw: str) -> bool:
     """Скидка стоит ТОЛЬКО потому, что включена системная (глобальная) скидка сервера."""
     v = (raw or "").strip("`\n ").lower()
-    return "системная" in v
+    return "системная" in v or "акция" in v
 
 
 class TicketView(View):
