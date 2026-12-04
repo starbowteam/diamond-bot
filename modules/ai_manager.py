@@ -1853,7 +1853,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 allowed_discount = discount
                 if total_amount >= 750:
                     allowed_discount = max(allowed_discount, 5)
-                final_discount = min(max(upsell_discount, discount), allowed_discount, 90)
+                final_discount = min(max(upsell_discount, discount), allowed_discount, max(90, discount))
 
                 if final_discount > discount:
                     purchases = await get_user_purchases(author.id, only_unused=True)
