@@ -2,11 +2,11 @@
 """Единый конфиг моделей Consultant.
 
 Провайдер: https://api.zveno.ai/v1 (OpenAI-compatible).
-  · общение в тикетах — deepseek/deepseek-v4.1-flash;
+  · общение в тикетах — deepseek/deepseek-v4.1-flash-1017;
   · чтение чеков (vision) — google/gemini-3-flash-preview.
 
 Переопределение без правки кода (env или .env в корне проекта):
-  DIALOG_MODELS="deepseek/deepseek-v4.1-flash"
+  DIALOG_MODELS="deepseek/deepseek-v4.1-flash-1017"
   OCR_MODELS="google/gemini-3-flash-preview"
   VISION_MODELS="..."          # старое имя, оставлено для совместимости
   RECEIPT_VISION_MODEL="..."   # ещё одно старое имя
@@ -25,7 +25,7 @@ def _models(env_name: str, default: str) -> List[str]:
 
 # ── МОДЕЛИ ПРОВАЙДЕРА ──
 # Диалог и чеки больше не смешиваются: у каждой задачи своя модель.
-DIALOG_DEFAULT = "deepseek/deepseek-v4.1-flash"
+DIALOG_DEFAULT = "deepseek/deepseek-v4.1-flash-1017"
 OCR_DEFAULT = "google/gemini-3-flash-preview"
 
 # Оставлено для совместимости со скриптами, которые читают CHEAP/PREMIUM/ALL.

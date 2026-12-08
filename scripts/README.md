@@ -16,7 +16,7 @@
 Бот (`modules/consultant.py`) импортирует `DIALOG_MODELS` и `OCR_MODELS` отсюда,
 поэтому менять модели нужно **только в `models.py`** (или через env).
 
-`DIALOG_MODELS` по умолчанию — `deepseek/deepseek-v4.1-flash` (общение в тикетах).
+`DIALOG_MODELS` по умолчанию — `deepseek/deepseek-v4.1-flash-1017` (общение в тикетах).
 `OCR_MODELS` — отдельный пул `google/gemini-3-flash-preview` для проверки чеков; переключение
 на него происходит молча, клиент его не видит. Старые имена
 `VISION_MODELS` / `RECEIPT_VISION_MODEL` тоже поддерживаются.
@@ -50,7 +50,7 @@ AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
 Переопределение пулов без правки кода:
 
 ```env
-DIALOG_MODELS="deepseek/deepseek-v4.1-flash"
+DIALOG_MODELS="deepseek/deepseek-v4.1-flash-1017"
 OCR_MODELS="google/gemini-3-flash-preview"
 # VISION_MODELS="..." — старое имя, тоже поддерживается
 ```
@@ -76,7 +76,7 @@ python scripts/test_models.py --pool dialog
 python scripts/test_models.py --pool ocr --tests vision
 
 # конкретные модели
-python scripts/test_models.py --models "deepseek/deepseek-v4.1-flash,google/gemini-3-flash-preview"
+python scripts/test_models.py --models "deepseek/deepseek-v4.1-flash-1017,google/gemini-3-flash-preview"
 
 # аккуратно, без параллельных запросов (если free-модели отдают 429)
 python scripts/test_models.py --concurrency 1

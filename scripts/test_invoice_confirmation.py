@@ -73,6 +73,30 @@ class ConfirmationCartTest(unittest.TestCase):
         self.assertEqual(ai._cart_from_confirmation_text(listing), [])
 
 
+class TicketSlugTest(unittest.TestCase):
+    def test_buyall_slug(self):
+        self.assertEqual(
+            ai._product_slug("Фортнайт V-Bucks 1000 ПК Турция"),
+            "vbucks-1000-fortnite-pc-turkey",
+        )
+
+    def test_confirmation_words_are_dropped(self):
+        self.assertEqual(ai._product_slug("• да, 100, пк и турция"), "100-pc-turkey")
+
+    def test_catalog_name_order_is_kept(self):
+        self.assertEqual(
+            ai._product_slug("Discord Nitro Gift 1 Year Full"),
+            "discord-nitro-gift-1-year-full",
+        )
+        self.assertEqual(ai._product_slug("Boosts 1 Month"), "boosts-1-month")
+
+    def test_sanitize_and_enrich(self):
+        self.assertEqual(ai._sanitize_product_text("• да, 100, пк"), "100, пк")
+        enriched = ai._enrich_product_display("100, пк и турция", "хочу в баксы фортнайт")
+        self.assertIn("V-Bucks", enriched)
+        self.assertIn("Fortnite", enriched)
+
+
 class HistoryCleanTest(unittest.TestCase):
     def test_greeting_and_duplicates_are_removed(self):
         greeting = ai.INITIAL_GREETING_TEXT

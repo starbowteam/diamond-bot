@@ -385,7 +385,7 @@ sequenceDiagram
 
 ### Пулы моделей (`scripts/models.py`, `scripts/README.md`)
 
-- **`DIALOG_MODELS`** — диалог в тикетах: по умолчанию `deepseek/deepseek-v4.1-flash`.
+- **`DIALOG_MODELS`** — диалог в тикетах: по умолчанию `deepseek/deepseek-v4.1-flash-1017`.
 - **`OCR_MODELS`** — отдельный пул для чеков (vision): по умолчанию `google/gemini-3-flash-preview`; `VISION_MODELS` / `RECEIPT_VISION_MODEL` — legacy-имена.
 - Фолбэк по HTTP 404; **карантин модели 6 часов**; `mark_model_failed/ok`.
 - `AI_MANAGER_BASE_URL` — любой OpenAI-compatible endpoint; ключ LLM — `DIAMOND_API` (`AI_MANAGER_API_KEY` — старое имя).
@@ -912,7 +912,7 @@ Title `Экономика Сервера`. Description `Начисление п�
 
 ### Telegram (`modules/tg_bot.py`)
 
-Оповещения, статистика, админы (`tg_admins`), рассылка, HTML-аналитика, `TG_BOT_TOKEN`, `TG_PROXY_URL`, `SHOP_ANALYTICS_DB`. (Доступ к TG-админке защищён кодом; **код держите вне репозитория**.)
+Только уведомления о новых тикетах: реальные деньги, BuyAll, Diamond Coins. В сообщении — покупатель, о чём чат, детали, сумма/заказ, канал, время и ссылка на чат в Discord. Подписка на уведомления — `/start` + кодовое слово (`TG_ACCESS_CODE`), отписка — `/stop`; при пустой таблице `tg_admins` можно задать `TG_CHAT_ID`. Переменные: `TG_BOT_TOKEN`, `TG_PROXY_URL`, `TG_CHAT_ID`.
 
 ---
 
@@ -978,7 +978,7 @@ DIAMOND_API=
 AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
 
 # пулы моделей (comma-separated; пусто = дефолт из scripts/models.py)
-DIALOG_MODELS=deepseek/deepseek-v4.1-flash
+DIALOG_MODELS=deepseek/deepseek-v4.1-flash-1017
 OCR_MODELS=google/gemini-3-flash-preview
 # VISION_MODELS=         # legacy
 # RECEIPT_VISION_MODEL=  # legacy
@@ -1025,7 +1025,7 @@ python main.py
 | `DIAMOND_API` | ▫️ | — | ключ LLM (OpenAI-compatible API) |
 | `AI_MANAGER_API_KEY` | ▫️ | — | старое имя ключа LLM, поддерживается |
 | `AI_MANAGER_BASE_URL` | ▫️ | `https://api.zveno.ai/v1` | base URL `…/v1` |
-| `DIALOG_MODELS` | ▫️ | `deepseek/deepseek-v4.1-flash` | пул диалога, comma-separated |
+| `DIALOG_MODELS` | ▫️ | `deepseek/deepseek-v4.1-flash-1017` | пул диалога, comma-separated |
 | `OCR_MODELS` | ▫️ | `google/gemini-3-flash-preview` | пул чтения чеков |
 | `VISION_MODELS` | ▫️ | = `OCR_MODELS` | legacy-имя |
 | `RECEIPT_VISION_MODEL` | ▫️ | = `OCR_MODELS` | legacy-имя |

@@ -1969,10 +1969,6 @@ def _should_research_web(user_text: str) -> bool:
 # ============================================================
 # BUYALL · заказ вне каталога → Telegram продавцу
 # ============================================================
-def _safe_html(value: str, limit: int = 1200) -> str:
-    return html.escape(str(value or "—")[:limit])
-
-
 async def send_buyall_order(channel, author, args: dict, user_text: str = "") -> dict:
     requested_item = (args.get("requested_item") or args.get("item_name") or args.get("product") or "не указан").strip()
     chosen_option = (args.get("chosen_option") or args.get("option") or args.get("details_choice") or "").strip()
@@ -1984,23 +1980,17 @@ async def send_buyall_order(channel, author, args: dict, user_text: str = "") ->
     channel_name = getattr(channel, "name", "") or ""
     guild_id = getattr(getattr(channel, "guild", None), "id", 0)
     user_id = getattr(author, "id", 0)
-    try:
-        ticket_url = f"https://discord.com/channels/{guild_id}/{channel_id}" if guild_id and channel_id else ""
-    except Exception:
-        ticket_url = ""
 
-    tg_text = (
-        "🧾 <b>BuyAll — заказ вне каталога</b>\n"
-        f"<b>Заказ:</b> {_safe_html(order_id, 80)}\n"
-        f"<b>Клиент:</b> {_safe_html(customer_name, 120)}\n"
-        f"<b>Discord ID:</b> <code>{user_id}</code>\n"
-        f"<b>Тикет:</b> {_safe_html(channel_name, 120)} <code>{channel_id}</code>\n"
-        + (f"<b>Ссылка:</b> <a href=\"{_safe_html(ticket_url, 500)}\">открыть тикет</a>\n" if ticket_url else "")
-        + "\n"
-        f"<b>Что хочет:</b> {_safe_html(requested_item, 700)}\n"
-        + (f"<b>Выбор клиента:</b> {_safe_html(chosen_option, 700)}\n" if chosen_option else "")
-        + (f"<b>Детали:</b> {_safe_html(details, 1200)}\n" if details else "")
-        + "\n<i>Цена не задана: продавец делает ручной счёт. Выдача заказа — вручную.</i>"
+    tg_text = format_ticket_notification(
+        "buyall",
+        user_name=customer_name,
+        user_id=user_id,
+        channel_name=channel_name,
+        channel_id=channel_id,
+        guild_id=guild_id,
+        about=requested_item,
+        details=" · ".join(p for p in (chosen_option, details) if p),
+        order_id=order_id,
     )
 
     telegram_queued = False
@@ -2068,6 +2058,19 @@ async def _process_buyall_order(channel, author, args: dict, user_text: str = ""
         "details": details,
         "customer_name": getattr(author, "display_name", None) or getattr(author, "name", ""),
     }, user_text=user_text)
+
+    # Имя тикета как у каталоговых: vbucks-1000-fortnite-pc-turkey.
+    name_source = " ".join(p for p in (requested_item, chosen_option, details[:150]) if p)
+    new_name = _product_slug(name_source)
+    if (
+        new_name
+        and any(ch.isalpha() for ch in new_name)
+        and new_name != getattr(channel, "name", "")
+    ):
+        try:
+            await channel.edit(name=new_name)
+        except Exception as e:
+            ai_logger.warning(f"BuyAll rename: {e}")
 
     summary = f"BuyAll: {requested_item or 'товар вне каталога'}"
     if chosen_option:
@@ -2158,12 +2161,123 @@ async def escalate(channel, reason: str, user_question: str = "", send_discord: 
 # ============================================================
 # ОБРАБОТКА СЧЁТА И ЧЕКА
 # ============================================================
+# Discord-канал: только латиница, цифры и дефис. Русские названия
+# транслитерируем, бренды приводим к одному виду.
+_CYR_TO_LAT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",
+    "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+    "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+    "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sch",
+    "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+}
+
+_SLUG_STOPWORDS = {
+    "da", "net", "ok", "okey", "aga", "nu", "vot", "eto", "na", "mne", "menya",
+    "hochu", "kupit", "kuplyu", "pozhaluysta", "i", "v", "za", "po", "s", "dlya",
+    "k", "u", "est", "ili", "to", "the", "a", "please", "buy", "want", "for",
+}
+
+_SLUG_ALIASES = {
+    "fortnayt": "fortnite", "fortnit": "fortnite", "fortnayte": "fortnite",
+    "vbaks": "vbucks", "vbaksy": "vbucks", "vbuks": "vbucks",
+    "turciya": "turkey", "turtsiya": "turkey", "turcii": "turkey",
+    "pk": "pc", "komp": "pc", "kompyuter": "pc",
+    "ps": "ps", "playstation": "ps", "ployka": "ps",
+    "iksboks": "xbox", "hbox": "xbox",
+    "svitch": "switch",
+    "mobilka": "mobile", "telefon": "mobile", "mobilnyy": "mobile",
+    "robuksy": "robux", "robuxy": "robux",
+    "zvezdy": "stars", "zvezd": "stars",
+}
+
+
+def _transliterate(text: str) -> str:
+    return "".join(_CYR_TO_LAT.get(ch, ch) for ch in (text or "").lower())
+
+
+def _slug_tokens(text: str) -> list:
+    t = text or ""
+    # «V-Bucks», «в баксы», «1000 v bucks» → одно слово
+    t = re.sub(r"(?i)v[\s\-_]?bucks?", " vbucks ", t)
+    t = re.sub(r"(?i)в[\s\-_]?бакс\w*", " vbucks ", t)
+    t = re.sub(r"(?i)(\d[\d\s.,]*)\s*vbucks", r" \1 vbucks ", t)
+    latin = _transliterate(t)
+    tokens = re.findall(r"[a-z0-9]+", latin)
+    out = []
+    for tok in tokens:
+        tok = _SLUG_ALIASES.get(tok, tok)
+        if tok in _SLUG_STOPWORDS:
+            continue
+        if tok not in out:
+            out.append(tok)
+    return out
+
+
+_PRIMARY_BRANDS = {"vbucks", "robux", "stars"}
+
+
+def _product_slug(text: str, limit: int = 60) -> str:
+    """Нормальное имя тикета: vbucks-1000-fortnite-pc-turkey, не «да-100-пк»."""
+    tokens = _slug_tokens(text)
+    if not tokens:
+        return ""
+    # Основной товар вперёд: «Фортнайт V-Bucks» → vbucks-fortnite...
+    for lead in ("vbucks", "robux"):
+        if lead in tokens:
+            tokens.remove(lead)
+            tokens.insert(0, lead)
+            break
+    # Объём ставим сразу после бренда: vbucks-1000-..., но каталог не трогаем:
+    # discord-nitro-gift-1-year-full остаётся как есть.
+    primary = next((i for i, t in enumerate(tokens) if t in _PRIMARY_BRANDS), None)
+    first_num = next((i for i, t in enumerate(tokens) if t.isdigit()), None)
+    if primary is not None and first_num is not None and first_num != primary + 1:
+        num = tokens.pop(first_num)
+        tokens.insert(primary + 1, num)
+    slug = "-".join(dict.fromkeys(tokens))
+    return slug[:limit].strip("-")
+
+
 def _clean_ticket_name(text: str, user_id: int) -> str:
-    if not text: return f"order-{user_id}"
-    clean = text.lower().replace(" ", "-")
-    clean = re.sub(r"[^a-zа-яё0-9\-_]", "", clean)
-    clean = clean.strip("- _")
-    return clean[:80] or f"order-{user_id}"
+    return _product_slug(text) or f"order-{user_id}"
+
+
+_BRAND_HINTS = [
+    (r"(?i)v[\s\-_]?bucks?|в[\s\-_]?бакс\w*|vbucks", "V-Bucks"),
+    (r"(?i)fortnite|фортнайт\w*|фортнит\w*", "Fortnite"),
+    (r"(?i)robux|робукс\w*", "Robux"),
+    (r"(?i)\bnitro\b|нитро", "Discord Nitro"),
+    (r"(?i)\bboosts?\b|буст\w*", "Boosts"),
+    (r"(?i)telegram\s*stars?|тг\s*зв[её]зд\w*|зв[её]зды", "Telegram Stars"),
+    (r"(?i)minecraft|майнкрафт\w*", "Minecraft"),
+    (r"(?i)\bsteam\b|стим\b", "Steam"),
+]
+
+
+def _brand_hints(text: str) -> list:
+    hints = []
+    for pattern, display in _BRAND_HINTS:
+        if re.search(pattern, text or "") and display not in hints:
+            hints.append(display)
+    return hints
+
+
+def _sanitize_product_text(text: str) -> str:
+    """Убирает маркеры списка и подтверждения: «• да, 100» → «100»."""
+    t = re.sub(r"^\s*[•·\-\u2013\u2014]+\s*", "", text or "")
+    t = re.sub(r"(?i)^(да|ага|ок|окей|хорошо|конечно|давай)[\s,.!]+", "", t).strip()
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _enrich_product_display(display: str, context: str) -> str:
+    """Добавляет бренд из переписки, если модель/фолбэк его потеряли."""
+    display = _sanitize_product_text(display)
+    hints = _brand_hints(context)
+    missing = [h for h in hints if h.lower() not in display.lower()]
+    if not missing:
+        return display
+    prefix = " ".join(hints)
+    return f"{prefix} · {display}" if display else prefix
 
 async def send_invoice(channel, product_display: str, amount: int, discount: int, user_name: str,
                        items_detail: str = "") -> Optional[Tuple[int, str, object]]:
@@ -2733,19 +2847,34 @@ async def _infer_product_display(transcript: str, channel_name: str, amount: int
     """Определяет, что покупает клиент, и даёт безопасное название тикета/товара."""
     fallback = ""
     for msg in reversed(fallback_user_messages or []):
-        cleaned = re.sub(r"\s+", " ", msg).strip(" .,!?:;—-")[:120]
-        if len(cleaned) >= 2 and not _wants_personal_discount(cleaned.lower()) and not _wants_active_discount(cleaned.lower()):
-            fallback = cleaned
-            break
+        cleaned = _sanitize_product_text(re.sub(r"\s+", " ", msg))[:120]
+        low = cleaned.lower().strip(" .,!?")
+        if len(cleaned) < 3:
+            continue
+        if low in {"да", "нет", "ок", "ага", "хорошо", "давай", "конечно"}:
+            continue
+        if _wants_personal_discount(low) or _wants_active_discount(low):
+            continue
+        if not re.search(r"[a-zа-яё]", low):
+            continue
+        fallback = cleaned
+        break
     if not fallback:
-        fallback = (channel_name or "").replace("-", " ").replace("_", " ").strip()[:120] or f"Заказ на {amount} ₽"
+        fallback = _sanitize_product_text(
+            (channel_name or "").replace("-", " ").replace("_", " ")
+        )[:120] or f"Заказ на {amount} ₽"
+
+    context = " ".join(fallback_user_messages or []) or transcript
 
     if not AI_MANAGER_API_KEY or not transcript.strip():
-        return fallback
+        return _enrich_product_display(fallback, context)
 
     prompt = (
-        "Из переписки тикета определи ОДНО название товара/услуги, которое покупает клиент. "
-        "Не бери цену, скидку, оплату, выбор скидки. Ответь ТОЛЬКО названием, без пояснений. "
+        "Из переписки тикета определи, ЧТО покупает клиент, и верни короткое человеческое название. "
+        "Формат: «Бренд · объём/количество · платформа · регион», например "
+        "«V-Bucks · 1000 · PC · Турция» или «Discord Nitro Gift 1 Year Full». "
+        "Не бери цену, скидку, оплату и выбор скидки. Не начинай с «да», «нет», «ок». "
+        "Ответь ТОЛЬКО названием, без пояснений. "
         f"Если непонятно, верни: {fallback}\n\nПереписка:\n{transcript[-6000:]}"
     )
     for model in active_models(DIALOG_MODELS):
@@ -2754,18 +2883,45 @@ async def _infer_product_display(transcript: str, channel_name: str, amount: int
             if res.get("error"):
                 mark_model_failed(model, res["error"])
                 if _is_auth_error(res["error"]):
-                    return fallback
+                    return _enrich_product_display(fallback, context)
                 continue
             mark_model_ok(model)
             raw = (res.get("text") or "").strip().splitlines()[0].strip(" .\"'`*—-")
             raw = re.sub(r"(?i)^(товар|услуга|название)\s*[:—-]\s*", "", raw).strip()
-            raw = re.sub(r"\s+", " ", raw)[:120]
-            if raw and len(raw) >= 2 and not re.search(r"\d+\s*₽", raw):
-                return raw
+            raw = _sanitize_product_text(re.sub(r"\s+", " ", raw))[:120]
+            if (
+                raw
+                and len(raw) >= 2
+                and re.search(r"[a-zа-яё]", raw, re.IGNORECASE)
+                and not re.search(r"\d+\s*₽", raw)
+            ):
+                return _enrich_product_display(raw, context)
         except Exception as e:
             ai_logger.debug(f"_infer_product_display: {e}")
             continue
-    return fallback
+    return _enrich_product_display(fallback, context)
+
+
+_CLOSE_TASKS = {}
+
+
+def _cancel_pending_close(channel_id: int):
+    task = _CLOSE_TASKS.pop(channel_id, None)
+    if task and not task.done():
+        task.cancel()
+
+
+async def _close_ticket_later(channel, author, seconds: int = 60):
+    """Закрывает тикет через минуту, чтобы клиент успел передумать."""
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        return
+    _CLOSE_TASKS.pop(getattr(channel, "id", 0), None)
+    try:
+        await _process_close_ticket(channel, author, reason="клиент попросил закрыть тикет")
+    except Exception as e:
+        ai_logger.warning(f"close_ticket_later: {e}")
 
 
 async def _process_close_ticket(channel, author=None, reason: str = "клиент просит закрыть", harmful: bool = False):
@@ -2818,8 +2974,26 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
 
     async with lock:
         if _is_close_ticket_request(user_text):
-            await _process_close_ticket(channel, author, reason="клиент просит закрыть тикет")
+            if channel.id in _CLOSE_TASKS:
+                try:
+                    await channel.send("Уже закрываю, подожди минуту.")
+                except Exception:
+                    pass
+            else:
+                try:
+                    await channel.send(
+                        "Ожидай, закрою тикет через минуту. "
+                        "Если ещё что-то нужно — напиши, отменю закрытие."
+                    )
+                except Exception:
+                    pass
+                _CLOSE_TASKS[channel.id] = asyncio.create_task(
+                    _close_ticket_later(channel, author)
+                )
             return
+        if channel.id in _CLOSE_TASKS:
+            # Клиент продолжил писать — закрытие отменяем.
+            _cancel_pending_close(channel.id)
 
         if _is_paid_category(channel) or _is_coins_category(channel): return
 

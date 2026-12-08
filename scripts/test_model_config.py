@@ -30,7 +30,7 @@ from scripts.models import (  # noqa: E402
 
 # Модели, которые должны быть в каталоге провайдера api.zveno.ai.
 PROVIDER_MODELS = {
-    "deepseek/deepseek-v4.1-flash",
+    "deepseek/deepseek-v4.1-flash-1017",
     "google/gemini-3-flash-preview",
 }
 
@@ -44,7 +44,7 @@ class ModelPoolsTest(unittest.TestCase):
 
     @unittest.skipIf(os.getenv("DIALOG_MODELS"), "DIALOG_MODELS переопределён через env")
     def test_dialog_pool_uses_deepseek(self):
-        self.assertEqual(DIALOG_MODELS, ["deepseek/deepseek-v4.1-flash"])
+        self.assertEqual(DIALOG_MODELS, ["deepseek/deepseek-v4.1-flash-1017"])
 
     @unittest.skipIf(os.getenv("OCR_MODELS"), "OCR_MODELS переопределён через env")
     def test_ocr_pool_uses_gemini(self):
