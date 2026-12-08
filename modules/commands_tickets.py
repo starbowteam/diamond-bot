@@ -54,6 +54,43 @@ COLOR_GREY = 0x676767
 HIDDEN_FROM_TICKETS_ROLE_ID = 1513935883475226796
 PAY_CONFIRM_DELAY_SECONDS = 60
 QUESTIONS_CATEGORY_ID = 1569979195369725973
+# Медленный режим в тикет-чатах: у бота есть время подумать, клиент не спамит.
+TICKET_SLOWMODE_SECONDS = 10
+
+
+async def sync_ticket_slowmode(guild) -> int:
+    """Ставит медленный режим во все существующие тикет-каналы всех категорий."""
+    if not guild:
+        return 0
+    category_ids = {
+        int(cid)
+        for cid in (
+            CONFIG.get("TICKET_CATEGORY_ID"),
+            CONFIG.get("COINS_CATEGORY_ID"),
+            CONFIG.get("PAID_CATEGORY_ID"),
+            QUESTIONS_CATEGORY_ID,
+        )
+        if cid
+    }
+    changed = 0
+    for cid in category_ids:
+        category = guild.get_channel(cid)
+        if not category:
+            continue
+        for ch in getattr(category, "text_channels", []):
+            if getattr(ch, "slowmode_delay", 0) == TICKET_SLOWMODE_SECONDS:
+                continue
+            try:
+                await ch.edit(slowmode_delay=TICKET_SLOWMODE_SECONDS)
+                changed += 1
+                await asyncio.sleep(0.3)
+            except Exception as e:
+                logger.warning(f"slowmode {getattr(ch, 'id', 0)}: {e}")
+    if changed:
+        logger.info(
+            f"⏱ Медленный режим {TICKET_SLOWMODE_SECONDS}с включён в {changed} тикет-каналах"
+        )
+    return changed
 
 REVIEW_CHANNEL_ID = 1462074763437543435
 
@@ -289,7 +326,10 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
     await _safe_edit(inter, content="⏳ Создаём тикет...", embeds=[], view=None)
 
     try:
-        ticket_channel = await cat.create_text_channel(name=channel_name, overwrites=overwrites)
+        ticket_channel = await cat.create_text_channel(
+            name=channel_name, overwrites=overwrites,
+            slowmode_delay=TICKET_SLOWMODE_SECONDS,
+        )
     except Exception as e:
         logger.error(f"Не удалось создать тикет: {e}")
         try:
@@ -373,7 +413,11 @@ async def create_coins_ticket(inter: disnake.MessageInteraction, purchase: dict,
     overwrites = _build_ticket_overwrites(guild, user)
     await _safe_edit(inter, content="⏳ Создаём тикет...", embeds=[], view=None)
     
-    try: ticket_channel = await cat.create_text_channel(name=channel_name, overwrites=overwrites)
+    try:
+        ticket_channel = await cat.create_text_channel(
+            name=channel_name, overwrites=overwrites,
+            slowmode_delay=TICKET_SLOWMODE_SECONDS,
+        )
     except Exception as e: return await inter.edit_original_response(content=f"❌ Ошибка: {e}")
     
     try: await remove_purchase(user.id, purchase_index)
@@ -668,7 +712,10 @@ class QuestionModal(Modal):
         admin_role = guild.get_role(1127428607606796294)
         if admin_role: overwrites[admin_role] = disnake.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
         
-        ticket_channel = await cat.create_text_channel(name=channel_name, overwrites=overwrites)
+        ticket_channel = await cat.create_text_channel(
+            name=channel_name, overwrites=overwrites,
+            slowmode_delay=TICKET_SLOWMODE_SECONDS,
+        )
         embed1 = disnake.Embed(color=6776679)
         embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735388092203191/image.png?backend=b2&ex=6ac53e4f&is=6ac3eccf&hm=990684ba1d817e183ea64f7483e8ef0b3476bd86ff3f8645cab1b129fa492580&")
         current_time = int(_time.time())

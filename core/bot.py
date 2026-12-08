@@ -565,6 +565,7 @@ async def on_ready():
             TicketPanelView, TicketPaidView, TicketView, CoinsTicketButtons,
             CatalogTypeView, CatalogView,
             QuestionTicketView,
+            sync_ticket_slowmode,
         )
         from modules.tickets import ReceiptView
         from modules.commands_profile import (
@@ -599,6 +600,7 @@ async def on_ready():
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
         counts = {}
         if guild:
+            bot.loop.create_task(sync_ticket_slowmode(guild))
             for member in guild.members:
                 if member.bot:
                     continue
