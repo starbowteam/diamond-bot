@@ -704,24 +704,6 @@ class QuestionTicketView(View):
         except Exception: pass
         await log_discord(title="❓ Вопрос закрыт", description=f"> **Канал:** {channel.name}\n> **Закрыл:** {inter.author.mention}", color=0xff6600, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
-class RenameTicketModal(Modal):
-    def __init__(self):
-        components = [TextInput(label="Новое название тикета", placeholder="Введите новое название", custom_id="new_name", min_length=2, max_length=80)]
-        super().__init__(title="✏️ Изменение названия тикета", components=components, custom_id="rename_ticket_modal")
-
-    async def callback(self, inter: disnake.ModalInteraction):
-        new_name_raw = inter.text_values["new_name"].strip()
-        new_name = re.sub(r"[^a-zа-яё0-9\-_]", "", new_name_raw.lower().replace(" ", "-"))[:80]
-        if not new_name: return await inter.response.send_message("❌ Введите корректное название.", ephemeral=True)
-        channel = inter.channel
-        old_name = channel.name
-        try: await channel.edit(name=new_name)
-        except Exception as e: return await inter.response.send_message(f"❌ Ошибка переименования: {e}", ephemeral=True)
-        try: await channel.send(content=(f"> **Тикет переименован** — новый заказ: **{new_name_raw}**\n> Выполнение заказа скоро начнётся, ожидайте."))
-        except Exception: pass
-        await inter.response.send_message(f"✅ Название тикета изменено с `{old_name}` на `{new_name}`.", ephemeral=True)
-        await log_discord(title="✏️ Название тикета изменено", description=f"> **Пользователь:** {inter.author.mention}\n> **Тикет:** {channel.mention}\n> **Было:** `{old_name}`\n> **Стало:** `{new_name}`", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
-
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -731,9 +713,6 @@ class TicketView(View):
         btn_pay.callback = self.pay_callback; self.add_item(btn_pay)
         btn_policy = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
         btn_policy.callback = self.policy_callback; self.add_item(btn_policy)
-
-        btn_rename = Button(label="Изменить название", style=ButtonStyle.gray, custom_id="ticket_action:rename", emoji=PartialEmoji(name="image", id=1550869363266027641), row=0)
-        btn_rename.callback = self.rename_callback; self.add_item(btn_rename)
 
     async def close_callback(self, inter: disnake.MessageInteraction):
         if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles): return await inter.response.send_message("⛔ Нет прав на закрытие.", ephemeral=True)
@@ -776,12 +755,6 @@ class TicketView(View):
 
     async def policy_callback(self, inter: disnake.MessageInteraction):
         await show_policy(inter)
-
-    async def rename_callback(self, inter: disnake.MessageInteraction):
-        if not _is_paid_ticket(inter.channel): return await inter.response.send_message("⛔ **Кнопка доступна только для оплаченных тикетов.**\n> Дождитесь подтверждения оплаты продавцом.", ephemeral=True)
-        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles):
-            return await inter.response.send_message("⛔ Доступно только продавцам.", ephemeral=True)
-        await inter.response.send_modal(RenameTicketModal())
 
 class TicketPaidView(View):
     def __init__(self):
