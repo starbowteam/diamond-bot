@@ -1,7 +1,7 @@
 <!--
   ════════════════════════════════════════════════════════════
   DIAMOND SHOP · diamond-bot
-  Discord-магазин + тикеты + ИИ-менеджер + экономика DC
+  Discord-магазин + тикеты + Consultant + экономика DC
   ────────────────────────────────────────────────────────────
   Дизайн: near-black фон · indigo accent · hairline-границы
   GitHub-совместимый Markdown + безопасный HTML (без <script>/<style>)
@@ -12,9 +12,9 @@
 
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="Diamond Shop — Discord-магазин с ИИ-менеджером" width="100%">
+<img src="docs/assets/hero.svg" alt="Diamond Shop — Discord-магазин с Consultant" width="100%">
 
-<p><i>Discord-магазин за реальные деньги + тикеты + ИИ-менеджер + своя валюта <b>DC</b>,<br>кейсы, питомцы, кланы, казино и достижения — в одном процессе.</i></p>
+<p><i>Discord-магазин за реальные деньги + тикеты + Consultant + своя валюта <b>DC</b>,<br>кейсы, кланы, казино, BuyAll вне каталога и достижения — в одном процессе.</i></p>
 
 <br>
 
@@ -26,7 +26,7 @@
 <a href="https://platform.openai.com/docs/api-reference"><img alt="OpenAI-compatible LLM" src="https://img.shields.io/badge/LLM-OpenAI--compatible-5e6ad2?style=for-the-badge"></a>
 <a href="https://python-pillow.org/"><img alt="Pillow" src="https://img.shields.io/badge/Render-Pillow-5e6ad2?style=for-the-badge"></a>
 <img alt="OCR vision + PyMuPDF" src="https://img.shields.io/badge/OCR-vision%20%2B%20PyMuPDF-5e6ad2?style=for-the-badge">
-<img alt="AI-менеджер" src="https://img.shields.io/badge/AI--manager-%D0%B2%D1%82%D0%BE%D1%80%D0%BE%D0%B9%20%D0%B1%D0%BE%D1%82-5e6ad2?style=for-the-badge">
+<img alt="Consultant" src="https://img.shields.io/badge/AI--manager-%D0%B2%D1%82%D0%BE%D1%80%D0%BE%D0%B9%20%D0%B1%D0%BE%D1%82-5e6ad2?style=for-the-badge">
 <img alt="Status active" src="https://img.shields.io/badge/status-active-4cb782?style=for-the-badge">
 </p>
 
@@ -60,8 +60,8 @@
 </td>
 <td width="33%" valign="top">
 
-<b>ИИ-менеджер & заказы</b><br>
-<a href="#ai-manager">ИИ-менеджер</a><br>
+<b>Consultant & заказы</b><br>
+<a href="#ai-manager">Consultant</a><br>
 <a href="#order">Заказ за реальные деньги</a><br>
 <a href="#discounts">Глобальные скидки</a><br>
 <a href="#invoices">Счета и чеки</a><br>
@@ -74,7 +74,7 @@
 <a href="#economy">DC-экономика</a><br>
 <a href="#clans">Кланы</a><br>
 <a href="#cases">Кейсы</a><br>
-<a href="#pets">Питомцы</a><br>
+<a href="#buyall">BuyAll вне каталога</a><br>
 <a href="#achievements">Достижения & квесты</a><br>
 <a href="#panels">Панели & команды</a>
 
@@ -104,11 +104,11 @@
 <td width="50%" valign="top">
 
 ### Для клиентов
-- Заказ за <b>реальные деньги</b> через авто-тикет или <b>ИИ-менеджера</b>.
+- Заказ за <b>реальные деньги</b> через авто-тикет или <b>Consultant</b>.
 - PNG-счёт + <b>автоматическая сверка чека</b> (vision-OCR + PyMuPDF для PDF).
 - Своя валюта <b>Diamond Coins (DC)</b>-магазин.
 - Ежедневные подарки, промокоды, кейсы, казино, рефералы.
-- Питомцы, кланы, достижения, квесты, отзывы с наградами.
+- Кланы, достижения, квесты, отзывы с наградами, BuyAll для товаров вне каталога.
 
 </td>
 <td width="50%" valign="top">
@@ -125,7 +125,7 @@
 </table>
 
 > **Виджет:** `💎 Diamond Shop` — тикеты создаются кнопкой, оплата приходит в личный тикет,
-> ИИ-менеджер отвечает первым и принимает чек. Приветствие ИИ-менеджера **ровно**:
+> Consultant отвечает первым и принимает чек. Приветствие Consultant **ровно**:
 >
 > <blockquote><b>Привет, я буду твоим консультантом по данному тикету, что вы хотели приобрести?</b></blockquote>
 
@@ -148,7 +148,7 @@
 <tr>
 <td align="center"><h3>12</h3><sub>квестов<br>daily / weekly / once</sub></td>
 <td align="center"><h3>5</h3><sub>кейсов</sub></td>
-<td align="center"><h3>3</h3><sub>питомца клана</sub></td>
+<td align="center"><h3>1</h3><sub>BuyAll-канал<br>Telegram продавцу</sub></td>
 <td align="center"><h3>3</h3><sub>клана</sub></td>
 <td align="center"><h3>11</h3><sub>пунктов экон-панели</sub></td>
 </tr>
@@ -177,13 +177,13 @@ flowchart TB
   subgraph B1["🤖 Основной бот · BOT_TOKEN"]
     direction TB
     CORE["core/bot.py<br/>события · persistent views · фоновые tasks"]
-    MODS["modules/* · clan/* · bonus/* · pet/*<br/>shop · systems · dc · tickets · system_discounts"]
+    MODS["modules/* · clan/* · bonus/*<br/>shop · systems · dc · tickets · system_discounts"]
     CORE --- MODS
   end
 
-  subgraph B2["🧠 AI-менеджер · AI_MANAGER_TOKEN"]
+  subgraph B2["🧠 Consultant · AI_MANAGER_TOKEN"]
     direction TB
-    AIM["modules/ai_manager.py<br/>тикеты · диалог · create_invoice · чеки"]
+    AIM["modules/consultant.py<br/>тикеты · диалог · create_invoice · чеки"]
     LLM["OpenAI-compatible API<br/>DIALOG_MODELS → fallback · OCR_MODELS"]
     AIM --- LLM
   end
@@ -211,11 +211,11 @@ flowchart TB
 
 <table>
 <thead>
-<tr><th></th><th>🤖 Основной бот</th><th>🧠 AI-менеджер</th></tr>
+<tr><th></th><th>🤖 Основной бот</th><th>🧠 Consultant</th></tr>
 </thead>
 <tbody>
 <tr><td><b>Токен</b></td><td><code>BOT_TOKEN</code></td><td><code>AI_MANAGER_TOKEN</code></td></tr>
-<tr><td><b>Точка</b></td><td><code>core/bot.py · bot</code></td><td><code>modules/ai_manager.py · bot</code></td></tr>
+<tr><td><b>Точка</b></td><td><code>core/bot.py · bot</code></td><td><code>modules/consultant.py · bot</code></td></tr>
 <tr><td><b>Что делает</b></td><td>Панели, тикеты, DC-магазин, экономика, кланы, казино, розыгрыши, отзывы, роли, логи</td><td>Диалог в тикете, выставление счёта, приём чеков, эскалация, дожим, аналитика</td></tr>
 <tr><td><b>Слэш-команды</b></td><td><code>/say</code>, <code>/dc_file</code></td><td>—</td></tr>
 <tr><td><b>Категории тикетов</b></td><td>реальные деньги · Diamond Coins</td><td>реальные деньги · вопросы · (не paid/coins)</td></tr>
@@ -248,7 +248,7 @@ flowchart TB
 </details>
 
 <details>
-<summary><b>AI-менеджер</b> — раскрыть список</summary>
+<summary><b>Consultant</b> — раскрыть список</summary>
 
 <br>
 
@@ -279,13 +279,13 @@ diamond-bot/
 │   └── catalog.py           # автозаказ: autoorder_catalog.json → таблица + auto_init
 │
 ├── modules/
-│   ├── ai_manager.py        # 🧠 второй бот: диалог, счета, чеки, дожим, OCR
+│   ├── consultant.py        # 🧠 второй бот: диалог, счета, чеки, дожим, OCR
 │   ├── system_discounts.py  # глобальные скидки + панель «Системные скидки»
 │   ├── commands_tickets.py  # тикеты, скидки, промокоды, кнопки оплаты
 │   ├── commands_staff.py    # панели персонала, промокоды, зарплата, каталог
 │   ├── commands_profile.py  # профиль, кейсы, подарки
 │   ├── econ_panel.py        # экономическая панель (11 пунктов + скидки)
-│   ├── tickets.py           # PNG-счета, generate_receipt_png, кодекс магазина
+│   ├── tickets.py           # PNG-счета, generate_receipt_png
 │   ├── dc.py                # Diamond Coins: начисление, траты, DC-магазин, подарок
 │   ├── systems.py           # казино, рулетка, акция дня, розыгрыши, реклама
 │   ├── tg_bot.py            # Telegram-бот: оповещения, статистика, аналитика
@@ -293,8 +293,7 @@ diamond-bot/
 │   └── shop/                # DC-Shop: views · handlers · render · state
 │
 ├── clan/                    # кланы: ядро, квесты, достижения, панели, кейсы, 28-дневный цикл
-├── pet/                     # «Душа клана»: питомец, кормление, доход в копилку
-├── bonus/                   # акция дня, рефералы, кейсы
+├── bonus/                   # акция дня, рефералы, кейсы, ежедневный подарок
 ├── actions/                 # runtime-действия/ресурсы (наполняются ботом)
 ├── add/                     # шрифты, фоны, иконки, баннеры
 ├── catalog/                 # источники витрины (menu_*.json + shop_catalog.json)
@@ -307,7 +306,7 @@ diamond-bot/
 
 <a id="ai-manager"></a>
 
-## ◆ 05 · 🧠 AI-менеджер
+## ◆ 05 · 🧠 Consultant
 
 Второй Discord-бот живёт внутри **реальных тикетов**. Он не придумывает товары и цены —
 **единственный источник цен — JSON-каталог**. При желании клиента выставляет **один счёт на всю корзину**.
@@ -324,7 +323,7 @@ diamond-bot/
 sequenceDiagram
   autonumber
   participant C as Клиент
-  participant A as AI-менеджер
+  participant A as Consultant
   participant K as Каталог JSON
   participant L as LLM (DIALOG_MODELS)
   participant S as Продавец
@@ -401,12 +400,12 @@ sequenceDiagram
 ## ◆ 06 · Заказ за реальные деньги
 
 Реальные деньги (рубли, USDT и т.д.) и **Diamond Coins** — две разные категории тикетов.
-AI-менеджер и системные скидки применяются **только** к реальным деньгам.
+Consultant и системные скидки применяются **только** к реальным деньгам.
 
 ```mermaid
 flowchart LR
   A["1. Кнопка тикета<br/>Реальные деньги / Diamond Coins"] --> B["2. Тикет + эмбед<br/>Скидка · Промокод · Оплатить · Закрыть"]
-  B --> C["3. Диалог / ИИ-менеджер"]
+  B --> C["3. Диалог / Consultant"]
   C --> D["4. Корзина → подтверждение"]
   D --> E["5. PNG-счёт + реквизиты"]
   E --> F["6. Клиент платит"]
@@ -475,7 +474,7 @@ flowchart LR
 
 ## ◆ 07 · 💸 Глобальные скидки
 
-Одна цифра — и **все тикеты сервера** (ручные + ИИ-менеджер) сразу с ней.
+Одна цифра — и **все тикеты сервера** (ручные + Consultant) сразу с ней.
 
 ```mermaid
 flowchart LR
@@ -601,7 +600,7 @@ flowchart LR
 <thead><tr><th>Источник</th><th align="right">Награда</th><th>Условие</th></tr></thead>
 <tbody>
 <tr><td>Приветственный бонус</td><td align="right"><b>+50 DC</b></td><td>вход на сервер</td></tr>
-<tr><td>Ежедневный подарок</td><td align="right"><b>10–30 DC</b></td><td>раз в 24 ч</td></tr>
+<tr><td>Ежедневный подарок</td><td align="right"><b>40–100 DC</b></td><td>раз в 24 ч + серия +доп</td></tr>
 <tr><td>Клубный бонус</td><td align="right"><b>+10 DC</b></td><td>активный за сутки + клуб-роль, раз в сутки</td></tr>
 <tr><td>Отзывы</td><td align="right"><b>15 → 100 DC</b></td><td>лестница ниже; кулдаун 120 с; мин. длина 3</td></tr>
 <tr><td>Рефералы</td><td align="right"><b>+50 DC</b></td><td>приглашённый живёт ≥ 1 ч</td></tr>
@@ -610,7 +609,6 @@ flowchart LR
 <tr><td>Казино</td><td align="right">выигрыш</td><td>ставка 20..4000 DC</td></tr>
 <tr><td>Квесты</td><td align="right"><b>20 → 500 DC</b></td><td>daily / weekly / once</td></tr>
 <tr><td>Достижения</td><td align="right"><b>20 → 1000 DC</b></td><td>48 штук · всего 17 820 DC</td></tr>
-<tr><td>Клановый питомец</td><td align="right">доход</td><td>в копилку клана</td></tr>
 <tr><td>Сезон клана</td><td align="right">распределение</td><td>28-дневный цикл</td></tr>
 <tr><td>DC-кэшбек ИИ</td><td align="right"><b>+200 DC</b></td><td>альтернатива скидке при торге</td></tr>
 </tbody>
@@ -654,7 +652,7 @@ flowchart LR
 - **Мин. ставка 20 · макс. 4000 DC.**
 - **Рулетка монет:** проигрыш 55% · малый ×1.2 (20%) · средний ×1.5 (12%) · двойной ×2 (8%) · тройной ×3 (3%) · JACKPOT ×5 (1.5%) · MEGA JACKPOT ×10 (0.5%).
 - **Блэкджек**, **монетка (орёл/решка)**, **слоты**, **страховка**.
-- **Бонус питомца** `apply_pet_casino_bonus`; `get_multiplier`.
+- `apply_casino_win`, `get_multiplier`, `try_insurance`.
 - Статистика, ачивки казино, **MEGA JACKPOT**.
 
 ---
@@ -663,16 +661,16 @@ flowchart LR
 
 ## ◆ 10 · Кланы
 
-Три клана, **28-дневный цикл**, общая копилка, квесты, достижения и **питомец «Душа клана»**.
+Три клана, **28-дневный цикл**, общая копилка, квесты и достижения.
 
 <div align="center">
 
 <table>
-<thead><tr><th>Клан</th><th>Суть</th><th>Питомец</th></tr></thead>
+<thead><tr><th>Клан</th><th>Суть</th></tr></thead>
 <tbody>
-<tr><td><b>🎮 Мультяшности</b></td><td>Яркие, как мультфильмы. Энергия, юмор и лёгкость на подъём.</td><td>Грифон</td></tr>
-<tr><td><b>✨ Сияние</b></td><td>Свет звёзд в ночи. Яркие, амбициозные, недосягаемые.</td><td>Ночная Сова</td></tr>
-<tr><td><b>💎 Кристализация</b></td><td>Чистота формы и холодный расчёт. Всё по полочкам.</td><td>Кристальный Дракон</td></tr>
+<tr><td><b>🎮 Мультяшности</b></td><td>Яркие, как мультфильмы. Энергия, юмор и лёгкость на подъём.</td></tr>
+<tr><td><b>✨ Сияние</b></td><td>Свет звёзд в ночи. Яркие, амбициозные, недосягаемые.</td></tr>
+<tr><td><b>💎 Кристализация</b></td><td>Чистота формы и холодный расчёт. Всё по полочкам.</td></tr>
 </tbody>
 </table>
 
@@ -681,13 +679,11 @@ flowchart LR
 ```mermaid
 flowchart LR
   U["Участник клана"] -->|вклад DC| P[("Копилка клана")]
-  PET["🐾 Душа клана<br/>доход 30 DC/ч на 1 ур"] -->|каждые 24 ч| P
   Q["Клановые квесты"] --> P
   U -->|активность| C["Клановые достижения"]
   P --> CYCLE{"Конец цикла · день 28"}
   CYCLE --> PAY["🏆 Распределение копилки<br/>clan_payouts · топ клан"]
   CYCLE --> NEXT["Новый цикл · season"]
-  U -->|+3%/ур питомца| PET
 ```
 
 ### Клановые квесты (`clan/quests.py`) — 12
@@ -706,14 +702,6 @@ flowchart LR
 | once | Щедрость | 200 DC | подарить 500 DC |
 | once | Джекпот | 500 DC | >10K DC за раз |
 | once | Лидер клана | 400 DC | топ-1 клана |
-
-### Питомец «Душа клана» (`pet/`)
-
-- **Макс. уровень 10**, XP за кормление, `get_xp_for_next = 300 + (level−1)·200`.
-- Кормление **1 DC = 1 XP**, `FEED_COST = 1`.
-- Доход **30 DC/час** на 1 уровне → `30 · 1.5^(level−1)`, выплата **раз в 24 ч** в копилку.
-- Бонус **+3%/уровень** к казино-выплатам (`apply_pet_casino_bonus`).
-- Кормит любой участник, доход идёт **клану**, не личному балансу.
 
 ---
 
@@ -743,18 +731,18 @@ Pillow-рендер анимации кейса. Также есть **акци�
 
 ---
 
-<a id="pets"></a>
+<a id="buyall"></a>
 
-## ◆ 12 · 🐾 Питомцы
+## ◆ 12 · 🛒 BuyAll вне каталога
 
-| Клан | Питомец |
-|---|---|
-| Мультяшности | **Грифон** |
-| Сияние | **Ночная Сова** |
-| Кристализация | **Кристальный Дракон** |
+Если товара нет в `catalog/menu_*.json`, Consultant **не отказывает**:
 
-Кормление DC → XP → уровень (до **10**) → больше дохода и бонус. Доход в **копилку клана**, не в личный баланс.
-Панель `pet/views.py`, рендер `pet/render.py`, данные `pet.json`.
+1. Понимает запрос (например Fortnite).
+2. Ищет в интернете, что продают/варианты, показывает список.
+3. Просит выбрать и уточнить детали.
+4. Для точной цены говорит: **дождаться продавца**, он сделает **ручной счёт**.
+5. Вызывает `request_buyall_order`, отправляет продавцу в **Telegram BuyAll** + `ai_escalations` + Discord log.
+6. Дальше продавец вручную выставляет счёт; оплата/чеки/выдача — обычным путём. **Выдача заказов не автоматизируется.**
 
 ---
 
@@ -908,13 +896,13 @@ Pillow-рендер анимации кейса. Также есть **акци�
 </details>
 
 <details>
-<summary><b>Бонусы (`bonus/`) · кланы (`clan/`) · питомцы (`pet/`)</b></summary>
+<summary><b>Бонусы (`bonus/`) · кланы (`clan/`) · BuyAll</b></summary>
 
 <br>
 
-- **Бонус:** акция дня · рефералы · кейсы.
+- **Бонус:** акция дня · ежедневный подарок + серия · рефералы · кейсы.
 - **Кланы:** выбор клана, копилка, квесты, достижения, панель, сезон 28 дней.
-- **Питомец:** кормление, уровень, доход, бонус казино.
+- **BuyAll:** товары вне каталога → интернет-варианты → Telegram продавцу → ручной счёт.
 
 </details>
 
@@ -966,7 +954,7 @@ Pillow-рендер анимации кейса. Также есть **акци�
 
 - **Python 3** (современная 3.x)
 - Discord-бот-токен + права на сообщения / управление тикетами / роли
-- (опц.) второй токен для **AI-менеджера**
+- (опц.) второй токен для **Consultant**
 - (опц.) OpenAI-compatible **API-ключ** + **base URL**
 - (для PDF-чеков) `PyMuPDF`
 
@@ -989,7 +977,7 @@ pip install -r requirements.txt
 # ─── Основной бот ─────────────────────────────
 BOT_TOKEN=
 
-# ─── AI-менеджер (опционально; нужны оба + API_KEY) ───
+# ─── Consultant (опционально; нужны оба + API_KEY) ───
 AI_MANAGER_TOKEN=
 AI_MANAGER_API_KEY=
 AI_MANAGER_BASE_URL=
@@ -1019,7 +1007,7 @@ python main.py
 ```text
 📦 Каталог Автозаказа: 28 товаров
 ⏳ Запуск основного бота...
-⏳ Запуск AI-менеджера...        # если заданы AI_MANAGER_TOKEN + AI_MANAGER_API_KEY
+⏳ Запуск Consultant...        # если заданы AI_MANAGER_TOKEN + AI_MANAGER_API_KEY
 ✅ Все боты отправлены на подключение. Ожидание событий...
 ```
 
@@ -1038,7 +1026,7 @@ python main.py
 | Переменная | Обяз. | По умолчанию | Назначение |
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ | — | токен основного Discord-бота |
-| `AI_MANAGER_TOKEN` | ▫️ | — | токен второго бота (AI-менеджер) |
+| `AI_MANAGER_TOKEN` | ▫️ | — | токен второго бота (Consultant) |
 | `AI_MANAGER_API_KEY` | ▫️ | — | ключ OpenAI-compatible API |
 | `AI_MANAGER_BASE_URL` | ▫️ | — | base URL `…/v1` |
 | `DIALOG_MODELS` | ▫️ | каталог провайдера | пул диалога, comma-separated |
@@ -1063,8 +1051,8 @@ python main.py
 `data/diamond.db`, схема создаётся `CREATE TABLE IF NOT EXISTS` + миграции `ALTER TABLE`.
 Основные таблицы: `dc_cache`, `user_items`, `promo_codes`, `ticket_owners`, `ticket_managers`, `manager_stats`,
 `closed_orders`, `ticket_reviews`, `ticket_cooldowns`, `clans`, `clan_members`, `clan_cycle`, `clan_contributions`,
-`clan_payouts`, `clan_achievements`, `quests`, `quest_progress`, `clan_daily_limit`, `clan_pets`, `clan_pet_feedings`,
-`bonus_case_opens`, `invites`, `invites_snapshot`, `user_ref_links`, `reaction_roles`, `settings`, `autoorder_catalog`,
+`clan_payouts`, `clan_achievements`, `quests`, `quest_progress`, `clan_daily_limit`,
+`bonus_case_opens`, `invites`, `invites_snapshot`, `user_ref_links`, `reaction_roles`, `settings`, `autoorder_catalog`, `daily_gift_streaks`,
 `ai_manager_sessions`, `ai_manager_history`, `ai_manager_user_prefs`, `pending_ticket_updates`, `ai_escalations`,
 `active_ads`, `giveaways`, `giveaway_pending_payouts`, `tg_admins`.
 **JSON-кэши** рядом в `data/`.
@@ -1079,7 +1067,7 @@ python main.py
 - Запуск **одной** командой `python main.py`.
 - Переменные окружения — секреты платформы, **не в репозитории**.
 - При старте: `fix_stripe` (автозамена ссылок), `core.catalog.auto_init`, `setup_commands_staff`.
-- Регистрируются persistent views (тикеты, панели, `SystemDiscountsView`, кейсы, кланы, питомцы…).
+- Регистрируются persistent views (тикеты, панели, `SystemDiscountsView`, кейсы, кланы, бонусы…).
 - Совместимо с **Bothost** (сборка репозитория, ветка `main`), любым VPS/Docker. Пример:
 
 ```bash
@@ -1095,7 +1083,7 @@ python main.py
 
 ```bash
 # синтаксис
-python -m py_compile main.py core/*.py modules/*.py clan/*.py pet/*.py bonus/*.py
+python -m py_compile main.py core/*.py modules/*.py clan/*.py bonus/*.py
 
 # чеки, чаевые, допуск ±1 ₽ (21/21 в текущей версии)
 python scripts/test_receipt_tips.py
@@ -1166,7 +1154,7 @@ python scripts/shop_analytics.py --months 6 --out report.html
 
 <details>
 <summary><b>Это два отдельных бота?</b></summary>
-<br>Нет. Один процесс, два <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны два токена. AI-менеджер запускается только если заданы <code>AI_MANAGER_TOKEN</code> + <code>AI_MANAGER_API_KEY</code>.
+<br>Нет. Один процесс, два <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны два токена. Consultant запускается только если заданы <code>AI_MANAGER_TOKEN</code> + <code>AI_MANAGER_API_KEY</code>.
 </details>
 
 <details>
@@ -1218,7 +1206,7 @@ python scripts/shop_analytics.py --months 6 --out report.html
 - **`297e05f`** — «Do not cap system discount below 90 in AI invoices».
 - **`edebdb6`** — «Add global system discounts panel and AI-manager cart/change/follow-up».
 - Системные скидки: `settings.system_discount_percent`, `modules/system_discounts.py`, панель `X% - АКЦИЯ!`, приоритет `max`, `final ≤ max(90, discount)`, ИИ цена со скидкой, пункт `11`.
-- AI-менеджер: корзина, смена счёта, дожим 15 мин → 2 ч → сутки, ±1 ₽, чаевые, OCR-пул.
+- Consultant: корзина, смена счёта, дожим 15 мин → 2 ч → сутки, ±1 ₽, чаевые, OCR-пул.
 
 ---
 

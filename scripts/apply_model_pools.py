@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Приводит modules/ai_manager.py к пулам моделей из scripts/models.py.
+"""Приводит modules/consultant.py к пулам моделей из scripts/models.py.
 
-Зачем: в старом ai_manager.py модели зашиты двумя константами:
+Зачем: в старом consultant.py модели зашиты двумя константами:
 
     DIAMOND_AI_MODEL = "google/gemini-3-flash-preview"
     LAST_RESORT_MODEL = "qwen/qwen-2.5-72b-instruct"
@@ -33,10 +33,10 @@ import time
 from pathlib import Path
 
 MODELS_PY = '''# -*- coding: utf-8 -*-
-"""Единый конфиг моделей AI-менеджера.
+"""Единый конфиг моделей Consultant.
 
 Один источник правды:
-  · бот (modules/ai_manager.py) берёт отсюда DIALOG_MODELS / OCR_MODELS;
+  · бот (modules/consultant.py) берёт отсюда DIALOG_MODELS / OCR_MODELS;
   · тесты (scripts/test_models.py) берут отсюда же списки CHEAP_MODELS / ALL_MODELS.
 
 Логика:
@@ -159,10 +159,10 @@ def find_root(explicit: str | None) -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
     cwd = Path.cwd()
-    if (cwd / "modules" / "ai_manager.py").exists():
+    if (cwd / "modules" / "consultant.py").exists():
         return cwd
     guess = Path(__file__).resolve().parent.parent
-    if (guess / "modules" / "ai_manager.py").exists():
+    if (guess / "modules" / "consultant.py").exists():
         return guess
     return cwd
 
@@ -241,7 +241,7 @@ def make_diff(old: str, new: str, path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Патч modules/ai_manager.py: модели из scripts/models.py"
+        description="Патч modules/consultant.py: модели из scripts/models.py"
     )
     parser.add_argument("--root", help="корень проекта (по умолчанию — текущая папка)")
     parser.add_argument("--apply", action="store_true", help="записать изменения")
@@ -252,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = find_root(args.root)
-    target = root / "modules" / "ai_manager.py"
+    target = root / "modules" / "consultant.py"
 
     print(f"Корень проекта: {root}")
     if not target.exists():
@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     for line in ensure_models_file(root, args.force_models):
         print("  " + line)
 
-    print("\nПатч ai_manager.py:")
+    print("\nПатч consultant.py:")
     if not changes and patched == original:
         print("  ✅ уже применено — менять нечего")
         return 0

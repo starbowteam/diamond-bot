@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
 
 from PIL import Image  # noqa: E402
 
-import modules.ai_manager as ai  # noqa: E402
+import modules.consultant as ai  # noqa: E402
 
 
 def _png_bytes() -> bytes:

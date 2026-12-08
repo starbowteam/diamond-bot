@@ -40,14 +40,9 @@ from core.catalog import (
     reload_catalog_from_json,
 )
 from modules.commands_profile import load_embed_from_file
-from modules.tickets import (
-    render_work_salary,
-    render_work_tickets,
-)
 
 STAFF_PANEL_CHANNEL_ID  = 1551276116679860314
 TAROLOGY_CHANNEL_ID     = 1536796929873420308
-WORK_CHANNEL_ID         = 1532435807242289314
 TICKET_PANEL_CHANNEL_ID = 1462136361711829053
 
 IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&"
@@ -454,7 +449,7 @@ class AdminSelect(disnake.ui.StringSelect):
                 embed=disnake.Embed(
                     title="📦 Каталог Автозаказа",
                     description=(
-                        "> Управление товарами для AI-менеджера.\n\n"
+                        "> Управление товарами для Consultant.\n\n"
                         "> **🔄 Загрузить из файла** — синхронизирует БД с `data/autoorder_catalog.json`.\n"
                         "> **🗑️ Очистить БД** — удалит все товары из БД.\n"
                         "> **📊 Статистика** — сколько товаров и категорий."
@@ -678,103 +673,6 @@ async def send_ticket_panel():
 
 
 # ============================================================
-# КОДЕКС
-# ============================================================
-async def _send_work_screen(inter: disnake.MessageInteraction, buf, fname: str):
-    try:
-        file = disnake.File(buf, filename=fname)
-        embed = disnake.Embed(color=6776679)
-        embed.set_image(url=f"attachment://{fname}")
-        await inter.followup.send(embed=embed, file=file, ephemeral=True)
-    except Exception as e:
-        logger.exception(f"_send_work_screen: {e}")
-        try:
-            await inter.followup.send(content=f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
-        except Exception:
-            pass
-
-
-class WorkSelect(disnake.ui.StringSelect):
-    def __init__(self):
-        options = [
-            disnake.SelectOption(label="・Зарплата", description="О заработной плате работников",
-                                 emoji="<:shopf:1541881304981966920>", value="salary"),
-            disnake.SelectOption(label="・Правила по тикетам", description="Строго для прочтения Продавцам.",
-                                 emoji="<:banne1:1538551829246513312>", value="tickets"),
-        ]
-        super().__init__(placeholder="Выберите раздел...", min_values=1, max_values=1,
-                         options=options, custom_id="work_select")
-
-    async def callback(self, inter: disnake.MessageInteraction):
-        value = inter.data.values[0]
-        try:
-            await inter.response.defer(ephemeral=True)
-        except Exception:
-            pass
-
-        asyncio.create_task(log_discord(
-            title="📂 Выбор в панели Кодекса",
-            description=(f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{value}`"),
-            color=0x00aaff
-        ))
-
-        if value == "salary":
-            try:
-                buf = render_work_salary(inter.author.id)
-            except Exception as e:
-                logger.exception(f"render_work_salary: {e}")
-                return await inter.followup.send(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
-            await _send_work_screen(inter, buf, f"work_salary_{inter.author.id}.png")
-        elif value == "tickets":
-            try:
-                buf = render_work_tickets(inter.author.id)
-            except Exception as e:
-                logger.exception(f"render_work_tickets: {e}")
-                return await inter.followup.send(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
-            await _send_work_screen(inter, buf, f"work_tickets_{inter.author.id}.png")
-
-
-class WorkView(disnake.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(WorkSelect())
-
-
-async def send_work_panel():
-    from core.bot import bot
-    await bot.wait_until_ready()
-    channel = bot.get_channel(WORK_CHANNEL_ID)
-    if not channel:
-        try:
-            channel = await bot.fetch_channel(WORK_CHANNEL_ID)
-        except Exception:
-            channel = None
-    if not channel:
-        logger.warning("Work panel channel not found")
-        return
-
-    async for msg in channel.history(limit=50):
-        if msg.author == bot.user and msg.components:
-            try:
-                await msg.delete()
-            except Exception:
-                pass
-            break
-
-    embed1 = disnake.Embed(color=6776679)
-    embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735374062129162/image.png?backend=b2&ex=6ac53e4b&is=6ac3eccb&hm=a6b5d66f108d62b6f54ca025140b223a5ffb0a9a7e3d730fa71a71b383d8fd51&")
-    embed2 = disnake.Embed(
-        title="Кодекс магазина",
-        description="> В данном разделе прописаны зарплаты сотрудников, рейтинг продавцов, а также - устав, которому стоит придерживаться сотруднику по тикету.",
-        color=6776679
-    )
-    embed2.set_image(url=IMG_STRIPE)
-    await channel.send(embeds=[embed1, embed2], view=WorkView())
-    await log_discord(title="📂 Панель «Кодекс магазина» отправлена",
-                      description=f"> Сообщение отправлено в {channel.mention}", color=0x00ff00)
-
-
-# ============================================================
 # СЛУЖЕБНЫЕ ПАНЕЛИ
 # ============================================================
 async def send_staff_panels():
@@ -804,7 +702,7 @@ async def send_staff_panels():
         description=(
             "> **Diamond Coins:** управление балансом DC вручную — начисление, списание, просмотр покупок.\n"
             "> **Системные скидки:** отдельная панель ниже + пункт в экономике.\n"
-            "> **Весь сервер:** не только Diamond Coin, но и заказы за реальные деньги / ИИ-менеджер.\n"
+            "> **Весь сервер:** не только Diamond Coin, но и заказы за реальные деньги / Consultant.\n"
             "> Работает через модальные окна — вводишь ID и сумму, ничего лишнего.\n"
             "> Все действия логируются в служебный канал."
         ),

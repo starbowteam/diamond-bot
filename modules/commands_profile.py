@@ -482,6 +482,8 @@ async def show_daily_gift(inter):
             description=(
                 f"> **Пользователь:** {inter.author.mention}\n"
                 f"> **Начислено:** `+{result['amount']} DC`\n"
+                f"> **Серия:** `{result.get('streak', 1)} дн.`\n"
+                f"> **Доп. бонус за серию:** `+{result.get('extra_bonus', 0)} DC`\n"
                 f"> **Следующий через 24ч:** <t:{result['next_ts']}:f>"
             ),
             color=0xffaa00,
@@ -546,10 +548,6 @@ class ProfilePanelSelect(disnake.ui.StringSelect):
                          description="Карточка профиля другого пользователя.",
                          emoji="<:wmore:1552330925684162580>",
                          value="other_profile"),
-            SelectOption(label="・Ежедневный подарок",
-                         description="Забери свой подарок в DC и возвращайся каждый день.",
-                         emoji="<:S21:1552381035092648026>",
-                         value="daily_gift"),
         ]
         super().__init__(
             placeholder="Выберите действие...",
@@ -565,8 +563,6 @@ class ProfilePanelSelect(disnake.ui.StringSelect):
             await show_profile_card(inter, inter.author, show_view=True)
         elif value == "other_profile":
             await inter.response.send_modal(OtherProfileModal())
-        elif value == "daily_gift":
-            await show_daily_gift(inter)
 
 
 class ProfilePanelView(View):
@@ -598,7 +594,7 @@ async def send_profile_panel():
     embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735380877746368/image.png?backend=b2&ex=6ac53e4d&is=6ac3eccd&hm=2f257e6fbd905bcfc836b4cecef7048e3608a14cb0af356a7e8868ca1c6ed110&")
     embed2 = disnake.Embed(
         title="Твой профиль на сервере Diamond Shop",
-        description="> Здесь можно увидеть свой профиль, чужой профиль, забрать ежедневный подарок, посмотреть инвентарь, кастомные роли.",
+        description="> Здесь можно увидеть свой профиль, чужой профиль, посмотреть инвентарь, кастомные роли. Ежедневный подарок — в бонус-панели.",
         color=6776679,
     )
     embed2.set_image(url=_IMG_STRIPE)

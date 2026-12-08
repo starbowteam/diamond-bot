@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Единый конфиг моделей AI-менеджера.
+"""Единый конфиг моделей Consultant.
 
 Один источник правды:
-  · бот (modules/ai_manager.py) берёт отсюда DIALOG_MODELS / OCR_MODELS;
+  · бот (modules/consultant.py) берёт отсюда DIALOG_MODELS / OCR_MODELS;
   · тесты (scripts/test_models.py) берут отсюда же списки CHEAP_MODELS / ALL_MODELS.
 
 Логика:

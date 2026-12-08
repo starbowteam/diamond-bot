@@ -571,8 +571,8 @@ async def on_ready():
         )
         from modules.commands_staff import (
             send_tarology_panel, send_ticket_panel,
-            send_work_panel, send_staff_panels,
-            TarologyView, WorkView,
+            send_staff_panels,
+            TarologyView,
             DCView, PromoView, AdminView,
         )
 
@@ -587,7 +587,6 @@ async def on_ready():
         bot.add_view(TarologyView())
         bot.add_view(ProfilePanelView())
         bot.add_view(ProfileCardView())
-        bot.add_view(WorkView())
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
         from modules.system_discounts import SystemDiscountsView
@@ -598,7 +597,6 @@ async def on_ready():
         bot.loop.create_task(send_tarology_panel())
         bot.loop.create_task(send_ticket_panel())
         bot.loop.create_task(send_profile_panel())
-        bot.loop.create_task(send_work_panel())
         bot.loop.create_task(send_staff_panels())
 
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
@@ -673,15 +671,6 @@ async def on_ready():
 
         except Exception as e:
             logger.exception(f"clan league init err: {e}")
-
-        try:
-            from pet import init_pet_league
-            from pet.core import start_pet_tasks
-            init_pet_league(bot)
-            start_pet_tasks(bot)
-            logger.info("🐾 Питомцы подключены")
-        except Exception as e:
-            logger.exception(f"init pets: {e}")
 
         try:
             from bonus import init_bonus
@@ -800,15 +789,14 @@ async def on_member_join(member: disnake.Member):
                         f"> • **Голос** — 3 DC в час\n"
                         f"> • **Отзывы** — от 20 до 100 DC в зависимости от роли покупателя\n"
                         f"> • **Ежедневный бонус** — +10 DC с ролью «Клуб» (нужна активность за день)\n"
-                        f"> • **Ежедневный подарок** — от 10 до 30 DC каждый день, забирай в панели профиля\n"
-                        f"> • **Питомцы** — заведи питомца, он приносит 1–20 DC в час\n"
+                        f"> • **Ежедневный подарок** — от 40 до 100 DC каждый день, забирай в бонус-панели\n"
                         f"> • **Казино** — испытай удачу в рулетке, блэкджеке и монетке\n\n"
                         f"**🛒 Где потратить?**\n"
                         f"> Загляни в <#1462136361711829053>, нажми кнопку **Каталог** "
                         f"и выбери валюту **Diamond Coin**.\n\n"
                         f"**🎁 Забирай ежедневный подарок!**\n"
-                        f"> В панели профиля <#1540018373503483934> выбери пункт "
-                        f"**«Ежедневный подарок»** — каждый день получай от **10 до 30 DC**. "
+                        f"> В бонус-панели <#1557590012667891774> выбери пункт "
+                        f"**«Ежедневный подарок»** — каждый день получай от **40 до 100 DC**. "
                         f"Кулдаун — ровно 24 часа с момента получения.\n\n"
                         f"> Удачи и приятных покупок!"
                     ),
@@ -1198,26 +1186,11 @@ async def on_message(message: disnake.Message):
 
         reward = get_review_reward(new_count)
 
-        pet_mult = 1.0
-        try:
-            from pet.core import get_review_bonus
-            pet_mult = get_review_bonus(user_id)
-            if pet_mult > 1.0:
-                reward = int(reward * pet_mult)
-        except Exception as e:
-            logger.debug(f"pet review bonus: {e}")
-
         try:
             await add_dc(user_id, reward, "Отзыв о покупке",
                          notify=False, log=False, to_clan_pool=True)
         except Exception as e:
             logger.exception(f"DC за отзыв: {e}")
-
-        try:
-            from pet.core import add_pet_xp
-            await add_pet_xp(user_id, 25, "review")
-        except Exception as e:
-            logger.debug(f"pet xp review: {e}")
 
         try:
             from clan.achievements import check_and_unlock
@@ -1243,8 +1216,6 @@ async def on_message(message: disnake.Message):
 
         try:
             reward_line = f"> **Начислено:** `+{reward} DC`"
-            if pet_mult > 1.0:
-                reward_line += f" (бонус питомца ×{pet_mult:.2f})"
 
             dm_embed = disnake.Embed(
                 title="✅ Отзыв принят!",
@@ -1266,10 +1237,6 @@ async def on_message(message: disnake.Message):
             f"> **Пользователь:** {message.author.mention}\n"
             f"> **Всего отзывов:** `{new_count}`\n"
             f"> **Начислено:** `+{reward} DC`\n"
-        )
-        if pet_mult > 1.0:
-            log_desc += f"> **Бонус питомца:** `×{pet_mult:.2f}`\n"
-        log_desc += (
             f"> **Текст:** {text[:200]}\n"
             f"> **Ссылка:** [перейти]({message.jump_url})"
         )
@@ -1322,12 +1289,6 @@ async def on_voice_state_update(member: disnake.Member, before: disnake.VoiceSta
                     await on_voice_quest_hook(user_id, duration)
                 except Exception as e:
                     logger.warning(f"clan voice hook: {e}")
-                try:
-                    from pet.core import add_pet_xp
-                    hours = max(duration // 3600, 1)
-                    await add_pet_xp(user_id, 5 * hours, "voice")
-                except Exception as e:
-                    logger.debug(f"pet xp voice: {e}")
 
 
 async def restart_all_tasks():

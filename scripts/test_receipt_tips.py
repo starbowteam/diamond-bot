@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import modules.ai_manager as ai  # noqa: E402
+import modules.consultant as ai  # noqa: E402
 
 
 class FakeAuthor:
@@ -208,7 +208,7 @@ class ReceiptFlowTest(unittest.IsolatedAsyncioTestCase):
 
 class ReceiptSourceTest(unittest.TestCase):
     def setUp(self):
-        self.source = (ROOT / "modules" / "ai_manager.py").read_text(encoding="utf-8")
+        self.source = (ROOT / "modules" / "consultant.py").read_text(encoding="utf-8")
 
     def test_tip_column_exists(self):
         self.assertIn('"tip_amount"', self.source)

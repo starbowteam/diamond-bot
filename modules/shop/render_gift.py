@@ -670,13 +670,19 @@ def render_daily_gift(
             "value": "Кулдаун активен",
         }
 
+    series_days = int(
+        result.get("streak")
+        or result.get("next_streak")
+        or daily_count
+        or 0
+    )
     blocks = [
         status_block,
         {
             "color": SILVER,
             "icon": I_GIFT,
-            "label": "Всего подарков",
-            "value": f"{daily_count} раз" if daily_count else "—",
+            "label": "Серия",
+            "value": f"{series_days} дн." if series_days else "1-й день",
         },
         {
             "color": PURPLE,
@@ -728,9 +734,26 @@ def render_daily_gift(
         img, d, (rx1, next_y1, rx2, next_y2),
         ok, next_ts, hours, minutes,
     )
+    # Показываем не только текущую серию, но и сколько начислится.
+    streak_now = int(result.get("streak") or 0)
+    if ok:
+        extra_bonus = int(result.get("extra_bonus") or 0)
+        base_amount = int(result.get("base_amount") or max(int(amount) - extra_bonus, 0))
+        hint_text = (
+            f"Серия {streak_now} · доп +{extra_bonus} · всего +{int(amount)} DC"
+        )
+    else:
+        next_extra = int(result.get("next_extra_bonus") or 0)
+        next_min = int(result.get("next_min_amount") or 40 + next_extra)
+        next_max = int(result.get("next_max_amount") or 100 + next_extra)
+        current_streak = int(result.get("streak") or 0)
+        projected_streak = int(result.get("next_streak") or (current_streak + 1 if current_streak else 1))
+        hint_text = (
+            f"Серия {current_streak}→{projected_streak} · доп +{next_extra} · +{next_min}..{next_max} DC"
+        )
     _draw_hint(
         img, d, (rx1, hint_y1, rx2, hint_y2),
-        "Кулдаун у каждого свой — ровно 24 часа с момента получения",
+        hint_text,
     )
 
     # Footer

@@ -49,6 +49,8 @@ class BonusSelect(Select):
         options = [
             SelectOption(label="Акция дня", description="Скидка дня на товар — торопись",
                          emoji=E_DEAL, value="deal"),
+            SelectOption(label="Ежедневный подарок", description="Забери подарок в DC и возвращайся каждый день",
+                         emoji="<:S21:1552381035092648026>", value="gift"),
             SelectOption(label="Мои рефералы", description="Приглашай друзей — получай DC",
                          emoji=E_REF, value="ref"),
             SelectOption(label="Топы", description="Общий топ рефералов и адвайтеров",
@@ -86,6 +88,11 @@ async def _open_screen(inter, screen):
             )
         except Exception:
             pass
+        return
+
+    if screen == "gift":
+        from modules.commands_profile import show_daily_gift
+        await show_daily_gift(inter)
         return
 
     embeds, file, view = await _build_payload(inter, screen)
@@ -150,7 +157,16 @@ async def _build_payload(inter, screen):
     if screen == "ref":
         link = await bcore.ensure_user_ref_link(inter.bot, user_id)
         if not link:
-            return None, None, None
+            err = disnake.Embed(
+                title="📨 Не смог создать реферальную ссылку",
+                description=(
+                    "> Проверь право **Create Invite** у бота в канале бонусов "
+                    f"(<#{bcore.BONUS_CHANNEL_ID}>) и попробуй ещё раз."
+                ),
+                color=0xed4245,
+            )
+            err.set_image(url=IMG_STRIPE)
+            return [err], None, View(timeout=300)
 
         stats = bcore.get_user_ref_stats(user_id)
         buf = await asyncio.to_thread(brender.render_ref_panel, user_id, inter.author.display_name, stats, link.get("invite_url"))

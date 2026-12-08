@@ -53,7 +53,7 @@ PROVIDER_MODELS = {
 
 class ModelPoolsTest(unittest.TestCase):
     def setUp(self):
-        self.source = (ROOT / "modules" / "ai_manager.py").read_text(encoding="utf-8")
+        self.source = (ROOT / "modules" / "consultant.py").read_text(encoding="utf-8")
 
     def test_catalog_contains_all_provider_models(self):
         self.assertEqual(PROVIDER_MODELS, set(ALL_MODELS))

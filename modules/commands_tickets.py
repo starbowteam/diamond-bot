@@ -275,9 +275,9 @@ async def _do_close_ticket(inter: disnake.MessageInteraction, check_reviews: boo
         logger.error(f"Ошибка закрытия тикета: {e}")
 
 async def _send_ai_manager_greeting(channel_id: int, user_id: int):
-    """Планирует приветствие AI-менеджера после служебных сообщений тикета."""
+    """Планирует приветствие Consultant после служебных сообщений тикета."""
     try:
-        from modules.ai_manager import send_initial_greeting
+        from modules.consultant import send_initial_greeting
         await send_initial_greeting(channel_id, user_id)
     except Exception as e:
         logger.warning(f"AI manager greeting: {e}")
@@ -1052,7 +1052,7 @@ class AIManagerPrefView(View):
                     await inter.followup.send("✅ AI-Менеджер включен. **+400 DC** на баланс!", ephemeral=True)
                 except Exception as e: logger.error(f"Ошибка выдачи бонуса: {e}")
         await inter.edit_original_response(embeds=embeds, view=AIManagerPrefView())
-        await log_discord(title="🤖 AI Manager: смена состояния", description=f"> **Пользователь:** {inter.author.mention}\n> **Новое состояние:** {'✅ ВКЛ' if new_pref else '❌ ВЫКЛ'}", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
+        await log_discord(title="🤖 Consultant: смена состояния", description=f"> **Пользователь:** {inter.author.mention}\n> **Новое состояние:** {'✅ ВКЛ' if new_pref else '❌ ВЫКЛ'}", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
 class TicketPanelView(View):
     def __init__(self):

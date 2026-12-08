@@ -759,7 +759,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="・Обновление кланов", description="Роли + чистка + распределение", emoji="🔄", value="update_clans"),
             SelectOption(label="・Пересобрать кланы", description="Снять всех и раскидать заново", emoji="🎲", value="rebuild_clans"),
             SelectOption(label="・Пересчитать достижения", description="Выдать всем недостающие ачивки и DC за них", emoji="🏆", value="recalc_ach"),
-            SelectOption(label="・Бонус всем кланам", description="+100 DC в копилку и питомца", emoji="🎁", value="give_bonus"),
+            SelectOption(label="・Бонус всем кланам", description="+100 DC в копилку", emoji="🎁", value="give_bonus"),
             SelectOption(label="・Отчёт по клану в ЛС", description="Полная статистика + плюсы и минусы", emoji="📊", value="report"),
             SelectOption(label="・Обновить панели", description="Пересобрать эмбеды", emoji="🖼", value="refresh"),
         ]
@@ -792,9 +792,8 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             for cid in [1, 2, 3]:
                 if cycle_id:
                     cur.execute("INSERT INTO clan_contributions (cycle_id, clan_id, user_id, amount, reason, ts) VALUES (?, ?, ?, ?, ?, ?)", (cycle_id, cid, 0, 100, "Админ-бонус клубам", int(time.time())))
-                cur.execute("UPDATE clan_pets SET pending_dc = pending_dc + 100 WHERE clan_id=?", (cid,))
             db.commit()
-            await inter.edit_original_response(content="✅ Всем кланам начислено по **100 DC** в копилку и питомцу!")
+            await inter.edit_original_response(content="✅ Всем кланам начислено по **100 DC** в копилку!")
         except Exception as e:
             logger.exception(f"give_bonus: {e}")
             await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:100]}")

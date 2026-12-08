@@ -165,16 +165,6 @@ async def add_dc(user_id: int, amount: int, reason: str, notify: bool = True, lo
         elif clan_share > 0:
             bank_amount = int(amount * clan_share)
 
-    # 👇 Бонус от активного питомца (mythic → +10% к копилке клана)
-    if bank_amount > 0:
-        try:
-            from pet.core import get_clan_bonus
-            pet_mult = get_clan_bonus(user_id)
-            if pet_mult > 1.0:
-                bank_amount = int(bank_amount * pet_mult)
-        except Exception as e:
-            logger.debug(f"pet clan bonus: {e}")
-
     if bank_amount > 0:
         try:
             from clan.core import add_clan_contribution
@@ -361,9 +351,59 @@ async def daily_activity_payout():
 # ЕЖЕДНЕВНЫЙ ПОДАРОК
 # ============================================================
 DAILY_GIFT_ITEM_KEY = "daily_gift"
-DAILY_GIFT_MIN = 10
-DAILY_GIFT_MAX = 30
+DAILY_GIFT_MIN = 40
+DAILY_GIFT_MAX = 100
 DAILY_GIFT_COOLDOWN_HOURS = 24
+DAILY_GIFT_COOLDOWN_SECONDS = DAILY_GIFT_COOLDOWN_HOURS * 3600
+DAILY_GIFT_STREAK_STEP = 5
+DAILY_GIFT_STREAK_MAX_BONUS = 50
+
+DAILY_GIFT_STREAK_TABLE = "daily_gift_streaks"
+
+
+def _ensure_daily_gift_streak_table():
+    cur.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {DAILY_GIFT_STREAK_TABLE} (
+            user_id INTEGER PRIMARY KEY,
+            streak INTEGER NOT NULL DEFAULT 0,
+            last_claim_ts INTEGER NOT NULL DEFAULT 0,
+            total_days INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+    db.commit()
+
+
+def _read_daily_gift_streak(user_id: int) -> dict:
+    _ensure_daily_gift_streak_table()
+    row = cur.execute(
+        f"SELECT user_id, streak, last_claim_ts, total_days FROM {DAILY_GIFT_STREAK_TABLE} WHERE user_id=?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return {"streak": 0, "last_claim_ts": 0, "total_days": 0}
+    return {
+        "streak": int(row["streak"] or 0),
+        "last_claim_ts": int(row["last_claim_ts"] or 0),
+        "total_days": int(row["total_days"] or 0),
+    }
+
+
+def _daily_gift_streak_extra(streak: int) -> int:
+    """Дополнительный бонус за серию: +5 DC за каждый предыдущий день, кап +50."""
+    return min(max(streak - 1, 0) * DAILY_GIFT_STREAK_STEP, DAILY_GIFT_STREAK_MAX_BONUS)
+
+
+def _daily_gift_projected_streak(last_claim_ts: int, now: int, current_streak: int) -> int:
+    if last_claim_ts <= 0:
+        return 1
+    elapsed = max(now - last_claim_ts, 0)
+    if elapsed < DAILY_GIFT_COOLDOWN_SECONDS:
+        return max(current_streak, 1)
+    if elapsed < DAILY_GIFT_COOLDOWN_SECONDS * 2:
+        return max(current_streak, 0) + 1
+    return 1
 
 
 def get_daily_gift_status(user_id: int) -> dict:
@@ -375,20 +415,38 @@ def get_daily_gift_status(user_id: int) -> dict:
 
 async def claim_daily_gift(user_id: int) -> dict:
     status = get_daily_gift_status(user_id)
+    now = int(time.time())
+    streak_row = _read_daily_gift_streak(user_id)
+    current_streak = int(streak_row.get("streak") or 0)
+    last_claim_ts = int(streak_row.get("last_claim_ts") or 0)
+
     if not status["ready"]:
+        projected_streak = _daily_gift_projected_streak(last_claim_ts, now, current_streak)
+        next_extra = _daily_gift_streak_extra(projected_streak)
         return {
             "ok": False,
             "amount": 0,
             "next_ts": status["next_ts"],
             "error": "not_ready",
+            "streak": current_streak,
+            "next_streak": projected_streak,
+            "extra_bonus": _daily_gift_streak_extra(current_streak),
+            "next_extra_bonus": next_extra,
+            "next_min_amount": DAILY_GIFT_MIN + next_extra,
+            "next_max_amount": DAILY_GIFT_MAX + next_extra,
         }
 
-    amount = random.randint(DAILY_GIFT_MIN, DAILY_GIFT_MAX)
+    projected_streak = _daily_gift_projected_streak(last_claim_ts, now, current_streak)
+    streak = max(projected_streak, 1)
+    base_amount = random.randint(DAILY_GIFT_MIN, DAILY_GIFT_MAX)
+    extra_bonus = _daily_gift_streak_extra(streak)
+    amount = base_amount + extra_bonus
 
     touch_activity(user_id)
 
     await add_dc(user_id, amount, "Ежедневный подарок", notify=False, log=False, to_clan_pool=True)
 
+    clear_item(user_id, DAILY_GIFT_ITEM_KEY)
     activate_item(
         user_id,
         DAILY_GIFT_ITEM_KEY,
@@ -400,11 +458,31 @@ async def claim_daily_gift(user_id: int) -> dict:
 
     item = get_item(user_id, DAILY_GIFT_ITEM_KEY)
     next_ts = item["expires_at"] if item else 0
+    total_days = int(streak_row.get("total_days") or 0) + 1
+
+    _ensure_daily_gift_streak_table()
+    cur.execute(
+        f"""
+        INSERT INTO {DAILY_GIFT_STREAK_TABLE} (user_id, streak, last_claim_ts, total_days)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            streak=excluded.streak,
+            last_claim_ts=excluded.last_claim_ts,
+            total_days=excluded.total_days
+        """,
+        (user_id, streak, now, total_days),
+    )
+    db.commit()
 
     return {
         "ok": True,
         "amount": amount,
+        "base_amount": base_amount,
+        "extra_bonus": extra_bonus,
+        "streak": streak,
+        "previous_streak": current_streak,
         "next_ts": next_ts,
+        "total_days": total_days,
         "error": "",
     }
 

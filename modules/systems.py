@@ -717,12 +717,6 @@ async def _check_casino_achievements(user_id, bet=0, profit=0):
         if profit >= 10000: await check_and_unlock(user_id, "casino_lucky", value=profit, bot=bot)
     except Exception as e: logger.warning(f"casino ach: {e}")
 
-async def _check_pet_xp(user_id: int, source: str = "casino"):
-    try:
-        from pet.core import add_pet_xp
-        await add_pet_xp(user_id, 3, source)
-    except Exception as e: logger.debug(f"pet xp casino: {e}")
-
 async def _roulette_play(inter, bet, reason="Ставка в рулетке монет"):
     user_id = inter.author.id
     if bet < CASINO_MIN_BET: return await inter.response.send_message(f"❌ Минимум — **{CASINO_MIN_BET} DC**.", ephemeral=True)
@@ -740,14 +734,11 @@ async def _roulette_play(inter, bet, reason="Ставка в рулетке мо
         try: await on_casino_quest_hook(user_id)
         except Exception: pass
     await _check_casino_achievements(user_id, bet=bet)
-    await _check_pet_xp(user_id, "roulette")
     if mult > 0:
         payout = bet + int(bet * mult)
-        payout, pet_mult = apply_pet_casino_bonus_internal(user_id, payout)
         payout, used = apply_casino_win(user_id, payout)
         net = payout - bet
         r_reason = f"Выигрыш в рулетке: {result['name']}"
-        if pet_mult > 1.0: r_reason += f" (питомец ×{pet_mult:.2f})"
         if used: r_reason += f" ({', '.join(used)})"
         await add_dc(user_id, payout, r_reason, to_clan_pool=True)
         if on_casino_win_hook:
@@ -758,7 +749,7 @@ async def _roulette_play(inter, bet, reason="Ставка в рулетке мо
         except Exception as e: logger.exception(f"render_roulette_win: {e}")
         if net >= 10000: await _check_casino_achievements(user_id, profit=net)
         st = load_roulette_stats(); st["total_bets"] += bet; st["total_won"] += net; st["rolls"] += 1; save_roulette_stats(st)
-        asyncio.create_task(log_discord(title=f"🎰 Рулетка: {result['name']}", description=(f"> **Юзер:** {inter.author.mention}\n> **Ставка:** `{bet} DC`\n> **Множитель:** `x{1 + mult:.1f}`\n" + (f"> **Бонус питомца:** `×{pet_mult:.2f}`\n" if pet_mult > 1.0 else "") + f"> **Профит:** `+{net} DC`\n> **Баланс:** `{new_balance} DC`"), color=result["color"]))
+        asyncio.create_task(log_discord(title=f"🎰 Рулетка: {result['name']}", description=(f"> **Юзер:** {inter.author.mention}\n> **Ставка:** `{bet} DC`\n> **Множитель:** `x{1 + mult:.1f}`\n" + f"> **Профит:** `+{net} DC`\n> **Баланс:** `{new_balance} DC`"), color=result["color"]))
     else:
         refund = try_insurance(user_id, bet)
         if refund > 0: await add_dc(user_id, refund, "Страховка ставки (рулетка)")
@@ -822,11 +813,8 @@ async def _bj_finalize(inter, game, outcome):
     elif outcome == "win": payout = int(total_bet * BLACKJACK_WIN_MULT); reason = "Победа в блэкджеке (x2)"
     elif outcome == "push": payout = total_bet; reason = "Ничья в блэкджеке (возврат)"
     else: payout = 0; reason = "Проигрыш в блэкджеке"
-    pet_mult = 1.0
     if payout > 0:
-        payout, pet_mult = apply_pet_casino_bonus_internal(user_id, payout)
         payout, used = apply_casino_win(user_id, payout)
-        if pet_mult > 1.0: reason += f" (питомец ×{pet_mult:.2f})"
         if used: reason += f" ({', '.join(used)})"
         await add_dc(user_id, payout, reason, to_clan_pool=True)
         if on_casino_win_hook:
@@ -845,7 +833,7 @@ async def _bj_finalize(inter, game, outcome):
     new_balance = await get_user_balance(user_id); net = payout - total_bet
     asyncio.create_task(log_discord(
         title=f"🃏 Блэкджек: {outcome}",
-        description=(f"> **Юзер:** <@{user_id}>\n> **Ставка:** `{total_bet} DC`\n" + (f"> **Бонус питомца:** `×{pet_mult:.2f}`\n" if pet_mult > 1.0 else "") + f"> **Выплата:** `{payout} DC`\n> **Профит:** `{'+' if net >= 0 else ''}{net} DC`\n> **Баланс:** `{new_balance} DC`"),
+        description=(f"> **Юзер:** <@{user_id}>\n> **Ставка:** `{total_bet} DC`\n" + f"> **Выплата:** `{payout} DC`\n> **Профит:** `{'+' if net >= 0 else ''}{net} DC`\n> **Баланс:** `{new_balance} DC`"),
         color=0x2ecc71 if payout > 0 else 0xed4245))
     dealer_cards = _cards_for_render(game["dealer"]); player_cards = _cards_for_render(game["player"])
     try:
@@ -869,7 +857,6 @@ async def _blackjack_play(inter, bet, reason="Ставка в блэкджеке
         try: await on_casino_quest_hook(user_id)
         except Exception: pass
     await _check_casino_achievements(user_id, bet=bet)
-    await _check_pet_xp(user_id, "blackjack")
     dealer_first = game["dealer"][0]
     dealer_cards = [{"rank": dealer_first[0], "suit": _suit_code(dealer_first[1]), "color": _suit_color(dealer_first[1])}, {"back": True}]
     player_cards = _cards_for_render(game["player"])
@@ -986,16 +973,14 @@ class CoinflipChoiceView(View):
         b2 = Button(label=f"{P}{P}{P}{P}Решка{P}{P}{P}{P}", style=ButtonStyle.gray, custom_id="coin_tails", emoji=PartialEmoji(name="2313", id=1551296094468575366), row=0); b2.callback = self.tails; self.add_item(b2)
     async def _play(self, inter, user_choice):
         result_side = random.choice(["heads", "tails"]); won = (result_side == user_choice)
-        user_id = inter.author.id; bet = self.bet; payout = 0; refund = 0; pet_mult = 1.0
+        user_id = inter.author.id; bet = self.bet; payout = 0; refund = 0
         if on_casino_quest_hook:
             try: await on_casino_quest_hook(user_id)
             except Exception: pass
         if won:
             payout = int(bet * COINFLIP_WIN_MULT)
-            payout, pet_mult = apply_pet_casino_bonus_internal(user_id, payout)
             payout, used = apply_casino_win(user_id, payout)
             reason = f"Монетка ({result_side})"
-            if pet_mult > 1.0: reason += f" (питомец ×{pet_mult:.2f})"
             if used: reason += f" ({', '.join(used)})"
             await add_dc(user_id, payout, reason, to_clan_pool=True)
             if on_casino_win_hook:
@@ -1018,7 +1003,7 @@ class CoinflipChoiceView(View):
         except Exception as e: logger.exception(f"coin result: {e}")
         asyncio.create_task(log_discord(
             title=f"🪙 Монетка: {'победа' if won else 'проигрыш'}",
-            description=(f"> **Юзер:** <@{user_id}>\n> **Ставка:** `{bet} DC`\n> **Выбор:** `{user_choice}` → `{result_side}`\n" + (f"> **Бонус питомца:** `×{pet_mult:.2f}`\n" if pet_mult > 1.0 else "") + f"> **Выплата:** `{payout} DC`\n> **Страховка:** `{refund} DC`\n> **Баланс:** `{new_balance} DC`"),
+            description=(f"> **Юзер:** <@{user_id}>\n> **Ставка:** `{bet} DC`\n> **Выбор:** `{user_choice}` → `{result_side}`\n" + f"> **Выплата:** `{payout} DC`\n> **Страховка:** `{refund} DC`\n> **Баланс:** `{new_balance} DC`"),
             color=0x2ecc71 if won else 0xed4245))
     async def heads(self, inter): await self._play(inter, "heads")
     async def tails(self, inter): await self._play(inter, "tails")
@@ -1110,14 +1095,6 @@ def try_insurance(user_id: int, bet: int) -> int:
     refund = int(bet * float(ins["value"] or 0.5))
     consume_use(user_id, "casino_insurance")
     return refund
-
-def apply_pet_casino_bonus_internal(user_id: int, payout: int) -> tuple[int, float]:
-    try:
-        from pet.core import get_casino_bonus
-        mult = get_casino_bonus(user_id)
-        if mult > 1.0: return int(payout * mult), mult
-    except Exception as e: logger.debug(f"pet casino bonus: {e}")
-    return payout, 1.0
 
 ANNOUNCE_CHANNEL_ID = 1462136361711829053
 PING_ROLE_ID = 1127428607606796290

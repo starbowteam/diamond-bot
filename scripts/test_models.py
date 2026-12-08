@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты моделей AI-менеджера.
+"""Тесты моделей Consultant.
 
 Проверяет доступные модели тремя тестами:
   chat   — базовый диалог на русском;
@@ -66,7 +66,7 @@ API_KEY = os.getenv("AI_MANAGER_API_KEY", "").strip()
 # ── Тестовый чек: сумма, которую должна прочитать модель ──
 RECEIPT_TEST_AMOUNT = 2500
 
-# Держим синхронно с RECEIPT_SYSTEM_PROMPT в modules/ai_manager.py
+# Держим синхронно с RECEIPT_SYSTEM_PROMPT в modules/consultant.py
 RECEIPT_SYSTEM_PROMPT = """Ты читаешь скриншот или PDF из банковского приложения.
 Верни ТОЛЬКО JSON, без markdown и пояснений:
 {"doc_type": "payment_confirmation|invoice|other", "amount": <число или null>, "currency": "RUB"}
@@ -82,7 +82,7 @@ RECEIPT_SYSTEM_PROMPT = """Ты читаешь скриншот или PDF из 
 - Пробелы внутри суммы («1 250 ₽») не мешают: верни число 1250.
 - Если сумму не видно или не уверен — null, не угадывай."""
 
-# Держим синхронно с TOOLS_OPENAI в modules/ai_manager.py
+# Держим синхронно с TOOLS_OPENAI в modules/consultant.py
 TOOLS_OPENAI = [
     {
         "type": "function",
@@ -484,7 +484,7 @@ def check_config() -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Проверка моделей AI-менеджера")
+    parser = argparse.ArgumentParser(description="Проверка моделей Consultant")
     parser.add_argument("--pool", default="all", help="cheap | dialog | ocr | vision | premium | all (по умолчанию all)")
     parser.add_argument("--models", default="", help="свой список через запятую (перекрывает --pool)")
     parser.add_argument("--tests", default="chat,tools,vision", help="chat,tools,vision (по умолчанию все)")

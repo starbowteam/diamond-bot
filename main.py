@@ -3,7 +3,7 @@
 """
 Единая точка входа. Запускает ДВА бота в одном процессе:
   · Основной (BOT_TOKEN)
-  · AI-менеджер (AI_MANAGER_TOKEN)
+  · Consultant (AI_MANAGER_TOKEN)
 """
 import os
 import sys
@@ -52,16 +52,16 @@ async def start_all():
     tasks.append(main_bot.start(CONFIG["BOT_TOKEN"]))
     print("⏳ Запуск основного бота...")
 
-    # 2. AI-менеджер (тикеты)
+    # 2. Consultant (тикеты)
     try:
-        from modules.ai_manager import bot as ai_manager_bot, AI_MANAGER_TOKEN, AI_MANAGER_API_KEY
+        from modules.consultant import bot as ai_manager_bot, AI_MANAGER_TOKEN, AI_MANAGER_API_KEY
         if ai_manager_bot and AI_MANAGER_TOKEN and AI_MANAGER_API_KEY:
             tasks.append(ai_manager_bot.start(AI_MANAGER_TOKEN))
-            print("⏳ Запуск AI-менеджера...")
+            print("⏳ Запуск Consultant...")
         else:
-            print("⚠️ AI_MANAGER_TOKEN или API_KEY не установлен — AI-менеджер не запущен")
+            print("⚠️ AI_MANAGER_TOKEN или API_KEY не установлен — Consultant не запущен")
     except ImportError as e:
-        logger.error(f"Ошибка импорта AI Manager: {e}")
+        logger.error(f"Ошибка импорта Consultant: {e}")
 
     if not tasks:
         print("❌ Нет активных ботов для запуска.")

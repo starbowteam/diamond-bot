@@ -238,11 +238,11 @@ def _safe_int(value, default: int = 0) -> int:
 def load_ai_orders(conn: sqlite3.Connection, warnings: List[str]) -> List[Order]:
     cols = table_columns(conn, "ai_manager_sessions")
     if not cols:
-        warnings.append("Нет таблицы ai_manager_sessions — новые счета AI-менеджера не учтены.")
+        warnings.append("Нет таблицы ai_manager_sessions — новые счета Consultant не учтены.")
         return []
     if not {"invoice_amount", "invoice_created_at"} <= cols:
         warnings.append("В ai_manager_sessions нет invoice_amount/invoice_created_at — "
-                        "счета AI-менеджера не учтены (обновите ai_manager.py).")
+                        "счета Consultant не учтены (обновите consultant.py).")
         return []
 
     items_expr = "COALESCE(invoice_items, '')" if "invoice_items" in cols else "''"
@@ -259,7 +259,7 @@ def load_ai_orders(conn: sqlite3.Connection, warnings: List[str]) -> List[Order]
             ORDER BY invoice_created_at
         """).fetchall()
     except Exception as exc:
-        warnings.append(f"Не удалось прочитать счета AI-менеджера: {exc}")
+        warnings.append(f"Не удалось прочитать счета Consultant: {exc}")
         return []
 
     now = int(datetime.now().timestamp())
@@ -388,7 +388,7 @@ def load_ticket_stats(conn: sqlite3.Connection, months: int,
         except Exception:
             pass
 
-    # старые оплаты AI-менеджера: чек есть, суммы в БД уже нет
+    # старые оплаты Consultant: чек есть, суммы в БД уже нет
     old_bought = 0
     ai_cols = table_columns(conn, "ai_manager_sessions")
     if ai_cols and {"receipt_url", "created_at"} <= ai_cols:
@@ -411,7 +411,7 @@ def load_ticket_stats(conn: sqlite3.Connection, months: int,
         except Exception as exc:
             warnings.append(f"Не удалось прочитать старые чеки AI: {exc}")
 
-    # старые покупки из dc_cache.purchases (до появления AI-менеджера)
+    # старые покупки из dc_cache.purchases (до появления Consultant)
     if table_columns(conn, "dc_cache"):
         try:
             for (raw,) in conn.execute("SELECT purchases FROM dc_cache"):
@@ -1037,7 +1037,7 @@ def render_html(data: dict, months: int, source_note: str,
         )
         ticket_chart = f"""<div class="card">
     <h2>Тикеты и старые покупки</h2>
-    <div class="cap">Данные из БД: закрытые заказы, открытые тикеты и покупки до AI-менеджера.
+    <div class="cap">Данные из БД: закрытые заказы, открытые тикеты и покупки до Consultant.
     Среднее время закрытия: {_fmt_hours(summary.get("tickets_avg_hours", 0))} ·
     открыто сейчас: <b>{int(summary.get("tickets_open_now", 0))}</b></div>
     <div class="legend">
@@ -1175,7 +1175,7 @@ def render_html(data: dict, months: int, source_note: str,
   </div>
 
   <footer>
-    <span>Источник: счета/чеки AI-менеджера + тикеты и старые покупки из БД</span>
+    <span>Источник: счета/чеки Consultant + тикеты и старые покупки из БД</span>
     <span>Сгенерировано scripts/shop_analytics.py</span>
   </footer>
 </div>

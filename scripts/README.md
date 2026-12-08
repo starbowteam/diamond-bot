@@ -1,4 +1,4 @@
-# scripts — модели AI-менеджера и аналитика
+# scripts — модели Consultant и аналитика
 
 Здесь живёт всё, что связано с выбором/проверкой моделей и с отчётами.
 
@@ -9,11 +9,11 @@
 | `test_model_config.py` | офлайн-тесты пулов: весь каталог в диалоге, OCR отдельно, чек читается OCR-пулом |
 | `test_model_fallback.py` | офлайн-тесты фолбэка: 404 → следующая модель, мёртвая модель уходит в карантин |
 | `list_provider_models.py` | показывает, какие модели из каталога реально доступны у провайдера |
-| `apply_model_pools.py` | патчит уже развёрнутый `modules/ai_manager.py`: константы → пулы из `models.py` |
+| `apply_model_pools.py` | патчит уже развёрнутый `modules/consultant.py`: константы → пулы из `models.py` |
 | `shop_analytics.py` | собирает HTML-отчёт по магазину (heatmap, выручка, чеки, клиенты, цены) |
 | `model_report.json` / `.md` | отчёты последнего прогона (создаются скриптом) |
 
-Бот (`modules/ai_manager.py`) импортирует `DIALOG_MODELS` и `OCR_MODELS` отсюда,
+Бот (`modules/consultant.py`) импортирует `DIALOG_MODELS` и `OCR_MODELS` отсюда,
 поэтому менять модели нужно **только в `models.py`** (или через env).
 
 `DIALOG_MODELS` по умолчанию содержит **весь каталог** провайдера (17 моделей):
@@ -115,7 +115,7 @@ python scripts/test_models.py --dump-receipt receipt_test.png
 
 ## Развёртывание пулов на сервере
 
-Если на сервере (например, `/app`) всё ещё лежит старый `ai_manager.py`
+Если на сервере (например, `/app`) всё ещё лежит старый `consultant.py`
 с двумя константами — не правьте его руками, запустите патчер из корня проекта:
 
 ```bash
@@ -130,7 +130,7 @@ python scripts/apply_model_pools.py --root /app --apply
 2. заменяет `DIAMOND_AI_MODEL = "..."` на `DIAMOND_AI_MODEL = DIALOG_MODELS[0]`;
 3. удаляет `LAST_RESORT_MODEL` и переключает `call_llm()` на `for model in DIALOG_MODELS`;
 4. импортирует `OCR_MODELS` для отдельной проверки чеков;
-5. проверяет синтаксис и только потом пишет файл, сохранив `ai_manager.py.bak-<дата>`.
+5. проверяет синтаксис и только потом пишет файл, сохранив `consultant.py.bak-<дата>`.
 
 Повторный запуск безопасен: если патч уже применён, скрипт так и скажет.
 
@@ -157,8 +157,8 @@ python scripts/shop_analytics.py --months 6 --out report.html
   непустой `receipt_url` при `invoice_sent = 0` принят (оплата).
 - `closed_orders` + `ticket_owners` — закрытые и открытые тикеты:
   число открытий/закрытий по месяцам, среднее время закрытия.
-- `ai_manager_sessions` (старые строки без `invoice_amount`) — старые чеки AI-менеджера.
-- `dc_cache.purchases` — покупки до появления AI-менеджера.
+- `ai_manager_sessions` (старые строки без `invoice_amount`) — старые чеки Consultant.
+- `dc_cache.purchases` — покупки до появления Consultant.
 - `shop_sales` — импортированные продажи, если таблица есть в БД.
 
 Суммы старых покупок в БД не сохранялись, поэтому они учитываются в количестве

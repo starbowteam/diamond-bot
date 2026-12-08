@@ -336,7 +336,7 @@ CREATE TABLE IF NOT EXISTS ai_manager_sessions (
     created_at     INTEGER
 );
 
--- 👇 NEW: персональные предпочтения AI Manager
+-- 👇 NEW: персональные предпочтения Consultant
 CREATE TABLE IF NOT EXISTS ai_manager_user_prefs (
     user_id INTEGER PRIMARY KEY,
     enabled INTEGER DEFAULT 1

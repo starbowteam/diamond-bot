@@ -24,7 +24,7 @@ from modules.dc import add_dc, remove_dc, get_user_balance, add_purchase
 # КОНСТАНТЫ
 # ============================================================
 BONUS_CHANNEL_ID       = 1557590012667891774   # канал Бонусы
-REF_INVITE_CHANNEL_ID  = 1552700701128400979   # канал для реф-ссылок
+REF_INVITE_CHANNEL_ID  = BONUS_CHANNEL_ID       # канал для реф-ссылок = бонус-панель
 CLUB_ROLE_ID           = 1284697274655576186   # роль «Клуб»
 ADVERTISER_ROLE_ID     = 1457964854441672806   # роль «Адвайтер»
 SUPREME_USER_ID        = 796293832751972352    # доступ без роли
@@ -108,32 +108,65 @@ def get_user_by_ref_code(code: str) -> Optional[int]:
     ).fetchone()
     return row["user_id"] if row else None
 
-async def ensure_user_ref_link(bot, user_id: int) -> Optional[dict]:
-    existing = get_user_ref_link(user_id)
-    if existing:
-        return existing
+def _invite_code_from(code_or_url: str) -> str:
+    """Достаёт invite-code из discord.gg/CODE, discord.com/invite/CODE или сырого CODE."""
+    raw = (code_or_url or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    if "/" not in raw:
+        return raw
+    tail = raw.rsplit("/", 1)[-1]
+    return tail.split("?", 1)[0].strip()
 
-    channel = bot.get_channel(REF_INVITE_CHANNEL_ID)
-    if not channel:
-        try:
-            channel = await bot.fetch_channel(REF_INVITE_CHANNEL_ID)
-        except Exception as e:
-            logger.error(f"ensure_user_ref_link: канал {REF_INVITE_CHANNEL_ID} не найден: {e}")
-            return None
 
-    if not isinstance(channel, disnake.TextChannel):
-        logger.error(f"ensure_user_ref_link: канал не текстовый")
-        return None
+def _invite_url_shape_ok(url: str) -> bool:
+    u = (url or "").strip().lower()
+    return (
+        u.startswith("https://discord.gg/")
+        or u.startswith("https://discord.com/invite/")
+        or u.startswith("https://discordapp.com/invite/")
+        or u.startswith("https://discord.new/")
+    )
 
+
+async def _invite_alive(bot, code_or_url: str) -> bool:
+    """Проверяет, что приглашение существует, если Discord это позволяет."""
+    code = _invite_code_from(code_or_url)
+    if not code:
+        return False
     try:
-        invite = await channel.create_invite(
-            max_age=0, max_uses=0, unique=True,
-            reason=f"user-ref:{user_id}",
-        )
-    except Exception as e:
-        logger.exception(f"ensure_user_ref_link create_invite: {e}")
-        return None
+        await bot.fetch_invite(code)
+        return True
+    except Exception:
+        return False
 
+
+async def _get_invite_channel(bot):
+    """Канал для персональных реф-ссылок с фолбэком в бонус-панель."""
+    candidates = [REF_INVITE_CHANNEL_ID, BONUS_CHANNEL_ID]
+    seen = set()
+    for cid in candidates:
+        if not cid or cid in seen:
+            continue
+        seen.add(cid)
+        channel = bot.get_channel(cid)
+        if not channel:
+            try:
+                channel = await bot.fetch_channel(cid)
+            except Exception as e:
+                logger.warning(f"ensure_user_ref_link: канал {cid} не найден: {e}")
+                continue
+        if isinstance(channel, disnake.TextChannel):
+            return channel
+        logger.warning(f"ensure_user_ref_link: канал {cid} не текстовый")
+    return None
+
+
+async def _create_user_invite(channel, user_id: int):
+    invite = await channel.create_invite(
+        max_age=0, max_uses=0, unique=True,
+        reason=f"user-ref:{user_id}",
+    )
     now = int(time.time())
     cur.execute(
         "INSERT OR REPLACE INTO user_ref_links "
@@ -142,8 +175,31 @@ async def ensure_user_ref_link(bot, user_id: int) -> Optional[dict]:
         (user_id, invite.code, invite.url, now)
     )
     db.commit()
+    logger.info(f"👥 Юзер-реф ссылка создана/обновлена: {user_id} → {invite.url}")
+    return invite
 
-    logger.info(f"👥 Юзер-реф ссылка создана: {user_id} → {invite.url}")
+
+async def ensure_user_ref_link(bot, user_id: int) -> Optional[dict]:
+    existing = get_user_ref_link(user_id)
+    if existing:
+        url = (existing.get("invite_url") or "").strip()
+        code = (existing.get("invite_code") or "").strip()
+        # Старые/битые записи не отдаём: проверяем форму + живость и пересоздаём.
+        if url and _invite_url_shape_ok(url) and await _invite_alive(bot, code or url):
+            return existing
+        logger.warning(f"ensure_user_ref_link: битая реф-ссылка user={user_id}, пересоздаю")
+
+    channel = await _get_invite_channel(bot)
+    if not channel:
+        logger.error("ensure_user_ref_link: нет текстового канала для приглашений")
+        return None
+
+    try:
+        await _create_user_invite(channel, user_id)
+    except Exception as e:
+        logger.exception(f"ensure_user_ref_link create_invite: {e}")
+        return None
+
     return get_user_ref_link(user_id)
 
 
