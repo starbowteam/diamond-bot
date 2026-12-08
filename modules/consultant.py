@@ -1141,6 +1141,33 @@ async def _get_unused_discount_options(user_id: int) -> List[dict]:
     return options
 
 
+def _discount_clarification(active_discount: int, options: List[dict], printed_discount: int = 0, choice_only: bool = False) -> str:
+    """One accurate discount message from actual active + purchased discounts."""
+    active_discount = max(0, min(100, int(active_discount or 0)))
+    percents = sorted({
+        int(opt.get("percent") or 0)
+        for opt in options or []
+        if 0 < int(opt.get("percent") or 0) <= 100
+    })
+    printed_discount = max(0, min(100, int(printed_discount or 0)))
+    printed_known = printed_discount in percents or printed_discount == active_discount
+
+    prefix = ""
+    if printed_discount > 0 and not printed_known and not choice_only:
+        prefix = f"Скидки {printed_discount}% нет. "
+
+    actual = [f"Акционная: {active_discount}%" if active_discount else "Акционная: не активна"]
+    actual.append("Купленные: " + (", ".join(f"{n}%" for n in percents) if percents else "нет"))
+
+    choices = []
+    if active_discount:
+        choices.append("Оставить акционную")
+    choices.extend(f"Поставить вашу {n}%" for n in percents)
+    if choices:
+        return prefix + "; ".join(actual) + ". Выбор: " + " / ".join(choices)
+    return prefix + "; ".join(actual) + ". Выставить счёт без скидки? Да / нет"
+
+
 def _choose_client_discount(options: List[dict], requested_percent: int = 0) -> Optional[dict]:
     if not options:
         return None
@@ -1149,6 +1176,7 @@ def _choose_client_discount(options: List[dict], requested_percent: int = 0) -> 
         for opt in options:
             if int(opt.get("percent") or 0) == requested_percent:
                 return opt
+        return None
     # Если процент не указали, применяем самую сильную купленную скидку клиента.
     return max(options, key=lambda o: int(o.get("percent") or 0))
 
@@ -1178,6 +1206,11 @@ def _wants_personal_discount(text: str) -> bool:
 def _wants_active_discount(text: str) -> bool:
     t = (text or "").lower()
     return any(k in t for k in LEAVE_ACTIVE_DISCOUNT_PHRASES)
+
+
+def _printed_discount_sum(text: str) -> bool:
+    """Consultant must never print `X% + N%` as if discounts stack."""
+    return bool(re.search(r"(?i)(\d{1,3})\s*%\s*(?:\+|плюс)\s*(\d{1,3})\s*%", text or ""))
 
 
 def _is_affirmative_confirmation(text: str) -> bool:
@@ -2502,6 +2535,23 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             return
 
         if text and not funcs:
+            if _is_affirmative_confirmation(user_text):
+                _confirm_printed_discount = _find_requested_discount_percent(text)
+                if _confirm_printed_discount > 0:
+                    _confirm_options = await _get_unused_discount_options(author.id)
+                    _confirm_percents = {
+                        int(opt.get("percent") or 0) for opt in _confirm_options or []
+                    }
+                    _confirm_discount_is_known = _confirm_printed_discount == discount or _confirm_printed_discount in _confirm_percents
+                    _confirm_discount_sums = _printed_discount_sum(text)
+                    if not _confirm_discount_is_known:
+                        text = _discount_clarification(
+                            discount, _confirm_options, printed_discount=_confirm_printed_discount,
+                        )
+                    elif _confirm_discount_sums:
+                        text = _discount_clarification(
+                            discount, _confirm_options, printed_discount=_confirm_printed_discount, choice_only=True,
+                        )
             try: await channel.send(text)
             except Exception: pass
             hist_append(channel.id, "ai", text)
@@ -2594,6 +2644,13 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 _low_user_text = (user_text or "").lower()
                 _last_ai_low = _last_ai.lower()
                 _last_ai_has_discount_choice = _wants_active_discount(_last_ai_low) and _wants_personal_discount(_last_ai_low)
+                if _confirmed and _printed_discount > 0:
+                    _printed_discount_is_known = _printed_discount == discount or _printed_discount in _inventory_percents
+                    if not _printed_discount_is_known:
+                        await channel.send(_discount_clarification(
+                            discount, client_discount_options, printed_discount=_printed_discount,
+                        ))
+                        return
                 _printed_personal_discount = bool(
                     _confirmed
                     and _printed_discount > 0
@@ -2604,6 +2661,13 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 if _printed_personal_discount:
                     # Consultant printed `original - N% = final` for the user; `Да` confirms N%, not an invented X%.
                     requested_discount = _printed_discount
+
+                _requested_by_user = _find_requested_discount_percent(user_text) if _wants_personal_discount(_low_user_text) else 0
+                if _wants_active_discount(_low_user_text):
+                    _requested_by_user = 0
+                if _requested_by_user > 0:
+                    # An explicit client-named N% overrides a conflicting Consultant `discount_percent`.
+                    requested_discount = _requested_by_user
 
                 explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text) or _printed_personal_discount
                 if _wants_active_discount(_low_user_text):
@@ -2619,6 +2683,11 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 if selected_client_discount is not None:
                     # Явное желание клиента ВЫШЕ системного минимума/тикета/акции. Клиент всегда прав.
                     final_discount = int(selected_client_discount.get("percent") or 0)
+                elif explicit_client_discount_request and requested_discount > 0:
+                    await channel.send(_discount_clarification(
+                        discount, client_discount_options, printed_discount=requested_discount,
+                    ))
+                    return
                 else:
                     upsell_discount = requested_discount
                     allowed_discount = discount
