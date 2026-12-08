@@ -39,9 +39,21 @@ from scripts.models import DIALOG_MODELS, OCR_MODELS
 # КОНСТАНТЫ
 # ============================================================
 AI_MANAGER_TOKEN = os.getenv("AI_MANAGER_TOKEN")
+
+
+def _clean_secret(value: str) -> str:
+    """Убирает кавычки и пробелы, которые часто попадают при копировании ключа."""
+    value = (value or "").strip().strip('"').strip("'")
+    return re.sub(r"\s+", "", value)
+
+
 # Ключ LLM: основной DIAMOND_API, старое имя AI_MANAGER_API_KEY — для совместимости.
-AI_MANAGER_API_KEY = (
-    (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip() or None
+_DIAMOND_API_KEY = _clean_secret(os.getenv("DIAMOND_API"))
+_LEGACY_API_KEY = _clean_secret(os.getenv("AI_MANAGER_API_KEY"))
+AI_MANAGER_API_KEY = _DIAMOND_API_KEY or _LEGACY_API_KEY or None
+AI_MANAGER_API_KEY_SOURCE = (
+    "DIAMOND_API" if _DIAMOND_API_KEY
+    else ("AI_MANAGER_API_KEY" if _LEGACY_API_KEY else "не задан")
 )
 AI_MANAGER_BASE_URL = os.getenv(
     "AI_MANAGER_BASE_URL", "https://token-shop.online/v1"
@@ -97,8 +109,30 @@ ADS_CHANNEL_ID = 1553694881564590143
 COOLDOWN_MODEL_MISSING = 6 * 60 * 60   # 404/400 — модель недоступна
 COOLDOWN_RATE_LIMIT = 60               # 429 — лимит запросов
 COOLDOWN_TEMP = 120                    # таймаут, 5xx, сеть
+COOLDOWN_AUTH = 10 * 60                # 401/403 — проблема с ключом, не с моделью
 _MODEL_COOLDOWN: Dict[str, float] = {}
 _LAST_GOOD_MODEL: Optional[str] = None
+
+
+def _is_auth_error(error: str) -> bool:
+    """401/403 — ключ или доступ, а не сбой модели."""
+    err = str(error or "").lower()
+    return any(k in err for k in (
+        "401", "403", "unauthorized", "forbidden", "invalid api key",
+        "invalid_api_key", "incorrect api key", "authentication",
+    ))
+
+
+def _auth_error_message(error: str) -> str:
+    key = AI_MANAGER_API_KEY or ""
+    shape = "sk-ключ" if key.startswith("sk-") else "НЕ sk-ключ"
+    return (
+        f"LLM: {AI_MANAGER_BASE_URL} отклонил ключ ({error}). "
+        f"Источник: {AI_MANAGER_API_KEY_SOURCE}, длина {len(key)}, {shape}. "
+        "Нужен ключ Token Shop из Dashboard → API keys (начинается с sk-), "
+        "без кавычек и пробелов. Проверь AI_MANAGER_BASE_URL="
+        "https://token-shop.online/v1 и перезапусти бота после смены env."
+    )
 
 
 def model_cooldown_left(model: str) -> int:
@@ -115,6 +149,8 @@ def model_cooldown_left(model: str) -> int:
 
 def _cooldown_for_error(error: str) -> int:
     err = (error or "").lower()
+    if _is_auth_error(err):
+        return COOLDOWN_AUTH
     if any(k in err for k in ("404", "not found", "no such model", "unknown model",
                               "model_not_found", "does not exist")):
         return COOLDOWN_MODEL_MISSING
@@ -131,6 +167,9 @@ def mark_model_failed(model: str, error: str) -> None:
         return
     sec = _cooldown_for_error(error)
     _MODEL_COOLDOWN[model] = time.monotonic() + sec
+    if _is_auth_error(error):
+        ai_logger.error(_auth_error_message(error))
+        return
     if sec == COOLDOWN_MODEL_MISSING:
         hint = "модели нет у провайдера — пропускаю"
     elif sec == COOLDOWN_RATE_LIMIT:
@@ -982,6 +1021,8 @@ async def check_abuse_llm(messages: List[str]) -> Tuple[bool, str]:
         res = await _simple_call(model, prompt, max_tokens=10)
         if res.get("error"):
             mark_model_failed(model, res["error"])
+            if _is_auth_error(res["error"]):
+                return False, ""
             continue
         mark_model_ok(model)
         text = (res.get("text") or "").upper()
@@ -1806,7 +1847,10 @@ async def call_llm(system_prompt: str, history: list, user_msg: str) -> Optional
             if res and "error" not in res:
                 mark_model_ok(model)
                 return res
-            mark_model_failed(model, (res or {}).get("error", "empty"))
+            error = (res or {}).get("error", "empty")
+            mark_model_failed(model, error)
+            if _is_auth_error(error):
+                return None
         if attempt < LLM_RETRY_ATTEMPTS:
             await asyncio.sleep(0.25 * attempt)
     return None
@@ -2140,6 +2184,8 @@ async def read_receipt(attachment) -> dict:
             return data
         errors.append(f"{model}: {data.get('error')}")
         mark_model_failed(model, f"vision: {data.get('error')}")
+        if _is_auth_error(data.get("error")):
+            break
 
     return {"error": "; ".join(errors)[:200] or "vision_failed"}
 
@@ -2413,6 +2459,8 @@ async def _infer_product_display(transcript: str, channel_name: str, amount: int
             res = await _simple_call(model, prompt, max_tokens=60)
             if res.get("error"):
                 mark_model_failed(model, res["error"])
+                if _is_auth_error(res["error"]):
+                    return fallback
                 continue
             mark_model_ok(model)
             raw = (res.get("text") or "").strip().splitlines()[0].strip(" .\"'`*—-")
@@ -2938,10 +2986,58 @@ async def check(inter: disnake.ApplicationCommandInteraction, amount: int):
 
 
 _CLEANUP_STARTED = False
+_LLM_PREFLIGHT_STARTED = False
+
+
+async def _preflight_llm():
+    """Один раз проверяет ключ и доступность моделей при старте."""
+    if not AI_MANAGER_API_KEY:
+        ai_logger.error("LLM preflight: ключ не задан")
+        return
+    if not AI_MANAGER_API_KEY.startswith("sk-"):
+        ai_logger.warning(
+            "LLM preflight: ключ не начинается с sk- — возможно, это не ключ Token Shop"
+        )
+    url = f"{AI_MANAGER_BASE_URL}/models"
+    headers = {"Authorization": f"Bearer {AI_MANAGER_API_KEY}"}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)
+            ) as resp:
+                if resp.status in (401, 403):
+                    ai_logger.error(_auth_error_message(f"HTTP {resp.status}"))
+                    return
+                if resp.status != 200:
+                    ai_logger.warning(
+                        f"LLM preflight: HTTP {resp.status} от {AI_MANAGER_BASE_URL}/models"
+                    )
+                    return
+                data = await resp.json()
+    except Exception as e:
+        ai_logger.warning(f"LLM preflight: {e}")
+        return
+
+    ids = {
+        str(item.get("id") or "")
+        for item in (data.get("data") or [])
+        if isinstance(item, dict) and item.get("id")
+    }
+    wanted = list(dict.fromkeys(DIALOG_MODELS + OCR_MODELS))
+    missing = [model for model in wanted if ids and model not in ids]
+    if missing:
+        ai_logger.error(
+            "LLM preflight: ключ принят, но модели недоступны: " + ", ".join(missing)
+        )
+    else:
+        ai_logger.info(
+            f"LLM preflight: ключ принят, модели доступны ({len(ids)} в каталоге)"
+        )
+
 
 @bot.event
 async def on_ready():
-    global _CLEANUP_STARTED
+    global _CLEANUP_STARTED, _LLM_PREFLIGHT_STARTED
     try:
         await bot.change_presence(activity=disnake.Game(name="Работаю над заказами!"))
     except Exception as e:
@@ -2950,6 +3046,10 @@ async def on_ready():
     ai_logger.info(f"Consultant v3.1 запущен (pid={os.getpid()}). Каталог: {count}")
     
     bot.add_view(AdStartView())
+
+    if not _LLM_PREFLIGHT_STARTED:
+        _LLM_PREFLIGHT_STARTED = True
+        asyncio.create_task(_preflight_llm())
 
     if not _CLEANUP_STARTED:
         _CLEANUP_STARTED = True
@@ -3322,6 +3422,10 @@ def run_ai_manager():
     ai_logger.info(
         f"LLM: {AI_MANAGER_BASE_URL} | диалог: {', '.join(DIALOG_MODELS)} "
         f"| чеки: {', '.join(OCR_MODELS)}"
+    )
+    _key_shape = "sk-ключ" if (AI_MANAGER_API_KEY or "").startswith("sk-") else "НЕ sk-ключ"
+    ai_logger.info(
+        f"LLM ключ: {AI_MANAGER_API_KEY_SOURCE} ({_key_shape}, длина {len(AI_MANAGER_API_KEY or '')})"
     )
     try:
         bot.run(AI_MANAGER_TOKEN)

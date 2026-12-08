@@ -98,6 +98,29 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         # Если в карантине все — пробуем весь пул, чтобы не остаться без ответа.
         self.assertEqual(ai.active_models(["dead-model", "live-model"]), ["dead-model", "live-model"])
 
+    async def test_401_is_auth_error_and_not_retried(self):
+        async def fake_call(model, system_prompt, messages):
+            self.calls.append(model)
+            return {"error": "HTTP 401"}
+
+        ai._call_single_model = fake_call
+        ai.DIALOG_MODELS = ["dialog-model"]
+
+        result = await ai.call_llm("system", [], "привет")
+
+        self.assertIsNone(result)
+        self.assertEqual(self.calls, ["dialog-model"])
+        self.assertGreater(
+            ai.model_cooldown_left("dialog-model"), ai.COOLDOWN_AUTH - 60
+        )
+
+    def test_auth_error_detection(self):
+        self.assertTrue(ai._is_auth_error("HTTP 401"))
+        self.assertTrue(ai._is_auth_error("HTTP 403"))
+        self.assertTrue(ai._is_auth_error("invalid api key"))
+        self.assertFalse(ai._is_auth_error("HTTP 404"))
+        self.assertFalse(ai._is_auth_error("HTTP 429"))
+
     async def test_receipt_uses_ocr_pool(self):
         async def fake_vision(model, b64):
             self.calls.append(model)
