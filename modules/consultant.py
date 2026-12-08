@@ -2249,11 +2249,12 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             create_session(channel.id, user_id)
             sess = get_session(channel.id)
         
-        if sess.get("escalated") or sess.get("abuse_closed"): return
+        if sess.get("abuse_closed"): return
 
         try:
             if await _check_and_close_abuse(channel, user_id, user_text): return
         except Exception: pass
+        if sess.get("escalated"): return
         if is_ai_muted(channel.id): return
         if sess["message_count"] >= SESSION_MAX_MESSAGES:
             await escalate(channel, "исчерпан лимит сообщений", user_text)
