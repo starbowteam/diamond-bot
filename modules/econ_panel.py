@@ -121,13 +121,23 @@ class EconSelect(ui.StringSelect):
             disnake.SelectOption(label="8. Категории трат", description="Куда игроки больше всего сливают DC", value="expense", emoji="🛒"),
             disnake.SelectOption(label="9. Кит-лист (>100k DC)", description="Игроки, которые могут обрушить рынок", value="whales", emoji="🐋"),
             disnake.SelectOption(label="10. Здоровье экономики", description="Общий вердикт по инфляции", value="health", emoji="🩺"),
-            disnake.SelectOption(label="11. Системные скидки", description="Глобальная скидка на все тикеты сервера", value="system_discounts"),
+            disnake.SelectOption(label="Выключить скидку", description="Глобальная скидка 0%", value="system_discount_off", emoji="🛑"),
+            disnake.SelectOption(label="Поставить", description="Задать глобальную скидку на всё", value="system_discount_set", emoji="🏷️"),
         ]
         super().__init__(placeholder="Выберите раздел экономики сервера...", min_values=1, max_values=1, options=options, custom_id="econ_panel_select")
 
     async def callback(self, inter: disnake.MessageInteraction):
-        await inter.response.defer(ephemeral=True)
         val = self.values[0]
+
+        if val == "system_discount_set":
+            from modules.system_discounts import SetSystemDiscountModal
+            return await inter.response.send_modal(SetSystemDiscountModal())
+
+        if val == "system_discount_off":
+            from modules.system_discounts import _apply_and_refresh
+            return await _apply_and_refresh(inter, 0, note="off")
+
+        await inter.response.defer(ephemeral=True)
         stats = get_full_econ_stats()
         
         e = disnake.Embed(color=0x2b2d31)
@@ -245,17 +255,25 @@ class EconSelect(ui.StringSelect):
                 f"> *Рекомендация:* Если инфляция высокая, нужно добавить дорогие товары или поднять цены в казино."
             )
 
-        elif val == "system_discounts":
-            from modules.system_discounts import build_system_discounts_embed, SystemDiscountsView
-            await inter.followup.send(embed=build_system_discounts_embed(), view=SystemDiscountsView(), ephemeral=True)
-            return
-
         await inter.followup.send(embed=e, ephemeral=True)
 
 class EconPanelView(ui.View):
     def __init__(self):
         super().__init__(timeout=None)
         self.add_item(EconSelect())
+
+def build_econ_embed() -> disnake.Embed:
+    e = disnake.Embed(
+        title="Экономика Сервера",
+        description=(
+            "Начисление по DC-Экономике, ручные операции. Также предоставлена система глобальных скидок\n\n"
+            "> Выберите нужный параметр в меню ниже."
+        ),
+        color=0x2b2d31,
+    )
+    e.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aba8d23&is=6ab93ba3&hm=ae3ed04a3d7751d003df0753d1784af492fd0ad971a033f3dafca3a5b57cb26d&")
+    return e
+
 
 # ============================================================
 # ЗАПУСК ПАНЕЛИ
@@ -277,18 +295,7 @@ async def _send_panel(bot):
     except Exception:
         pass
 
-    e1 = disnake.Embed(
-        title="💼 Экономика сервера",
-        description=(
-            "Панель для отслеживания инфляции, покрытия валюты и системных скидок сервера.\n"
-            "**Исключены из расчетов:** <@796293832751972352> и <@1124040555240898631>.\n\n"
-            "> Выберите нужный параметр в меню ниже, чтобы увидеть подробные цифры."
-        ),
-        color=0x2b2d31
-    )
-    e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aba8d23&is=6ab93ba3&hm=ae3ed04a3d7751d003df0753d1784af492fd0ad971a033f3dafca3a5b57cb26d&")
-    
-    await ch.send(embed=e1, view=EconPanelView())
+    await ch.send(embed=build_econ_embed(), view=EconPanelView())
     logger.info("📊 Экономическая панель отправлена в стафф-канал")
 
 def init_econ_panel(bot):

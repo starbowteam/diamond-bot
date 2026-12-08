@@ -90,6 +90,16 @@ class DCView(disnake.ui.View):
         self.add_item(DCSelect())
 
 
+def make_econ_panel_view():
+    """Единая панель: DC + экономика + системные скидки."""
+    from modules.econ_panel import EconPanelView
+    view = EconPanelView()
+    dc = DCView()
+    if dc.children:
+        view.add_item(dc.children[0])
+    return view
+
+
 class GiveDcModal(Modal):
     def __init__(self):
         components = [
@@ -697,23 +707,8 @@ async def send_staff_panels():
             except Exception:
                 pass
 
-    dc_embed = disnake.Embed(
-        title="Экономическая панель сервера",
-        description=(
-            "> **Diamond Coins:** управление балансом DC вручную — начисление, списание, просмотр покупок.\n"
-            "> **Системные скидки:** отдельная панель ниже + пункт в экономике.\n"
-            "> **Весь сервер:** не только Diamond Coin, но и заказы за реальные деньги / Consultant.\n"
-            "> Работает через модальные окна — вводишь ID и сумму, ничего лишнего.\n"
-            "> Все действия логируются в служебный канал."
-        ),
-        color=6776679
-    )
-    dc_embed.set_image(url=IMG_STRIPE)
-    await channel.send(embed=dc_embed, view=DCView())
-
-    # Системные скидки на весь сервер (отдельная панель + она же в экономике).
-    from modules.system_discounts import SystemDiscountsView, build_system_discounts_embed
-    await channel.send(embed=build_system_discounts_embed(), view=SystemDiscountsView())
+    from modules.econ_panel import build_econ_embed
+    await channel.send(embed=build_econ_embed(), view=make_econ_panel_view())
 
     promo_embed = disnake.Embed(
         title="Управление промокодами",

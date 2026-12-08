@@ -768,27 +768,46 @@ class SelectView(View):
             return await inter.response.send_message("⛔ Доступно только продавцам.", ephemeral=True)
         await inter.response.send_modal(RenameTicketModal())
 
+async def _get_ticket_discount_percent(channel: disnake.TextChannel) -> int:
+    """Читает графу «Скидка на товар» из эмбеда тикета, не переспрашивая продавца."""
+    try:
+        async for msg in channel.history(limit=50):
+            if not getattr(msg.author, "bot", False):
+                continue
+            if not msg.embeds or len(msg.embeds) < 2:
+                continue
+            for field in msg.embeds[1].fields:
+                if "скидка" not in (field.name or "").lower():
+                    continue
+                val = (field.value or "").strip("`\n ")
+                if val in ("", "Не активирована", "Не введён", "Не введен", "Не активирован"):
+                    return 0
+                m = re.search(r"(\d+)", val)
+                if not m:
+                    return 0
+                return max(0, min(100, int(m.group(1))))
+    except Exception as e:
+        logger.warning(f"_get_ticket_discount_percent: {e}")
+    return 0
+
+
 class InvoiceModal(Modal):
     def __init__(self):
         components = [
             TextInput(label="Товар / Услуга", placeholder="Например: Discord Nitro 1 Month", custom_id="product", min_length=2, max_length=80),
             TextInput(label="Введите сумму для счёта", placeholder="Например: 445", custom_id="amount", min_length=1, max_length=10),
-            TextInput(label="Скидка в %, если была (необязательно)", placeholder="Например: 10", custom_id="discount", required=False, max_length=3)
         ]
         super().__init__(title="Создание счёта", components=components, custom_id="invoice_modal")
 
     async def callback(self, inter: disnake.ModalInteraction):
         await inter.response.defer(ephemeral=True)
         from modules.tickets import generate_receipt_png, generate_receipt_id
-        product_name, amount_str, discount_str = inter.text_values["product"].strip(), inter.text_values["amount"].strip(), inter.text_values.get("discount", "").strip()
+        product_name, amount_str = inter.text_values["product"].strip(), inter.text_values["amount"].strip()
         if not amount_str.isdigit(): return await inter.edit_original_response(content="❌ Сумма должна быть числом.")
         amount = int(amount_str)
         if amount <= 0: return await inter.edit_original_response(content="❌ Сумма должна быть больше 0.")
-        discount_percent = 0
-        if discount_str:
-            if not discount_str.isdigit(): return await inter.edit_original_response(content="❌ Скидка должна быть числом.")
-            discount_percent = int(discount_str)
-            if discount_percent < 0 or discount_percent > 100: return await inter.edit_original_response(content="❌ Скидка 0-100%.")
+        # Скидка больше НЕ вводится вручную: берём актуальную графу «Скидка на товар».
+        discount_percent = await _get_ticket_discount_percent(inter.channel)
         manager_id = get_ticket_owner(inter.channel.id)
         manager = inter.guild.get_member(manager_id) if manager_id else None
         owner = inter.guild.get_member(get_ticket_owner(inter.channel.id))
@@ -797,6 +816,10 @@ class InvoiceModal(Modal):
         total = amount - int(amount * discount_percent / 100)
         file = disnake.File(buf, filename=f"receipt_{order_id}.png")
         embed = disnake.Embed(title=f"Счёт для оплаты создан: к оплате {total} Р", color=6776679)
+        embed.description = (
+            f"> **Исходная сумма:** {amount} ₽\n"
+            + (f"> **Скидка:** `{discount_percent}%`\n" if discount_percent else "")
+        ) or None
         embed.set_image(url=f"attachment://receipt_{order_id}.png")
         await inter.channel.send(embed=embed, file=file, view=ReceiptView())
         await inter.edit_original_response(content="✅ Счёт отправлен в тикет.")

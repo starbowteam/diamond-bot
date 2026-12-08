@@ -10,7 +10,6 @@ settings под ключом `system_discount_percent` (0..100).
 при выставлении счёта (см. modules.consultant).
 """
 import disnake
-from disnake import SelectOption
 
 from core.utils import (
     db, cur, logger, has_admin_command_roles, log_discord,
@@ -67,27 +66,8 @@ def system_discount_field_value() -> str:
 # ПАНЕЛЬ
 # ============================================================
 def build_system_discounts_embed() -> disnake.Embed:
-    p = get_system_discount_percent()
-    if p > 0:
-        status = f"включена — `{p}%` на все тикеты сервера."
-    else:
-        status = "выключена — скидок сейчас нет."
-    e = disnake.Embed(
-        title="Системные скидки сервера",
-        description=(
-            f"> **Сейчас:** {status}\n"
-            "> Одна цифра — и **все тикеты сервера** сразу выставляются с этой скидкой.\n"
-            "> Скидка сразу видна в графе **«Скидка на товар»**, а **Consultant** называет клиенту цену уже со скидкой.\n"
-            "> `0` — скидки нет. Это минимум для всех: если в тикете уже стоит больше (промокод/купленная скидка) — оставляем больше.\n"
-            "> Меняй выбор в меню ниже, применяется моментально."
-        ),
-        color=COLOR,
-    )
-    try:
-        e.set_image(url=IMG_STRIPE)
-    except Exception:
-        pass
-    return e
+    from modules.econ_panel import build_econ_embed
+    return build_econ_embed()
 
 
 class SetSystemDiscountModal(disnake.ui.Modal):
@@ -95,7 +75,7 @@ class SetSystemDiscountModal(disnake.ui.Modal):
         current = get_system_discount_percent()
         components = [
             disnake.ui.TextInput(
-                label="Скидка на всё, % (0-100)",
+                label="Скидка на всё (0-100)",
                 placeholder="Например: 5",
                 custom_id="percent",
                 value=str(current),
@@ -108,67 +88,40 @@ class SetSystemDiscountModal(disnake.ui.Modal):
     async def callback(self, inter: disnake.ModalInteraction):
         raw = inter.text_values.get("percent", "").strip()
         try:
-            p = set_system_discount_percent(raw)
+            await _apply_and_refresh(inter, raw, note=f"custom:{raw}")
         except ValueError as e:
-            return await inter.response.send_message(f"{e}", ephemeral=True)
-        await _apply_and_refresh(inter, p, note=f"custom:{raw}")
+            if not inter.response.is_done():
+                return await inter.response.send_message(f"{e}", ephemeral=True)
+            logger.warning(f"system discount modal: {e}")
 
 
-class SystemDiscountsSelect(disnake.ui.StringSelect):
-    def __init__(self):
-        current = get_system_discount_percent()
-        options = [
-            SelectOption(label="Установить свою скидку…", description="Ввести любое число 0-100", value="custom"),
-            SelectOption(label="5% на всё", description="Поставить глобальную скидку 5%", value="5", default=current == 5),
-            SelectOption(label="10% на всё", description="Поставить глобальную скидку 10%", value="10", default=current == 10),
-            SelectOption(label="15% на всё", description="Поставить глобальную скидку 15%", value="15", default=current == 15),
-            SelectOption(label="20% на всё", description="Поставить глобальную скидку 20%", value="20", default=current == 20),
-            SelectOption(label="25% на всё", description="Поставить глобальную скидку 25%", value="25", default=current == 25),
-            SelectOption(label="50% на всё", description="Поставить глобальную скидку 50%", value="50", default=current == 50),
-            SelectOption(label="Выключить скидку (0%)", description="Убрать глобальную скидку", value="0", default=current == 0),
-        ]
-        super().__init__(
-            placeholder="Выберите действие…",
-            min_values=1, max_values=1, options=options, custom_id="system_discounts_select",
-        )
+async def _apply_and_refresh(inter, percent, note: str = ""):
+    from modules.econ_panel import build_econ_embed, EconPanelView
 
-    async def callback(self, inter: disnake.MessageInteraction):
-        if not has_admin_command_roles(inter.author):
-            return await inter.response.send_message("Только для администрации.", ephemeral=True)
-        value = (inter.data.values[0] if inter.data.values else "").strip()
-        if value == "custom":
-            return await inter.response.send_modal(SetSystemDiscountModal())
-        try:
-            p = set_system_discount_percent(value)
-        except ValueError as e:
-            return await inter.response.send_message(f"{e}", ephemeral=True)
-        await _apply_and_refresh(inter, p, note=f"preset:{value}")
+    if not has_admin_command_roles(inter.author):
+        if not inter.response.is_done():
+            await inter.response.send_message("Только для администрации.", ephemeral=True)
+        return
 
-
-class SystemDiscountsView(disnake.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(SystemDiscountsSelect())
-
-
-async def _apply_and_refresh(inter, percent: int, note: str = ""):
-    embed = build_system_discounts_embed()
-    view = SystemDiscountsView()
-    # Отвечаем и перерисовываем панель.
+    p = set_system_discount_percent(percent)
+    percent = p
+    embed = build_econ_embed()
     try:
-        await inter.response.edit_message(embed=embed, view=view)
+        from modules.commands_staff import make_econ_panel_view
+        view = make_econ_panel_view()
     except Exception:
-        # Модалка из select'а: пробуем отредактировать исходное сообщение.
+        view = EconPanelView()
+    msg = getattr(inter, "message", None)
+    # Отвечаем и перерисовываем ЕДИНУЮ экономическую панель; лишних эпемерных ответов нет.
+    if not inter.response.is_done():
         try:
-            await inter.response.send_message(f"Системная скидка: **{percent}%**", ephemeral=True)
+            await inter.response.edit_message(embed=embed, view=view)
         except Exception:
-            pass
-        msg = getattr(inter, "message", None)
-        if msg is not None:
-            try:
+            if msg is not None:
                 await msg.edit(embed=embed, view=view)
-            except Exception:
-                pass
+    elif msg is not None:
+        await msg.edit(embed=embed, view=view)
+
     try:
         await log_discord(
             title="Системная скидка изменена",
@@ -184,5 +137,7 @@ async def _apply_and_refresh(inter, percent: int, note: str = ""):
 
 
 async def send_system_discounts_panel(channel) -> None:
-    """Отправляет отдельную панель системных скидок в канал."""
-    await channel.send(embed=build_system_discounts_embed(), view=SystemDiscountsView())
+    """Отправляет ЕДИНУЮ экономическую панель (системные скидки внутри)."""
+    from modules.econ_panel import build_econ_embed
+    from modules.commands_staff import make_econ_panel_view
+    await channel.send(embed=build_econ_embed(), view=make_econ_panel_view())
