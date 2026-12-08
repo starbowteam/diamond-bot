@@ -1153,7 +1153,49 @@ def _choose_client_discount(options: List[dict], requested_percent: int = 0) -> 
     return max(options, key=lambda o: int(o.get("percent") or 0))
 
 
-def _get_user_history_text(user_id: int) -> str:
+PERSONAL_DISCOUNT_REQUEST_PHRASES = [
+    "мою скидк", "свою скидк", "моя скидк", "мои скидки", "купленную скидк",
+    "поставь скидк", "поставить скидк", "применить скидк", "примени скидк",
+    "скидку постав", "скидку примен", "скидка из инвентаря", "скидки из инвентаря",
+    "взять мою", "брать мою", "вашу скидк", "поставить вашу", "вашу нет",
+]
+
+LEAVE_ACTIVE_DISCOUNT_PHRASES = [
+    "оставить акцион", "оставить активную", "оставить системную", "оставить глобальную",
+    "оставить текущую", "оставить акцию", "оставить то что", "оставить то, что",
+    "не мою", "не свою", "не брать мою", "не взять мою", "не поставить мою",
+    "брать акционную", "взять акционную", "оставить x% - акция", "оставить акционную",
+]
+
+
+def _wants_personal_discount(text: str) -> bool:
+    t = (text or "").lower()
+    return any(k in t for k in PERSONAL_DISCOUNT_REQUEST_PHRASES)
+
+
+def _wants_active_discount(text: str) -> bool:
+    t = (text or "").lower()
+    return any(k in t for k in LEAVE_ACTIVE_DISCOUNT_PHRASES)
+
+
+def _find_requested_discount_percent(text: str) -> int:
+    t = text or ""
+    patterns = [
+        r"(?i)скидк[а-яё]*\s+(?:на\s+)?(\d{1,3})\s*%?",
+        r"(?i)скидк[а-яё]*\s*:\s*(\d{1,3})\s*%?",
+        r"(?i)(\d{1,3})\s*%\s*скидк[а-яё]*",
+        r"(?i)(?:поставить|поставь|применить|примени|выбрать)\s+(?:вашу|мою|свою|купленную)?\s*скидк[а-яё]*\s+(\d{1,3})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, t)
+        if m:
+            for g in m.groups():
+                if g:
+                    return max(0, min(100, int(g)))
+    return 0
+
+
+def _get_user_history_text(user_id: int, include_dc_items: bool = True) -> str:
     try:
         dc = get_dc_cache(user_id)
         balance = dc.get("balance", 0)
@@ -1163,11 +1205,11 @@ def _get_user_history_text(user_id: int) -> str:
         text = f"Баланс: {balance} DC.\n"
         
         if purchases:
-            unused_items = [p.get("value") for p in purchases if not p.get("used") and p.get("type") != "discounts"]
             unused_discounts = [p.get("value") for p in purchases if not p.get("used") and p.get("type") == "discounts"]
-            
-            if unused_items:
-                text += "Неиспользованные товары (напомни): " + ", ".join(unused_items[:5]) + "\n"
+            if include_dc_items:
+                unused_items = [p.get("value") for p in purchases if not p.get("used") and p.get("type") != "discounts"]
+                if unused_items:
+                    text += "Неиспользованные товары (напомни): " + ", ".join(unused_items[:5]) + "\n"
             if unused_discounts:
                 text += "Купленные скидки в инвентаре: " + ", ".join(unused_discounts[:3]) + "\n"
         
@@ -1214,9 +1256,13 @@ SYSTEM_PROMPT = """ты — Consultant, консультант магазина 
 
 СКИДКИ КЛИЕНТА:
 - Перед выставлением счёта проверяй, есть ли у клиента **неиспользованные** купленные скидки (`purchases[type=discounts]`, «Скидка N%», `X%`) в `purchases`/`user_items`; в ИСТОРИИ КЛИЕНТА могут быть подсказки, но сервер проверяет авторитетно.
-- Если у клиента есть своя скидка и она ещё не применена, спроси коротко: «У вас есть скидка N%. Поставить?» (если скидка больше одной — какую выбрать). Не пропускай этот вопрос просто потому, что уже действует системная/тикетная/акционная скидка X%.
-- Если клиент согласен ИЛИ сам просит «поставь мою скидку», вызывай `create_invoice` с `apply_personal_discount: true`. Если клиент назвал конкретный процент N, передай `discount_percent: N`, иначе сервер применит его скидку.
-- Если стоит системная/тикетная/акционная скидка X%, но клиент просит поставить свою — **ставить свою**. **Клиент всегда прав.**
+- Определи уже действующую скидку X% = максимум(скидка тикета, системная/глобальная скидка X%). Графа «Скидка на товар» может быть `X% - АКЦИЯ!`, `Скидка X%`, `X%`, `X% - АКЦИЯ!`, `Не активирована`. Назови клиенту, какая скидка уже стоит.
+- Если у клиента есть своя скидка N% и она ещё не применена:
+  - если X% = 0: спроси коротко «У вас есть скидка N%. Поставить?»;
+  - если X% > 0: спроси коротко «У вас есть скидка N%. Стоит X% - АКЦИЯ!. Оставить акционную или поставить вашу N%?»;
+  - если скидка больше одной — уточни, какую выбрать.
+- Не пропускай вопрос просто потому, что уже действует системная/тикетная/акционная скидка X%. **Клиент всегда прав**: если он выбирает свою N% или просит «поставь мою скидку», применяй его выбор, даже если X% уже стоит, даже если N% меньше X%. Если он отвечает «оставить акционную / оставить текущую», оставляй X%.
+- Если клиент согласен ИЛИ сам просит свою скидку, вызывай `create_invoice` с `apply_personal_discount: true`. Если клиент назвал конкретный процент N, передай `discount_percent: N`, иначе сервер применит его скидку.
 - Если применяем скидку, графа «Скидка на товар» И счёт получают выбранный процент; использованная купленная скидка снимается с инвентаря.
 
 ПРОДАЖИ ВНЕ КАТАЛОГА / BUYALL:
@@ -1234,8 +1280,8 @@ SYSTEM_PROMPT = """ты — Consultant, консультант магазина 
 
 ИСТОРИЯ КЛИЕНТА:
 {user_history}
-- Если у клиента висят неиспользованные товары, деликатно напомни ему об этом.
-- Если у клиента есть купленная скидка, можешь предложить применить её: "У вас есть скидка 5%, применить её?".
+- Если в ИСТОРИИ есть явный список неиспользованных DC-товаров, можно деликатно напомнить; **в тикетах за реальные деньги НЕ предлагать DC-товары, роли, рекламу, кейсы и прочее из DC-Shop**.
+- Если у клиента есть купленная скидка, нужно предложить применить её.
 
 АНАЛИЗ ТОНАЛЬНОСТИ:
 - Если клиент пишет капсом, оскорбляет или явно злится — НЕ ШУТИ, ответь сухо и СРАЗУ вызови продавца функцией `escalate_to_human`.
@@ -1558,6 +1604,34 @@ async def send_buyall_order(channel, author, args: dict, user_text: str = "") ->
     )
 
     return {"order_id": order_id, "telegram_send_requested": telegram_queued}
+
+
+async def _remove_matching_discount_purchase(user_id: int, final_discount: int) -> bool:
+    if final_discount <= 0:
+        return False
+    purchases = await get_user_purchases(user_id, only_unused=True)
+    for p in purchases or []:
+        if p.get("type") != "discounts":
+            continue
+        if _extract_discount_percent(str(p.get("value", ""))) != int(final_discount):
+            continue
+        full_purchases = await get_user_purchases(user_id, only_unused=False)
+        target_idx = next(
+            (
+                idx for idx, fp in enumerate(full_purchases)
+                if fp.get("value") == p.get("value")
+                and fp.get("type") == "discounts"
+                and not fp.get("used")
+            ),
+            None,
+        )
+        if target_idx is None:
+            continue
+        ok = await remove_purchase(user_id, target_idx)
+        if ok:
+            ai_logger.info(f"Скидка {p.get('value')} удалена из инвентаря {user_id} (применена в счете).")
+            return True
+    return False
 
 
 async def _process_buyall_order(channel, author, args: dict, user_text: str = "", reason: str = ""):
@@ -2189,6 +2263,68 @@ def _is_close_ticket_request(text: str) -> bool:
     return bool(short or en_close or explicit or (ru_close and ru_ticket))
 
 
+async def _collect_chat_for_check(channel, author_id: int, limit: int = 80) -> Tuple[str, List[str]]:
+    """Собирает переписку тикета для /check. Возвращает transcript + реплики клиента."""
+    lines = []
+    client_messages = []
+    try:
+        async for msg in channel.history(limit=limit):
+            content = (getattr(msg, "content", "") or "").strip()
+            if not content:
+                continue
+            author = getattr(msg, "author", None)
+            author_name = getattr(author, "display_name", None) or getattr(author, "name", "клиент")
+            is_bot = bool(getattr(author, "bot", False))
+            speaker = "Бот" if is_bot else ("Клиент" if getattr(author, "id", None) == author_id else "Продавец")
+            lines.append(f"{speaker} {author_name}: {content[:800]}")
+            if getattr(author, "id", None) == author_id and not is_bot:
+                if content.strip().lower().startswith(("/check", "!check", "check ")):
+                    continue
+                client_messages.append(content)
+    except Exception as e:
+        ai_logger.warning(f"_collect_chat_for_check: {e}")
+    lines.reverse()
+    client_messages.reverse()
+    return "\n".join(lines), client_messages
+
+
+async def _infer_product_display(transcript: str, channel_name: str, amount: int, fallback_user_messages: List[str]) -> str:
+    """Определяет, что покупает клиент, и даёт безопасное название тикета/товара."""
+    fallback = ""
+    for msg in reversed(fallback_user_messages or []):
+        cleaned = re.sub(r"\s+", " ", msg).strip(" .,!?:;—-")[:120]
+        if len(cleaned) >= 2 and not _wants_personal_discount(cleaned.lower()) and not _wants_active_discount(cleaned.lower()):
+            fallback = cleaned
+            break
+    if not fallback:
+        fallback = (channel_name or "").replace("-", " ").replace("_", " ").strip()[:120] or f"Заказ на {amount} ₽"
+
+    if not AI_MANAGER_API_KEY or not transcript.strip():
+        return fallback
+
+    prompt = (
+        "Из переписки тикета определи ОДНО название товара/услуги, которое покупает клиент. "
+        "Не бери цену, скидку, оплату, выбор скидки. Ответь ТОЛЬКО названием, без пояснений. "
+        f"Если непонятно, верни: {fallback}\n\nПереписка:\n{transcript[-6000:]}"
+    )
+    for model in active_models(DIALOG_MODELS):
+        try:
+            res = await _simple_call(model, prompt, max_tokens=60)
+            if res.get("error"):
+                mark_model_failed(model, res["error"])
+                continue
+            mark_model_ok(model)
+            raw = (res.get("text") or "").strip().splitlines()[0].strip(" .\"'`*—-")
+            raw = re.sub(r"(?i)^(товар|услуга|название)\s*[:—-]\s*", "", raw).strip()
+            raw = re.sub(r"\s+", " ", raw)[:120]
+            if raw and len(raw) >= 2 and not re.search(r"\d+\s*₽", raw):
+                return raw
+        except Exception as e:
+            ai_logger.debug(f"_infer_product_display: {e}")
+            continue
+    return fallback
+
+
 async def _process_close_ticket(channel, author=None, reason: str = "клиент просит закрыть", harmful: bool = False):
     """Закрыть текущий тикет без лишних сообщений. Выдача заказов здесь не участвует."""
     try:
@@ -2270,14 +2406,22 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             return
 
         # Скидка = скидка в тикете, но не меньше глобальной системной скидки сервера.
-        discount = max(await get_ticket_discount(channel), get_system_discount_percent())
-        user_history = _get_user_history_text(user_id)
+        ticket_discount = await get_ticket_discount(channel)
+        system_discount = get_system_discount_percent()
+        discount = max(ticket_discount, system_discount)
+        is_real_money_ticket = _is_real_category(channel) or _is_ai_ticket(channel)
+        user_history = _get_user_history_text(user_id, include_dc_items=not is_real_money_ticket)
         client_discounts = await _get_unused_discount_options(user_id)
         if client_discounts:
             discount_list = ", ".join(
                 f"{opt['percent']}% ({opt['value']})" for opt in sorted(client_discounts, key=lambda o: -o["percent"])
             )
             user_history += "\nКупленные скидки в инвентаре (неиспользованные): " + discount_list
+        user_history += (
+            f"\nСкидки: уже действует X%={discount}%; "
+            f"скидка_тикета={ticket_discount}%; системная_скидка={system_discount}%; "
+            + ("X% - АКЦИЯ!" if discount > 0 else "Не активирована")
+        )
         
         system_prompt = SYSTEM_PROMPT.format(
             real_catalog=build_real_catalog_text(discount),
@@ -2400,14 +2544,14 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
 
                 # Скидка: системная/тикетная + UpSell + КУПЛЕННАЯ КЛИЕНТА.
                 requested_discount = max(0, min(100, int(args.get("discount_percent", 0) or 0)))
+                if requested_discount <= 0:
+                    requested_discount = _find_requested_discount_percent(user_text)
                 client_discount_options = await _get_unused_discount_options(author.id)
 
                 _low_user_text = (user_text or "").lower()
-                explicit_client_discount_request = bool(args.get("apply_personal_discount")) or any(k in _low_user_text for k in (
-                    "мою скидк", "свою скидк", "моя скидк", "мои скидки", "купленную скидк",
-                    "поставь скидк", "поставить скидк", "применить скидк", "примени скидк",
-                    "скидку постав", "скидку примен", "скидка из инвентаря", "скидки из инвентаря",
-                ))
+                explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text)
+                if _wants_active_discount(_low_user_text):
+                    explicit_client_discount_request = False
 
                 selected_client_discount = None
                 if explicit_client_discount_request:
@@ -2484,15 +2628,145 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 update_session(channel.id, escalated=1)
                 touch_ai_response(channel.id)
 
+async def _issue_manual_check(channel, author, amount: int, order_id_hint: str = ""):
+    """Ручной счёт `/check`: сумма + чтение переписки + скидки + rename + invoice."""
+    transcript, client_messages = await _collect_chat_for_check(channel, getattr(author, "id", 0), limit=100)
+    recent_client_text = "\n".join(client_messages[-20:])
+
+    product_display = await _infer_product_display(
+        transcript,
+        getattr(channel, "name", "") or "",
+        amount,
+        client_messages,
+    )
+    product_display = re.sub(r"\s+", " ", product_display).strip()[:120] or f"Заказ на {amount} ₽"
+
+    ticket_discount = await get_ticket_discount(channel)
+    system_discount = get_system_discount_percent()
+    active_discount = max(int(ticket_discount or 0), int(system_discount or 0))
+    active_discount = max(0, min(100, active_discount))
+
+    client_discount_options = await _get_unused_discount_options(getattr(author, "id", 0))
+    requested_percent = _find_requested_discount_percent(recent_client_text)
+
+    leave_active = _wants_active_discount(recent_client_text.lower())
+    wants_personal = _wants_personal_discount(recent_client_text.lower()) and not leave_active
+
+    selected_client_discount = None
+    if wants_personal:
+        selected_client_discount = _choose_client_discount(
+            client_discount_options,
+            requested_percent if requested_percent > 0 else 0,
+        )
+
+    if selected_client_discount is not None:
+        final_discount = int(selected_client_discount.get("percent") or 0)
+        discount_text = str(selected_client_discount.get("value") or f"Скидка {final_discount}%")
+    else:
+        final_discount = active_discount
+        discount_text = f"Скидка {final_discount}%"
+
+    final_discount = max(0, min(100, int(final_discount or 0)))
+
+    if final_discount != active_discount or selected_client_discount is not None:
+        await _update_ticket_discount_embed(channel, discount_text if selected_client_discount else f"Скидка {final_discount}%")
+
+    if selected_client_discount is not None:
+        await _remove_matching_discount_purchase(getattr(author, "id", 0), final_discount)
+
+    fresh_sess = get_session(channel.id)
+    if fresh_sess and fresh_sess.get("invoice_sent"):
+        try:
+            await cancel_invoice(
+                channel,
+                reason="новый счёт /check / обновлённый состав",
+                delete_message=not bool(fresh_sess.get("receipt_url")),
+            )
+        except Exception as e:
+            ai_logger.warning(f"cancel_invoice /check: {e}")
+
+    items_detail = f"• {product_display} — {amount} ₽"
+    invoice = await send_invoice(
+        channel,
+        product_display,
+        int(amount),
+        final_discount,
+        getattr(author, "display_name", None) or getattr(author, "name", "Клиент"),
+        items_detail=items_detail,
+    )
+    if not invoice:
+        return None
+
+    invoice_total, invoice_order_id, invoice_message = invoice
+    invoice_message_id = int(getattr(invoice_message, "id", 0) or 0)
+    hist_append(channel.id, "ai", f"[счёт выставлен /check: {product_display}]")
+    update_session(
+        channel.id,
+        invoice_sent=1,
+        invoice_status="active",
+        message_count=0,
+        fail_count=0,
+        invoice_amount=invoice_total,
+        invoice_order_id=invoice_order_id or order_id_hint,
+        invoice_items=product_display[:500],
+        invoice_items_detail=items_detail[:2000],
+        invoice_discount=int(final_discount),
+        invoice_created_at=int(time.time()),
+        receipt_attempts=0,
+        invoice_message_id=invoice_message_id,
+        followup_count=0,
+        last_followup_ts=0,
+    )
+    touch_ai_response(channel.id)
+    return invoice
+
+
 # ============================================================
 # БОТ И СОБЫТИЯ
 # ============================================================
+CHECK_ONLY_ROLE_ID = SELLER_ROLE  # 1471844291595731016
+
+
 intents = disnake.Intents.default()
 intents.messages = True
 intents.guilds = True
 intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix="!am", intents=intents)
+
+
+@bot.slash_command(name="check", description="Выставить счёт на указанную сумму")
+async def check(inter: disnake.ApplicationCommandInteraction, amount: int):
+    roles = getattr(inter.author, "roles", []) or []
+    if not any(getattr(r, "id", None) == CHECK_ONLY_ROLE_ID for r in roles):
+        return await inter.response.send_message("⛔ Команда доступна только для `1471844291595731016`.", ephemeral=True)
+
+    channel = inter.channel
+    if not channel or not _is_ai_ticket(channel) or _is_paid_category(channel) or _is_coins_category(channel):
+        return await inter.response.send_message("⛔ `/check` работает только в активных тикетах за реальные деньги.", ephemeral=True)
+
+    try:
+        amount_value = int(amount)
+    except Exception:
+        return await inter.response.send_message("❌ Сумма должна быть числом.", ephemeral=True)
+    if amount_value <= 0:
+        return await inter.response.send_message("❌ Сумма должна быть больше 0.", ephemeral=True)
+
+    await inter.response.defer(ephemeral=True)
+    invoice = await _issue_manual_check(channel, inter.author, amount_value)
+    if not invoice:
+        try:
+            return await inter.edit_original_response(content="❌ Не удалось создать счёт.")
+        except Exception:
+            return
+    try:
+        await inter.delete_original_response()
+    except Exception:
+        try:
+            await inter.edit_original_response(content="✅ Счёт отправлен.")
+        except Exception:
+            pass
+
 
 _CLEANUP_STARTED = False
 

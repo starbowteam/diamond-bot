@@ -24,8 +24,6 @@ from core.utils import (
     log_discord, log_command,
     has_admin_command_roles,
     clean_embed_for_discohook, parse_emoji,
-    get_promo_codes, add_promo_code, remove_promo_code, clear_promo_codes,
-    reload_promo,
     update_user_roles,
     DEPRECATED_ROLE_IDS,
 )
@@ -51,14 +49,6 @@ IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851
 # ============================================================
 # ЭКОНОМИКА
 # ============================================================
-promo_codes = get_promo_codes()
-
-
-def reload_promo_cache():
-    global promo_codes
-    promo_codes = get_promo_codes()
-
-
 class DCSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
@@ -166,136 +156,6 @@ class TakeDcModal(Modal):
             await inter.response.send_message(f"✅ Снято {amount} DC у <@{user_id}>.", ephemeral=True)
         else:
             await inter.response.send_message(f"❌ Недостаточно DC у <@{user_id}>.", ephemeral=True)
-
-
-class ManagePurchasesModal(Modal):
-    def __init__(self):
-        components = [
-            TextInput(label="ID пользователя", custom_id="user_id", placeholder="Введите числовой ID пользователя", min_length=1, max_length=30),
-        ]
-        super().__init__(title="Управление покупками", components=components)
-
-    async def callback(self, inter: disnake.ModalInteraction):
-        user_input = inter.text_values["user_id"].strip()
-        if not user_input.isdigit():
-            return await inter.response.send_message("❌ Введите корректный ID.", ephemeral=True)
-        user_id = int(user_input)
-        purchases = await get_user_purchases(user_id, only_unused=True)
-        if not purchases:
-            return await inter.response.send_message(f"❌ У <@{user_id}> нет неиспользованных покупок.", ephemeral=True)
-        select = Select(placeholder="Выберите покупку для удаления...", options=[])
-        for idx, p in enumerate(purchases):
-            label = f"{p['type']} {p['value']}"
-            if len(label) > 100:
-                label = label[:97] + "..."
-            select.options.append(SelectOption(
-                label=label, value=str(idx),
-                description=f"Дата: {datetime.fromtimestamp(p['date']).strftime('%d.%m.%Y')}"
-            ))
-        view = View()
-        view.add_item(select)
-
-        async def select_callback(inter2: disnake.MessageInteraction):
-            idx = int(inter2.data.values[0])
-            success = await remove_purchase(user_id, idx)
-            if success:
-                await inter2.response.send_message("✅ Покупка удалена.", ephemeral=True)
-            else:
-                await inter2.response.send_message("❌ Ошибка удаления.", ephemeral=True)
-
-        select.callback = select_callback
-        await inter.response.send_message(f"Выберите покупку <@{user_id}> для удаления:", ephemeral=True, view=view)
-
-
-# ============================================================
-# ПРОМОКОДЫ
-# ============================================================
-class PromoSelect(disnake.ui.StringSelect):
-    def __init__(self):
-        options = [
-            disnake.SelectOption(label="・Создать промокод", description="Добавление", emoji="<:__:1538399607699021895>", value="add"),
-            disnake.SelectOption(label="・Удалить промокод", description="Удаление", emoji="<:minus:1538399627521429534>", value="remove"),
-            disnake.SelectOption(label="・Список промокодов", description="Все существующие промокоды", emoji="<:list:1538400957803798588>", value="list"),
-        ]
-        super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1,
-                         options=options, custom_id="promo_select")
-
-    async def callback(self, inter: disnake.MessageInteraction):
-        await log_discord(
-            title="🎟️ Выбор в панели промокодов",
-            description=f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{inter.data.values[0]}`",
-            color=0x00aaff
-        )
-        value = inter.data.values[0]
-        if value == "add":
-            await inter.response.send_modal(PromoAddModal())
-        elif value == "remove":
-            await inter.response.send_message("Выберите промокод для удаления:", ephemeral=True, view=PromoRemoveSelectView())
-        elif value == "list":
-            reload_promo_cache()
-            if not promo_codes:
-                await inter.response.send_message("Промокодов нет.", ephemeral=True)
-                return
-            text = "\n".join([f"{c} → {v}" for c, v in promo_codes.items()])
-            await inter.response.send_message(f"```\n{text}\n```", ephemeral=True)
-
-
-class PromoView(disnake.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(PromoSelect())
-
-
-class PromoAddModal(Modal):
-    def __init__(self):
-        components = [
-            TextInput(label="Код промокода", custom_id="code", placeholder="Например VSEMPROMO25", min_length=2, max_length=50),
-            TextInput(label="Скидка (например 10%)", custom_id="value", placeholder="10%", min_length=1, max_length=20),
-        ]
-        super().__init__(title="Добавить промокод", components=components)
-
-    async def callback(self, inter: disnake.ModalInteraction):
-        if not has_admin_command_roles(inter.author):
-            return await inter.response.send_message("⛔ Нет прав.", ephemeral=True)
-        code = inter.text_values["code"].strip().upper()
-        value = inter.text_values["value"].strip()
-        add_promo_code(code, value)
-        reload_promo_cache()
-        await inter.response.send_message(f"✅ Промокод `{code}` добавлен → {value}", ephemeral=True)
-        await log_discord("➕ Промокод добавлен", f"Админ {inter.author.mention} добавил `{code}` → {value}", color=0x00ff00)
-
-
-class PromoRemoveSelectView(View):
-    def __init__(self):
-        super().__init__(timeout=60)
-        reload_promo_cache()
-        options = []
-        if not promo_codes:
-            options.append(SelectOption(label="Нет промокодов", value="none", default=True))
-        else:
-            for code, value in promo_codes.items():
-                label = f"{code} - {value}"
-                if len(label) > 100:
-                    label = label[:97] + "..."
-                options.append(SelectOption(label=label, value=code))
-        select = Select(placeholder="Выберите промокод для удаления...",
-                        options=options, custom_id="promo_remove_select")
-        select.callback = self.select_callback
-        self.add_item(select)
-
-    async def select_callback(self, inter: disnake.MessageInteraction):
-        if not has_admin_command_roles(inter.author):
-            return await inter.response.send_message("⛔ Нет прав.", ephemeral=True)
-        code = inter.data.values[0]
-        if code == "none":
-            return await inter.response.send_message("Нет промокодов для удаления.", ephemeral=True)
-        if code in promo_codes:
-            remove_promo_code(code)
-            reload_promo_cache()
-            await inter.response.send_message(f"✅ Промокод `{code}` удалён.", ephemeral=True)
-            await log_discord("➖ Промокод удалён", f"Админ {inter.author.mention} удалил `{code}`", color=0xff6600)
-        else:
-            await inter.response.send_message("❌ Промокод не найден.", ephemeral=True)
 
 
 # ============================================================
@@ -713,18 +573,6 @@ async def send_staff_panels():
     from modules.econ_panel import build_econ_embed
     await channel.send(embed=build_econ_embed(), view=make_econ_panel_view())
 
-    promo_embed = disnake.Embed(
-        title="Управление промокодами",
-        description=(
-            "> Создание, удаление и просмотр промокодов сервера.\n"
-            "> Каждый код — скидка на заказ (например `10%`), активируется в тикете.\n"
-            "> Список кодов доступен без выхода из панели."
-        ),
-        color=6776679
-    )
-    promo_embed.set_image(url=IMG_STRIPE)
-    await channel.send(embed=promo_embed, view=PromoView())
-
     admin_embed = disnake.Embed(
         title="Панель управления сервером",
         description=(
@@ -744,7 +592,7 @@ async def send_staff_panels():
 
     await log_discord(
         title="🛠️ Служебные панели обновлены",
-        description=f"> Панели (Экономика DC / Промокоды / Админ / Клан-лига) отправлены в {channel.mention}",
+        description=f"> Панели (Экономика DC / Админ / Клан-лига) отправлены в {channel.mention}",
         color=0x00ff00
     )
 

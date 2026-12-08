@@ -71,7 +71,7 @@ class ModelPoolsTest(unittest.TestCase):
 
     def test_receipt_reading_uses_ocr_pool(self):
         read_receipt = self.source.split("async def read_receipt", 1)[1].split(
-            "async def check_receipt_amount", 1
+            "def check_receipt_amount", 1
         )[0]
         self.assertIn("active_models(OCR_MODELS)", read_receipt)
         self.assertNotIn("active_models(DIALOG_MODELS)", read_receipt)

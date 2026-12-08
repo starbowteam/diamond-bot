@@ -96,9 +96,6 @@ CONFIG = {
 }
 
 FILES = {
-    "promo": os.path.join(DATA_DIR, "promo_codes.json"),
-    "used_promo": os.path.join(DATA_DIR, "used_promo.json"),
-    "promo_txt": os.path.join(DATA_DIR, "promo_codes.txt"),
     "rates": os.path.join(DATA_DIR, "rates.json"),
     "last_review_id": os.path.join(DATA_DIR, "last_review_id.json"),
     "review_counts": os.path.join(DATA_DIR, "review_counts.json"),
@@ -185,10 +182,6 @@ CREATE TABLE IF NOT EXISTS dc_cache (
     last_reset_date INTEGER DEFAULT 0,
     last_voice_dc   INTEGER DEFAULT 0,
     last_active_ts  INTEGER DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS promo_codes (
-    code TEXT PRIMARY KEY,
-    value TEXT
 );
 CREATE TABLE IF NOT EXISTS ticket_owners (
     channel_id INTEGER PRIMARY KEY,
@@ -726,25 +719,9 @@ def is_ticket_blocked(user_id: int) -> bool:
     return get_ticket_cooldown(user_id) > 0
 
 # ============================================================
-# Промокоды и курсы
+# Курсы
 # ============================================================
-promo_codes: Dict[str, str] = {}
-used_promo: Dict[str, list] = {}
-rates: Dict[str, float] = {}
-
-def reload_promo():
-    global promo_codes, used_promo, rates
-    promo_codes = load_json(FILES["promo"], {})
-    used_promo = load_json(FILES["used_promo"], {})
-    rates = load_json(FILES["rates"], {"KZT": 0.14, "UAH": 1.8, "RUB": 1.0, "ROBLOX_RATE": 0.65})
-    try:
-        lines = [f"{k} - {v}" for k, v in promo_codes.items()]
-        with open(FILES["promo_txt"], "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
-    except Exception as e:
-        logger.exception("reload_promo: write promo_txt error: %s", e)
-
-reload_promo()
+rates: Dict[str, float] = load_json(FILES["rates"], {"KZT": 0.14, "UAH": 1.8, "RUB": 1.0, "ROBLOX_RATE": 0.65})
 
 # ============================================================
 # Кеширование DC
@@ -853,25 +830,6 @@ def sync_dc_to_json():
 
 if cur.execute("SELECT COUNT(*) FROM dc_cache").fetchone()[0] == 0:
     init_dc_cache_from_json()
-
-# ============================================================
-# Промокоды в SQLite
-# ============================================================
-def get_promo_codes() -> dict:
-    rows = cur.execute("SELECT code, value FROM promo_codes").fetchall()
-    return {row["code"]: row["value"] for row in rows}
-
-def add_promo_code(code: str, value: str):
-    cur.execute("INSERT OR REPLACE INTO promo_codes (code, value) VALUES (?, ?)", (code, value))
-    db.commit()
-
-def remove_promo_code(code: str):
-    cur.execute("DELETE FROM promo_codes WHERE code = ?", (code,))
-    db.commit()
-
-def clear_promo_codes():
-    cur.execute("DELETE FROM promo_codes")
-    db.commit()
 
 # ============================================================
 # USER ITEMS

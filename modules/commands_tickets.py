@@ -18,7 +18,6 @@ from core.utils import (
     clean_embed_for_discohook, parse_emoji,
     add_ticket_owner, remove_ticket_owner, get_ticket_owner,
     get_user_tickets_count_in_category,
-    get_promo_codes,
     set_ticket_cooldown, get_ticket_cooldown, get_ticket_cooldown_info,
     is_supreme,
     cur, db,
@@ -133,22 +132,6 @@ async def _ephemeral_reply(inter, content: str) -> bool:
         except Exception as e:
             logger.warning(f"_ephemeral_reply: {e}")
             return False
-
-def _load_slid_embeds() -> list:
-    base_project = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates = [
-        os.path.join(base_project, "actions", "slid.json"),
-        os.path.join(ADD_DIR, "slid.json"),
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                return [disnake.Embed.from_dict(clean_embed_for_discohook(e)) for e in data.get("embeds", [])]
-            except Exception as e:
-                logger.error(f"Ошибка чтения {path}: {e}")
-    return []
 
 def clear_ticket_owner(channel: disnake.TextChannel):
     user_id = get_ticket_owner(channel.id)
@@ -751,16 +734,6 @@ class SelectView(View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @disnake.ui.button(label="Счёт на оплату", style=ButtonStyle.gray, custom_id="ticket_action:requisites", emoji=PartialEmoji(name="Rekvi", id=1539656975091105892), row=0)
-    async def requisites_btn(self, button: Button, inter: disnake.MessageInteraction):
-        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles):
-            return await inter.response.send_message("⛔ Кнопка доступна только продавцам.", ephemeral=True)
-        await inter.response.send_modal(InvoiceModal())
-
-    @disnake.ui.button(label="Политика", style=ButtonStyle.gray, custom_id="ticket_action:policy", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
-    async def policy_btn(self, button: Button, inter: disnake.MessageInteraction):
-        await show_policy(inter)
-
     @disnake.ui.button(label="Изменить название", style=ButtonStyle.gray, custom_id="ticket_action:rename", emoji=PartialEmoji(name="image", id=1550869363266027641), row=0)
     async def rename_btn(self, button: Button, inter: disnake.MessageInteraction):
         if not _is_paid_ticket(inter.channel): return await inter.response.send_message("⛔ **Кнопка доступна только для оплаченных тикетов.**\n> Дождитесь подтверждения оплаты продавцом.", ephemeral=True)
@@ -768,106 +741,15 @@ class SelectView(View):
             return await inter.response.send_message("⛔ Доступно только продавцам.", ephemeral=True)
         await inter.response.send_modal(RenameTicketModal())
 
-async def _get_ticket_discount_percent(channel: disnake.TextChannel) -> int:
-    """Читает графу «Скидка на товар» из эмбеда тикета, не переспрашивая продавца."""
-    try:
-        async for msg in channel.history(limit=50):
-            if not getattr(msg.author, "bot", False):
-                continue
-            if not msg.embeds or len(msg.embeds) < 2:
-                continue
-            for field in msg.embeds[1].fields:
-                if "скидка" not in (field.name or "").lower():
-                    continue
-                val = (field.value or "").strip("`\n ")
-                if val in ("", "Не активирована", "Не введён", "Не введен", "Не активирован"):
-                    return 0
-                m = re.search(r"(\d+)", val)
-                if not m:
-                    return 0
-                return max(0, min(100, int(m.group(1))))
-    except Exception as e:
-        logger.warning(f"_get_ticket_discount_percent: {e}")
-    return 0
-
-
-class InvoiceModal(Modal):
-    def __init__(self):
-        components = [
-            TextInput(label="Товар / Услуга", placeholder="Например: Discord Nitro 1 Month", custom_id="product", min_length=2, max_length=80),
-            TextInput(label="Введите сумму для счёта", placeholder="Например: 445", custom_id="amount", min_length=1, max_length=10),
-        ]
-        super().__init__(title="Создание счёта", components=components, custom_id="invoice_modal")
-
-    async def callback(self, inter: disnake.ModalInteraction):
-        await inter.response.defer(ephemeral=True)
-        from modules.tickets import generate_receipt_png, generate_receipt_id
-        product_name, amount_str = inter.text_values["product"].strip(), inter.text_values["amount"].strip()
-        if not amount_str.isdigit(): return await inter.edit_original_response(content="❌ Сумма должна быть числом.")
-        amount = int(amount_str)
-        if amount <= 0: return await inter.edit_original_response(content="❌ Сумма должна быть больше 0.")
-        # Скидка больше НЕ вводится вручную: берём актуальную графу «Скидка на товар».
-        discount_percent = await _get_ticket_discount_percent(inter.channel)
-        manager_id = get_ticket_owner(inter.channel.id)
-        manager = inter.guild.get_member(manager_id) if manager_id else None
-        owner = inter.guild.get_member(get_ticket_owner(inter.channel.id))
-        order_id = generate_receipt_id()
-        buf = await asyncio.to_thread(generate_receipt_png, manager_name=str(manager) if manager else "—", customer_name=owner.display_name if owner else inter.channel.name, product_name=product_name, amount=amount, discount_percent=discount_percent, order_id=order_id)
-        total = amount - int(amount * discount_percent / 100)
-        file = disnake.File(buf, filename=f"receipt_{order_id}.png")
-        embed = disnake.Embed(title=f"Счёт для оплаты создан: к оплате {total} Р", color=6776679)
-        embed.description = (
-            f"> **Исходная сумма:** {amount} ₽\n"
-            + (f"> **Скидка:** `{discount_percent}%`\n" if discount_percent else "")
-        ) or None
-        embed.set_image(url=f"attachment://receipt_{order_id}.png")
-        await inter.channel.send(embed=embed, file=file, view=ReceiptView())
-        await inter.edit_original_response(content="✅ Счёт отправлен в тикет.")
-        await log_discord(title="🧾 Создан счёт", description=f"> **Продавец:** {inter.author.mention}\n> **Канал:** {inter.channel.mention}\n> **Товар/Услуга:** {product_name}\n> **Сумма:** {amount} Р" + (f"\n> **Скидка:** {discount_percent}%\n" if discount_percent > 0 else "") + f"> **Итого:** {total} Р", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
-
-class PromoCodeModal(Modal):
-    def __init__(self, original_view: View):
-        self.original_view = original_view
-        components = [TextInput(label="Промокод", placeholder="Введите код промокода", custom_id="promo_code", min_length=1, max_length=50)]
-        super().__init__(title="🎟️ Ввод промокода", components=components, custom_id="promo_code_modal")
-
-    async def callback(self, inter: disnake.ModalInteraction):
-        code = inter.text_values["promo_code"].strip().upper()
-        codes = get_promo_codes()
-        if code not in codes: return await inter.response.send_message("❌ Промокод не найден.", ephemeral=True)
-        value = codes[code]
-        channel = inter.channel
-        target_msg = None
-        async for msg in channel.history(limit=50):
-            if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2: target_msg = msg; break
-        if not target_msg: return await inter.response.send_message("❌ Сообщение с заказом не найдено.", ephemeral=True)
-        embed_dict = target_msg.embeds[1].to_dict()
-        for field in embed_dict.get("fields", []):
-            if "скидка" in field.get("name", "").lower(): field["value"] = f"```{code} — {value}```"; break
-        embeds = list(target_msg.embeds); embeds[1] = disnake.Embed.from_dict(embed_dict)
-        await target_msg.edit(embeds=embeds)
-        try:
-            for child in self.original_view.children: child.disabled = True
-            await inter.message.edit(view=self.original_view)
-        except Exception: pass
-        await inter.response.send_message(f"✅ Промокод **{code}** активирован!\n> **Скидка:** `{value}`\n\n> Ввести повторно уже нельзя.", ephemeral=True)
-        await log_discord(title="🎟️ Промокод активирован", description=f"> **Пользователь:** {inter.author.mention}\n> **Тикет:** {channel.mention}\n> **Код:** `{code}` — {value}", color=0x00ff00, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
-
-def _is_system_only_discount(raw: str) -> bool:
-    """Скидка стоит ТОЛЬКО потому, что включена системная (глобальная) скидка сервера."""
-    v = (raw or "").strip("`\n ").lower()
-    return "системная" in v or "акция" in v
-
-
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
         btn_close = Button(label="ㅤЗакрытьㅤ", style=ButtonStyle.gray, custom_id="ticket:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
         btn_close.callback = self.close_callback; self.add_item(btn_close)
-        btn_pay = Button(label="ㅤОплатитьㅤ", style=ButtonStyle.gray, custom_id="ticket:pay", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0)
+        btn_pay = Button(label="ㅤОплатаㅤ", style=ButtonStyle.gray, custom_id="ticket:pay", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0)
         btn_pay.callback = self.pay_callback; self.add_item(btn_pay)
-        btn_discounts = Button(label="ㅤㅤСкидкиㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0)
-        btn_discounts.callback = self.discounts_callback; self.add_item(btn_discounts)
+        btn_policy = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0)
+        btn_policy.callback = self.policy_callback; self.add_item(btn_policy)
 
     async def close_callback(self, inter: disnake.MessageInteraction):
         if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles): return await inter.response.send_message("⛔ Нет прав на закрытие.", ephemeral=True)
@@ -908,66 +790,17 @@ class TicketView(View):
         await inter.response.send_message("✅ Заказ отмечен как оплаченный.", ephemeral=True)
         await log_discord(title="💰 Заказ оплачен", description=f"> **Канал:** {channel.mention}\n> **Подтвердил:** {inter.author.mention}", color=0x2ecc71, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
-    async def discounts_callback(self, inter: disnake.MessageInteraction):
-        channel = inter.channel
-        if get_ticket_owner(channel.id) != inter.author.id: return await inter.response.send_message("⛔ Только создатель тикета.", ephemeral=True)
-        async for msg in channel.history(limit=50):
-            if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2:
-                for field in msg.embeds[1].fields:
-                    if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"] and not _is_system_only_discount(field.value.strip("`\n ")):
-                        return await inter.response.send_message("❌ Скидка уже применена.", ephemeral=True)
-                break
-        all_purchases = await get_user_purchases(inter.author.id, only_unused=True)
-        discounts = [p for p in all_purchases if p.get('type') == 'discounts']
-        slid_embeds = _load_slid_embeds() or [disnake.Embed(title="📦 Ваши скидки", description="> Введи промокод или выбери купленную скидку.", color=6776679)]
-        view = View(timeout=300)
-        btn_promo = Button(label="Ввести промокод", style=ButtonStyle.gray, custom_id=f"promo_input_{inter.author.id}", emoji=PartialEmoji(name="prom1", id=1539646792139014234), row=0)
-        async def promo_callback(inter2, _view=view):
-            if inter2.author.id != inter.author.id: return await inter2.response.send_message("⛔ Это не ваш тикет.", ephemeral=True)
-            await inter2.response.send_modal(PromoCodeModal(original_view=_view))
-        btn_promo.callback = promo_callback; view.add_item(btn_promo)
-        current_row = 0; current_col = 1
-        for idx, p in enumerate(discounts):
-            if current_col >= 3: current_row += 1; current_col = 0
-            btn = Button(label=p['value'][:80], style=ButtonStyle.gray, custom_id=f"apply_discount_{inter.author.id}_{idx}", row=current_row)
-            btn.callback = self.create_discount_callback(idx, inter, discounts)
-            view.add_item(btn); current_col += 1
-        await inter.response.send_message(embeds=slid_embeds, view=view, ephemeral=True)
-
-    def create_discount_callback(self, discount_index, original_inter, discounts):
-        async def callback(inter: disnake.MessageInteraction):
-            if inter.author.id != original_inter.author.id or discount_index >= len(discounts): return await inter.response.send_message("⛔ Ошибка.", ephemeral=True)
-            channel = inter.channel
-            async for msg in channel.history(limit=50):
-                if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2:
-                    for field in msg.embeds[1].fields:
-                        if "скидка" in field.name.lower() and field.value.strip("`\n ") not in ["Не активирована", "Не введён", "Не активирован"] and not _is_system_only_discount(field.value.strip("`\n ")):
-                            return await inter.response.send_message("❌ Скидка уже применена.", ephemeral=True)
-                    break
-            item_value = discounts[discount_index]['value']
-            
-            async for msg in channel.history(limit=50):
-                if msg.author == inter.bot.user and msg.embeds and len(msg.embeds) >= 2:
-                    embed_dict = msg.embeds[1].to_dict()
-                    for field in embed_dict.get("fields", []):
-                        if "скидка" in field.get("name", "").lower(): field["value"] = f"```{item_value}```"; break
-                    embeds = list(msg.embeds); embeds[1] = disnake.Embed.from_dict(embed_dict)
-                    await msg.edit(embeds=embeds); break
-            try:
-                if inter.message and inter.message.components: await inter.message.edit(view=View())
-            except Exception: pass
-            await inter.response.send_message(f"✅ Скидка **{item_value}** применена к заказу!", ephemeral=True)
-            await log_discord(title="🛒 Применена скидка", description=f"> **Пользователь:** {inter.author.mention}\n> **Тикет:** {channel.mention}\n> **Скидка:** {item_value}", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
-        return callback
+    async def policy_callback(self, inter: disnake.MessageInteraction):
+        await show_policy(inter)
 
 class TicketPaidView(View):
     def __init__(self):
         super().__init__(timeout=None)
         btn_close = Button(label="ㅤЗакрытьㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
         btn_close.callback = self.close_callback; self.add_item(btn_close)
-        btn_pay = Button(label="ㅤОплатитьㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:pay_done", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0, disabled=True)
+        btn_pay = Button(label="ㅤОплатаㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:pay_done", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0, disabled=True)
         self.add_item(btn_pay)
-        btn_discounts = Button(label="ㅤㅤСкидкиㅤㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0, disabled=True)
+        btn_discounts = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0, disabled=True)
         self.add_item(btn_discounts)
 
     async def close_callback(self, inter: disnake.MessageInteraction):

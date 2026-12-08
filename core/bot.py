@@ -573,7 +573,7 @@ async def on_ready():
             send_tarology_panel, send_ticket_panel,
             send_staff_panels,
             TarologyView,
-            DCView, PromoView, AdminView,
+            DCView, AdminView,
         )
 
         bot.add_view(TicketPanelView())
@@ -589,7 +589,6 @@ async def on_ready():
         bot.add_view(ProfileCardView())
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
-        bot.add_view(PromoView())
         bot.add_view(AdminView())
 
         bot.loop.create_task(send_tarology_panel())
