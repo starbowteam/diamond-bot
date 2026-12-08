@@ -36,11 +36,11 @@ MODELS_PY = '''# -*- coding: utf-8 -*-
 """Единый конфиг моделей Consultant.
 
 Провайдер: https://token-shop.online/v1 (OpenAI-compatible).
-  · общение в тикетах — deepseek-v4-flash;
+  · общение в тикетах — gpt-5.5;
   · чтение чеков (vision) — gemini-3.8-flash.
 
 Переопределение без правки кода (env или .env в корне проекта):
-  DIALOG_MODELS="deepseek-v4-flash"
+  DIALOG_MODELS="gpt-5.5"
   OCR_MODELS="gemini-3.8-flash"
   VISION_MODELS="..."          # старое имя, оставлено для совместимости
   RECEIPT_VISION_MODEL="..."   # ещё одно старое имя
@@ -59,7 +59,7 @@ def _models(env_name: str, default: str) -> List[str]:
 
 # ── МОДЕЛИ ПРОВАЙДЕРА ──
 # Диалог и чеки больше не смешиваются: у каждой задачи своя модель.
-DIALOG_DEFAULT = "deepseek-v4-flash"
+DIALOG_DEFAULT = "gpt-5.5"
 OCR_DEFAULT = "gemini-3.8-flash"
 
 # Оставлено для совместимости со скриптами, которые читают CHEAP/PREMIUM/ALL.

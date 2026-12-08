@@ -10,7 +10,7 @@
     python scripts/test_models.py                     # диалог + чеки
     python scripts/test_models.py --pool dialog       # только диалоговый пул
     python scripts/test_models.py --pool ocr          # только чековые OCR/vision-модели
-    python scripts/test_models.py --models "deepseek-v4-flash,gemini-3.8-flash"
+    python scripts/test_models.py --models "gpt-5.5,gemini-3.8-flash"
     python scripts/test_models.py --tests vision --concurrency 1
     python scripts/test_models.py --dump-receipt receipt_test.png
 

@@ -33,6 +33,7 @@ from modules.system_discounts import get_system_discount_percent
 from modules.commands_tickets import (
     CustomRoleSetupView, get_user_purchases, remove_purchase
 )
+from modules.dc import add_purchase
 from scripts.models import DIALOG_MODELS, OCR_MODELS
 
 # ============================================================
@@ -64,8 +65,8 @@ DIAMOND_AI_MODEL = DIALOG_MODELS[0]  # только для анализа на �
 
 INITIAL_GREETING_TEXT = "Привет, я буду твоим консультантом по данному тикету, что вы хотели приобрести?"
 
-# deepseek-v4-flash на сложных ответах отвечает 8–40 секунд: старые 30 с
-# обрывали запрос, бот повторял его и тратил токены дважды.
+# gpt-5.5 отвечает 10–40 секунд: старые 30 с обрывали запрос,
+# бот повторял его и тратил токены дважды.
 LLM_TIMEOUT = 75
 ABUSE_TIMEOUT = 10
 
@@ -320,7 +321,7 @@ def build_real_catalog_text(discount: int = 0):
 _PRICE_RE = re.compile(r"(\d+(?:[.,]\d+)?)")
 _QTY_RE = re.compile(
     r"(?<![a-zа-я0-9])(\d+)\s*(?:шт|штук[аи]?|раз|★|робукс\w*)"
-    r"|(?<![a-zа-я0-9])[xх]\s*(\d+)",
+    r"|(?<![a-zа-я0-9])[xх×]\s*(\d+)",
     re.IGNORECASE,
 )
 
@@ -346,19 +347,29 @@ def build_catalog_index() -> List[dict]:
         except Exception:
             continue
         for e in data.get("embeds", []):
-            category = _norm_cat(e.get("title", ""))
+            raw_category = (e.get("title") or "").replace("*", "").replace(">", "").strip()
+            category = _norm_cat(raw_category)
             for field in e.get("fields", []):
-                name = _norm_cat(field.get("name", ""))
+                raw_name = (field.get("name") or "").replace("*", "").replace(">", "").strip()
+                name = _norm_cat(raw_name)
                 raw_value = (field.get("value") or "").replace("`", "").strip()
                 if not name or not raw_value:
                     continue
+                # Полное имя для счёта: категория + вариант, как в каталоге
+                # («Discord Nitro Gift 1 Year Full», «Boosts 1 Month»).
+                display = " ".join(part for part in (raw_category, raw_name) if part).strip()
+                base = {
+                    "category": category,
+                    "name": name,
+                    "display": display or raw_name,
+                }
                 low = raw_value.lower()
                 if "обсужда" in low or "уточн" in low or "узнавать" in low:
-                    items.append({"category": category, "name": name, "price": None, "kind": "negotiable"})
+                    items.append({**base, "price": None, "kind": "negotiable"})
                     continue
                 m = _PRICE_RE.search(raw_value)
                 if not m:
-                    items.append({"category": category, "name": name, "price": None, "kind": "negotiable"})
+                    items.append({**base, "price": None, "kind": "negotiable"})
                     continue
                 price = float(m.group(1).replace(",", "."))
                 if re.search(r"(?<![a-zа-я])(от)(?![a-zа-я])", low):
@@ -367,7 +378,7 @@ def build_catalog_index() -> List[dict]:
                     kind = "rate"
                 else:
                     kind = "fixed"
-                items.append({"category": category, "name": name, "price": price, "kind": kind})
+                items.append({**base, "price": price, "kind": kind})
     return items
 
 
@@ -490,7 +501,7 @@ def resolve_invoice_line(item_name: str, claimed_price, quantity) -> dict:
         "status": "ok",
         "price": total,
         "name": item_name,
-        "catalog_name": item["name"],
+        "catalog_name": item.get("display") or item["name"],
         "qty": qty,
         "unit": catalog_price,
     }
@@ -579,7 +590,9 @@ def init_ai_manager_tables():
         greeting_sent INTEGER DEFAULT 0, tip_amount INTEGER DEFAULT 0,
         invoice_message_id INTEGER DEFAULT 0, invoice_status TEXT DEFAULT '',
         invoice_history TEXT DEFAULT '', followup_count INTEGER DEFAULT 0,
-        last_followup_ts INTEGER DEFAULT 0
+        last_followup_ts INTEGER DEFAULT 0, pending_items TEXT DEFAULT '',
+        pending_discount INTEGER DEFAULT 0, pending_at INTEGER DEFAULT 0,
+        discount_clarify_percent INTEGER DEFAULT 0, discount_clarify_count INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS ai_manager_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL,
@@ -587,6 +600,11 @@ def init_ai_manager_tables():
     );
     CREATE INDEX IF NOT EXISTS idx_ai_hist_channel ON ai_manager_history(channel_id, id);
     CREATE TABLE IF NOT EXISTS ai_manager_user_prefs (user_id INTEGER PRIMARY KEY, enabled INTEGER DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS ai_processed_messages (
+        message_id INTEGER PRIMARY KEY,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_processed_ts ON ai_processed_messages(created_at);
     
     CREATE TABLE IF NOT EXISTS active_ads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -621,6 +639,9 @@ def init_ai_manager_tables():
     _ensure_col("ai_manager_sessions", "invoice_items", "invoice_items TEXT DEFAULT ''")
     _ensure_col("ai_manager_sessions", "invoice_items_detail", "invoice_items_detail TEXT DEFAULT ''")
     _ensure_col("ai_manager_sessions", "invoice_discount", "invoice_discount INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "invoice_discount_value", "invoice_discount_value TEXT DEFAULT ''")
+    _ensure_col("ai_manager_sessions", "invoice_discount_user", "invoice_discount_user INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "invoice_discount_personal", "invoice_discount_personal INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "invoice_created_at", "invoice_created_at INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "receipt_attempts", "receipt_attempts INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "greeting_sent", "greeting_sent INTEGER DEFAULT 0")
@@ -630,6 +651,11 @@ def init_ai_manager_tables():
     _ensure_col("ai_manager_sessions", "invoice_history", "invoice_history TEXT DEFAULT ''")
     _ensure_col("ai_manager_sessions", "followup_count", "followup_count INTEGER DEFAULT 0")
     _ensure_col("ai_manager_sessions", "last_followup_ts", "last_followup_ts INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "pending_items", "pending_items TEXT DEFAULT ''")
+    _ensure_col("ai_manager_sessions", "pending_discount", "pending_discount INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "pending_at", "pending_at INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "discount_clarify_percent", "discount_clarify_percent INTEGER DEFAULT 0")
+    _ensure_col("ai_manager_sessions", "discount_clarify_count", "discount_clarify_count INTEGER DEFAULT 0")
 
 def _ensure_col(table: str, column: str, ddl: str):
     try:
@@ -900,6 +926,40 @@ def touch_manager_msg(channel_id: int):
 
 def touch_ai_response(channel_id: int):
     update_session(channel_id, last_ai_response_ts=int(time.time()))
+
+_PROCESSED_CLEANUP = 0
+
+def _claim_message(message_id: int) -> bool:
+    """Атомарно помечает сообщение обработанным.
+
+    Если бот случайно запущен в двух процессах, Discord присылает одно и то же
+    сообщение обоим. False — этот дубль уже обрабатывает другой процесс.
+    """
+    global _PROCESSED_CLEANUP
+    if not message_id:
+        return True
+    try:
+        res = db.execute(
+            "INSERT OR IGNORE INTO ai_processed_messages (message_id, created_at) VALUES (?, ?)",
+            (int(message_id), int(time.time())),
+        )
+        db.commit()
+        if (res.rowcount or 0) == 0:
+            return False
+    except Exception as e:
+        ai_logger.warning(f"dedupe message: {e}")
+        return True
+    _PROCESSED_CLEANUP += 1
+    if _PROCESSED_CLEANUP % 200 == 0:
+        try:
+            db.execute(
+                "DELETE FROM ai_processed_messages WHERE created_at < ?",
+                (int(time.time()) - 86400,),
+            )
+            db.commit()
+        except Exception:
+            pass
+    return True
 
 async def send_initial_greeting(channel_id: int, user_id: int) -> bool:
     """Отправляет первое сообщение Consultant третьим в новом тикете."""
@@ -1203,7 +1263,7 @@ async def _get_unused_discount_options(user_id: int) -> List[dict]:
 
 
 def _discount_clarification(active_discount: int, options: List[dict], printed_discount: int = 0, choice_only: bool = False) -> str:
-    """One accurate discount message from actual active + purchased discounts."""
+    """Одна человеческая фраза про реальные скидки клиента, без канцелярита."""
     active_discount = max(0, min(100, int(active_discount or 0)))
     percents = sorted({
         int(opt.get("percent") or 0)
@@ -1213,20 +1273,168 @@ def _discount_clarification(active_discount: int, options: List[dict], printed_d
     printed_discount = max(0, min(100, int(printed_discount or 0)))
     printed_known = printed_discount in percents or printed_discount == active_discount
 
-    prefix = ""
+    parts = []
     if printed_discount > 0 and not printed_known and not choice_only:
-        prefix = f"Скидки {printed_discount}% нет. "
-
-    actual = [f"Акционная: {active_discount}%" if active_discount else "Акционная: не активна"]
-    actual.append("Купленные: " + (", ".join(f"{n}%" for n in percents) if percents else "нет"))
-
-    choices = []
+        parts.append(
+            f"По {printed_discount}% не получится — такой скидки у меня в инвентаре нет."
+        )
+    if percents:
+        parts.append("Из купленных есть " + ", ".join(f"{n}%" for n in percents) + ".")
     if active_discount:
-        choices.append("Оставить акционную")
-    choices.extend(f"Поставить вашу {n}%" for n in percents)
-    if choices:
-        return prefix + "; ".join(actual) + ". Выбор: " + " / ".join(choices)
-    return prefix + "; ".join(actual) + ". Выставить счёт без скидки? Да / нет"
+        parts.append(f"Сейчас действует акционная {active_discount}%.")
+    elif not percents:
+        parts.append("Акционной скидки сейчас тоже нет.")
+
+    if active_discount and percents:
+        own = " или ".join(f"{n}%" for n in percents)
+        parts.append(f"Что поставить: акционную {active_discount}% или твою {own}?")
+    elif len(percents) > 1:
+        parts.append("Какую поставить: " + " или ".join(f"{n}%" for n in percents) + "?")
+    elif percents:
+        parts.append(f"Поставить твою {percents[0]}%?")
+    elif active_discount:
+        parts.append("Оставить акционную?")
+    else:
+        parts.append("Выставить без скидки?")
+    return " ".join(parts)
+
+
+async def _send_discount_clarification(channel, text: str, percent: int = 0) -> bool:
+    """Отправляет уточнение один раз.
+
+    False — этот же процент уже уточняли: дальше зовём продавца, а не
+    повторяем одну и ту же фразу по кругу.
+    """
+    sess = get_session(channel.id) or {}
+    percent = max(0, min(100, int(percent or 0)))
+    same = int(sess.get("discount_clarify_percent") or 0) == percent
+    count = int(sess.get("discount_clarify_count") or 0) + 1 if same else 1
+    update_session(
+        channel.id, discount_clarify_percent=percent, discount_clarify_count=count,
+    )
+    if same and count >= 2:
+        return False
+    try:
+        await channel.send(text)
+    except Exception:
+        pass
+    hist_append(channel.id, "ai", text)
+    touch_ai_response(channel.id)
+    return True
+
+
+# ============================================================
+# ПОДТВЕРЖДЕНИЕ ЗАКАЗА БЕЗ ПОВТОРНОГО ВОПРОСА
+# ============================================================
+# Модель не всегда вызывает create_invoice на «да»: иногда просто пишет
+# «выставляю счёт». Запоминаем состав из вопроса-подтверждения и на «да»
+# выставляем ровно его, без лишнего круга LLM.
+_PROPOSAL_INLINE_RE = re.compile(
+    r"(?is)выставить\s+сч[её]т\s+на\s+(.+?)\s+за\s+[\d\s.,]+\s*₽"
+)
+_PROPOSAL_LINE_RE = re.compile(
+    r"(?m)^\s*>?\s*\*\*(.+?)\*\*\s*[—–-]\s*[\d\s.,]+\s*₽"
+)
+
+
+def _display_match(chunk: str) -> Optional[dict]:
+    """Точное совпадение фрагмента с полным именем товара каталога."""
+    q = _norm_cat(re.sub(r"[*_`>]", "", chunk or ""))
+    if not q:
+        return None
+    matches = [
+        it for it in CATALOG_ITEMS
+        if it.get("display") and f" {_norm_cat(it['display'])} " in f" {q} "
+    ]
+    if not matches:
+        return None
+    return max(matches, key=lambda it: len(it.get("display") or ""))
+
+
+def _cart_from_confirmation_text(text: str) -> List[dict]:
+    """Достаёт состав заказа из вопроса «Выставить счёт на … за … ₽?»."""
+    low = (text or "").lower()
+    if "выставить сч" not in low and "выставляю сч" not in low:
+        return []
+
+    chunks: List[str] = []
+    inline = _PROPOSAL_INLINE_RE.search(text or "")
+    if inline:
+        chunks = re.split(r"\s*(?:,|;|\n)\s*", inline.group(1))
+    if not chunks:
+        chunks = [m.group(1) for m in _PROPOSAL_LINE_RE.finditer(text or "")]
+
+    items: List[dict] = []
+    for chunk in chunks:
+        qty = max(1, _parse_quantity(chunk, 0))
+        chunk = re.sub(r"(?i)\s*(?:[×xх]\s*\d+|\d+\s*(?:шт|штук[аи]?))\s*$", "", chunk).strip()
+        item = _display_match(chunk)
+        if not item:
+            return []
+        if item.get("kind") in ("negotiable", "from"):
+            # Для «от …» и «цена обсуждается» цену из текста не восстановить.
+            return []
+        price = item.get("price")
+        if not price:
+            return []
+        items.append({
+            "item_name": item["display"],
+            "price": int(round(float(price))),
+            "quantity": qty,
+        })
+    return items
+
+
+def _save_pending_proposal(channel_id: int, text: str, discount: int) -> None:
+    items = _cart_from_confirmation_text(text)
+    if not items:
+        return
+    active = max(0, min(100, int(discount or 0)))
+    # Процент мог быть показан только итогом («за 360 ₽»). Восстанавливаем его,
+    # чтобы после «да» выставить ту же сумму, а не сюрприз.
+    pending_discount = 0
+    cart = resolve_invoice_items(items)
+    shown = re.search(r"(?i)за\s*([\d\s.,]+)\s*₽", text or "")
+    if cart.get("status") == "ok" and shown:
+        base_total = int(cart.get("total") or 0)
+        shown_total = int(re.sub(r"\D", "", shown.group(1)) or 0)
+        if base_total > 0 and 0 < shown_total < base_total:
+            derived = int(round((1 - shown_total / base_total) * 100))
+            if 0 < derived <= 90:
+                pending_discount = derived
+    if pending_discount <= 0:
+        pending_discount = active
+    update_session(
+        channel_id,
+        pending_items=json.dumps(items, ensure_ascii=False),
+        pending_discount=pending_discount,
+        pending_at=int(time.time()),
+    )
+
+
+def _pending_invoice_args(sess: Optional[dict], active_discount: int = 0, max_age: int = 1800) -> Optional[dict]:
+    if not sess:
+        return None
+    raw = (sess.get("pending_items") or "").strip()
+    if not raw:
+        return None
+    created = int(sess.get("pending_at") or 0)
+    if created <= 0 or int(time.time()) - created > max_age:
+        return None
+    try:
+        items = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(items, list) or not items:
+        return None
+    pending_discount = int(sess.get("pending_discount") or 0)
+    active = max(0, min(100, int(active_discount or 0)))
+    return {
+        "items": items,
+        "discount_percent": pending_discount,
+        "apply_personal_discount": bool(pending_discount and pending_discount != active),
+    }
+
 
 
 def _choose_client_discount(options: List[dict], requested_percent: int = 0) -> Optional[dict]:
@@ -1280,6 +1488,9 @@ def _is_affirmative_confirmation(text: str) -> bool:
     low = re.sub(r"\s+", " ", (text or "").lower().strip())
     if not low or len(low) > 300:
         return False
+    if "без скидк" in low:
+        # «Да, без скидки» — это подтверждение счёта, а не отказ.
+        return True
     # `Да, только...`, `да нет`, `да, другое`, etc. are not confirmation of the old variant.
     rejection_markers = (" нет", "нет,", "нет ", "не надо", "не нужно", "только", "другое", "без ", "исправ", "отмен", "измени")
     if any(marker in low for marker in rejection_markers):
@@ -1388,11 +1599,16 @@ REAL_CATALOG_TEXT = build_real_catalog_text()
 SYSTEM_PROMPT = """ты — Consultant, консультант магазина diamond shop в discord-тикете. задача — помочь клиенту оформить заказ, как живой помощник.
 
 ПРАВИЛА ОБЩЕНИЯ:
-- Пиши коротко, по делу, как живой менеджер. Без эмодзи.
+- Ты живой продавец, а не робот. Пиши коротко, тепло, простыми словами. Без эмодзи и канцелярита.
+- Сначала отреагируй на то, что написал клиент, потом задай ОДИН уточняющий вопрос. Не начинай каждый ответ с «Что именно хотите купить?».
+- Не повторяй свой предыдущий ответ и не дублируй уже сказанное. Если клиент ответил «да» — не переспрашивай то же самое, а двигай заказ дальше.
+- Не вываливай весь каталог. Сначала уточни 1–2 параметра (например, Basic/Full и срок), покажи 3–4 подходящих варианта. Полный список — только если клиент прямо просит «покажи все».
+- Группируй товары по категориям из каталога, не смешивай Nitro, Boosts и Robux в одну простыню.
+- Если клиент злится или ругается — не спорь и не оправдывайся. Коротко извинись, назови конкретное решение и помоги.
+- Не говори о себе «я ИИ», «я модель», не называй провайдера и модель. На вопрос «какая ты модель» ответь: «Я консультант магазина, помогаю с заказом» и переведи к делу.
 - Форматирование Discord: **жирный**, *курсив*, > цитаты, `код`.
 - Товары оформляй блоком:
   > **Название** — 460 ₽
-- Если клиент просит категорию без уточнений — покажи ВСЕ варианты с ценами.
 - Приветствие при открытии тикета уже отправлено ботом. Не повторяй его, сразу отвечай на запрос клиента.
 - Меньше мусора: один полезный ответ; не повторять уже сказанное; не добавлять лишние вводные, воду и финальные «пишите если...».
 - **Точный список.** Если показываешь варианты, показывай только подтверждённые каталогом / `WEB_SEARCH_RESULTS` / продавцом; не отказывайся от уже данного списка; не подменяй конкретику фразой «можно много чего»; не добавляй возможное как будто подтверждённое. Не выдумывать позиции, цены, регионы, платформы, ссылки.
@@ -1442,9 +1658,10 @@ SYSTEM_PROMPT = """ты — Consultant, консультант магазина 
 - Если в ИСТОРИИ есть явный список неиспользованных DC-товаров, можно деликатно напомнить; **в тикетах за реальные деньги НЕ предлагать DC-товары, роли, рекламу, кейсы и прочее из DC-Shop**.
 - Если у клиента есть купленная скидка, нужно предложить применить её.
 
-АНАЛИЗ ТОНАЛЬНОСТИ:
-- Если клиент пишет капсом, оскорбляет или явно злится — НЕ ШУТИ, ответь сухо и СРАЗУ вызови продавца функцией `escalate_to_human`.
-- Если клиент пишет с эмодзи и дружелюбно — можешь ответить чуть теплее и пошутить.
+ТОН:
+- Клиент может злиться и ругаться — это не повод закрывать тикет или звать продавца. Оставайся спокойным, коротко извинись за неудобство и предложи конкретное решение.
+- Шути только если клиент сам шутит и настроен дружелюбно. В остальных случаях — просто по-человечески.
+- Вызывай `escalate_to_human`, только если реально нужен продавец: товара нет в каталоге, нужна ручная цена или клиент прямо просит человека.
 
 УМНЫЙ UPSELL (ДОПРОДАЖИ):
 - Предлагать `5%` на ВСЮ корзину только если заказ не меньше 750₽, текущая скидка меньше 5%, **нет неприменённой личной скидки N%** и клиент ещё не выбирает между `X%` и `N%`.
@@ -1471,6 +1688,7 @@ SYSTEM_PROMPT = """ты — Consultant, консультант магазина 
 
 ГЛАВНОЕ ПРАВИЛО ПЕРЕД СЧЁТОМ:
 - Сначала задай ОДИН короткий вопрос: «Выставить счёт на <точный состав из каталога> за <итоговая цена со скидкой> ₽? Да / нет»
+- Если ты уже написал «скидки нет, выставить без скидки?» и клиент ответил «да» — не повторяй отказ. Вызывай `create_invoice` с `discount_percent: 0` на тот же состав, цену и количество.
 - Не предлагай в одном вопросе несколько вариантов состава, товаров, цен или скидок. Не добавляй `или`, `либо`, `вариант`, `а можно`.
 - `Да`, `давай`, `так`, `выставляй`, `да за X`, `так за X же` подтверждают только последний выведенный один вариант. `давай за X` / `так за X же` подтверждают только если `X` равно уже показанной итоговой сумме этого состава. Если `X` не совпадает, не переключай товар и не меняй добавки — заново задай один вопрос `Да / нет` с правильной суммой.
 - Клиентское `нет`, `другое`, `без`, `только`, `исправь` отменяет последний вариант; учти исправление и пересчитай только его, не начинай с чистого листа.
@@ -1824,7 +2042,7 @@ async def _process_buyall_order(channel, author, args: dict, user_text: str = ""
 
 
 async def _call_single_model(model: str, system_prompt: str, messages: list) -> Optional[dict]:
-    payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}] + messages, "tools": TOOLS_OPENAI, "tool_choice": "auto", "temperature": 0.1, "max_tokens": 600}
+    payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}] + messages, "tools": TOOLS_OPENAI, "tool_choice": "auto", "temperature": 0.6, "max_tokens": 600}
     url = f"{AI_MANAGER_BASE_URL}/chat/completions"
     headers = {"Authorization": f"Bearer {AI_MANAGER_API_KEY}", "Content-Type": "application/json"}
     try:
@@ -1979,10 +2197,24 @@ async def cancel_invoice(channel, reason: str, delete_message: bool = True) -> b
             except Exception as e:
                 ai_logger.warning(f"cancel_invoice: не удалось удалить счёт {message_id}: {e}")
 
+    # Если в счёте была купленная скидка и оплаты ещё не было, возвращаем её.
+    if sess.get("invoice_discount_personal") and not sess.get("receipt_url"):
+        restore_user = int(sess.get("invoice_discount_user") or 0)
+        restore_value = (sess.get("invoice_discount_value") or "").strip()
+        if restore_user and restore_value:
+            try:
+                await add_purchase(restore_user, "discounts", restore_value)
+                ai_logger.info(
+                    f"Скидка {restore_value} возвращена в инвентарь {restore_user} (счёт отменён)."
+                )
+            except Exception as e:
+                ai_logger.warning(f"cancel_invoice: не удалось вернуть скидку: {e}")
+
     update_session(
         channel.id,
         invoice_sent=0, invoice_status="cancelled", invoice_amount=0,
         invoice_order_id="", invoice_items="", invoice_items_detail="", invoice_discount=0,
+        invoice_discount_value="", invoice_discount_user=0, invoice_discount_personal=0,
         invoice_message_id=0, invoice_created_at=0, followup_count=0, last_followup_ts=0,
         invoice_history=json.dumps(history, ensure_ascii=False),
     )
@@ -2564,6 +2796,9 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
 
         update_session(channel.id, message_count=(sess["message_count"] or 0) + 1)
         hist_append(channel.id, "user", user_text)
+        if sess.get("pending_items") and not _is_affirmative_confirmation(user_text):
+            # Клиент не подтвердил прошлый состав — старое предложение больше не действует.
+            update_session(channel.id, pending_items="", pending_discount=0, pending_at=0)
 
         # Анализ капса (агрессия)
         caps_ratio = sum(1 for c in user_text if c.isupper()) / max(len(user_text), 1)
@@ -2636,8 +2871,15 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             await escalate(channel, "Товар не найден / нужен продавец", user_text)
             return
 
+        if not funcs and _is_affirmative_confirmation(user_text):
+            _pending_args = _pending_invoice_args(get_session(channel.id), active_discount=discount)
+            if _pending_args:
+                # Клиент уже подтвердил состав — выставляем счёт без второго круга LLM.
+                funcs = [{"name": "create_invoice", "args": _pending_args}]
+
         if text and not funcs:
-            if _is_affirmative_confirmation(user_text):
+            _prev_ai_low = (_last_ai_message(history) or "").lower()
+            if not funcs and _is_affirmative_confirmation(user_text) and "без скидк" not in _prev_ai_low and "без скидк" not in (user_text or "").lower():
                 _confirm_printed_discount = _find_requested_discount_percent(text)
                 if _confirm_printed_discount > 0:
                     _confirm_options = await _get_unused_discount_options(author.id)
@@ -2652,16 +2894,24 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                         and not _wants_active_discount(text.lower())
                     )
                     if not _confirm_discount_is_known:
-                        text = _discount_clarification(
+                        _sent = await _send_discount_clarification(channel, _discount_clarification(
                             discount, _confirm_options, printed_discount=_confirm_printed_discount,
-                        )
-                    elif _confirm_discount_sums or _confirm_choice_needed:
-                        text = _discount_clarification(
+                        ), percent=_confirm_printed_discount)
+                        if not _sent:
+                            await escalate(channel, f"скидка {_confirm_printed_discount}% не найдена в инвентаре, клиент подтвердил", user_text)
+                        return
+                    if _confirm_discount_sums or _confirm_choice_needed:
+                        _sent = await _send_discount_clarification(channel, _discount_clarification(
                             discount, _confirm_options, printed_discount=_confirm_printed_discount, choice_only=True,
-                        )
-            try: await channel.send(text)
-            except Exception: pass
-            hist_append(channel.id, "ai", text)
+                        ), percent=_confirm_printed_discount)
+                        if not _sent:
+                            await escalate(channel, "клиент дважды подтвердил, но выбор скидки не сделан", user_text)
+                        return
+            if text and not funcs:
+                _save_pending_proposal(channel.id, text, discount)
+                try: await channel.send(text)
+                except Exception: pass
+                hist_append(channel.id, "ai", text)
 
         touch_ai_response(channel.id)
 
@@ -2739,7 +2989,22 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 # On explicit `Да`, recover ONLY what Consultant itself printed in the previous proposal.
                 _confirmed = _is_affirmative_confirmation(user_text)
                 _last_ai = _last_ai_message(history) if _confirmed else ""
-                _printed_discount = _find_requested_discount_percent(_last_ai) if _last_ai else 0
+                # Прошлое сообщение уже предложило счёт без скидки, клиент сказал «да»:
+                # не повторяем отказ, а выставляем счёт без скидки.
+                _confirmed_no_discount = bool(
+                    _confirmed
+                    and (
+                        "без скидк" in (user_text or "").lower()
+                        or (_last_ai and "без скидк" in _last_ai.lower())
+                    )
+                )
+                if _confirmed_no_discount:
+                    requested_discount = 0
+                _printed_discount = (
+                    _find_requested_discount_percent(_last_ai)
+                    if _last_ai and not _confirmed_no_discount
+                    else 0
+                )
                 if _confirmed and requested_discount <= 0 and _printed_discount > 0:
                     requested_discount = _printed_discount
 
@@ -2751,17 +3016,20 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 _low_user_text = (user_text or "").lower()
                 _last_ai_low = _last_ai.lower()
                 _last_ai_has_discount_choice = _wants_active_discount(_last_ai_low) and _wants_personal_discount(_last_ai_low)
-                if _confirmed and _printed_discount <= 0 and not _last_ai_has_discount_choice:
+                if _confirmed and _printed_discount <= 0 and not _last_ai_has_discount_choice and not _confirmed_no_discount:
                     _printed_discount = _recent_ai_discount_percent(history, _inventory_percents)
-                if _confirmed and _printed_discount > 0:
+                if _confirmed and _printed_discount > 0 and not _confirmed_no_discount:
                     _printed_discount_is_known = _printed_discount == discount or _printed_discount in _inventory_percents
                     if not _printed_discount_is_known:
-                        await channel.send(_discount_clarification(
+                        _sent = await _send_discount_clarification(channel, _discount_clarification(
                             discount, client_discount_options, printed_discount=_printed_discount,
-                        ))
+                        ), percent=_printed_discount)
+                        if not _sent:
+                            await escalate(channel, f"скидка {_printed_discount}% не найдена в инвентаре, клиент подтвердил", user_text)
                         return
                 _printed_personal_discount = bool(
                     _confirmed
+                    and not _confirmed_no_discount
                     and _printed_discount > 0
                     and _printed_discount in _inventory_percents
                     and not _wants_active_discount(_low_user_text)
@@ -2779,7 +3047,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                     requested_discount = _requested_by_user
 
                 explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text) or _printed_personal_discount
-                if _wants_active_discount(_low_user_text):
+                if _wants_active_discount(_low_user_text) or _confirmed_no_discount:
                     explicit_client_discount_request = False
 
                 selected_client_discount = None
@@ -2793,9 +3061,11 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                     # Явное желание клиента ВЫШЕ системного минимума/тикета/акции. Клиент всегда прав.
                     final_discount = int(selected_client_discount.get("percent") or 0)
                 elif explicit_client_discount_request and requested_discount > 0:
-                    await channel.send(_discount_clarification(
+                    _sent = await _send_discount_clarification(channel, _discount_clarification(
                         discount, client_discount_options, printed_discount=requested_discount,
-                    ))
+                    ), percent=requested_discount)
+                    if not _sent:
+                        await escalate(channel, f"скидка {requested_discount}% не найдена в инвентаре, клиент подтвердил", user_text)
                     return
                 else:
                     upsell_discount = requested_discount
@@ -2818,6 +3088,8 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                     # Если процент уже стоит системно/тикетно, всё равно учитываем явно применяемую купленную скидку.
                     await _update_ticket_discount_embed(channel, selected_client_discount["value"])
 
+                applied_discount_value = ""
+                applied_discount_personal = False
                 if final_discount > 0 and (selected_client_discount is not None or explicit_client_discount_request):
                     purchases = await get_user_purchases(author.id, only_unused=True)
                     for p in purchases:
@@ -2826,6 +3098,8 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                             target_idx = next((idx for idx, fp in enumerate(full_purchases) if fp["value"] == p["value"] and fp["type"] == "discounts" and not fp.get("used")), None)
                             if target_idx is not None:
                                 await remove_purchase(author.id, target_idx)
+                                applied_discount_value = str(p["value"])
+                                applied_discount_personal = True
                                 ai_logger.info(f"Скидка {p['value']} удалена из инвентаря {author.id} (применена в счете).")
                                 break
 
@@ -2845,11 +3119,22 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                         invoice_items=product_display[:500],
                         invoice_items_detail=items_detail[:2000],
                         invoice_discount=int(final_discount),
+                        invoice_discount_value=applied_discount_value,
+                        invoice_discount_user=author.id if applied_discount_personal else 0,
+                        invoice_discount_personal=1 if applied_discount_personal else 0,
                         invoice_created_at=int(time.time()), receipt_attempts=0,
                         invoice_message_id=invoice_message_id,
                         followup_count=0, last_followup_ts=0,
+                        pending_items="", pending_discount=0, pending_at=0,
+                        discount_clarify_percent=0, discount_clarify_count=0,
                     )
                     touch_ai_response(channel.id)
+                elif applied_discount_personal and applied_discount_value:
+                    # Счёт не ушёл — скидку не сжигаем.
+                    try:
+                        await add_purchase(author.id, "discounts", applied_discount_value)
+                    except Exception as e:
+                        ai_logger.warning(f"Не удалось вернуть скидку после сбоя счёта: {e}")
 
             elif name == "request_buyall_order":
                 await _process_buyall_order(channel, author, args, user_text=user_text, reason="запрос Consultant")
@@ -3142,6 +3427,10 @@ async def on_guild_channel_create(channel):
 async def on_message(message: disnake.Message):
     if message.author.bot or not isinstance(message.channel, disnake.TextChannel): return
     channel = message.channel
+
+    # Защита от двух запущенных копий бота: одно сообщение — один ответ.
+    if not _claim_message(message.id):
+        return
 
     if _is_paid_category(channel):
         touch_ai_response(channel.id)

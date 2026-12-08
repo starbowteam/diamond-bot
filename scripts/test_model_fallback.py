@@ -3,7 +3,7 @@
 
 Проверяют поведение из реального лога:
 
-    WARNING | LLM deepseek-v4-flash: HTTP 404
+    WARNING | LLM gpt-5.5: HTTP 404
 
   · если первая модель отдаёт 404, бот переходит к следующей;
   · мёртвая модель уходит в карантин и НЕ дёргается на следующем сообщении;
@@ -157,6 +157,29 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(is_abuse)
         self.assertEqual(reason, "abuse")
         self.assertEqual(self.calls, ["dialog-model"])
+
+
+class DiscountClarificationTest(unittest.TestCase):
+    def test_no_discount_message_is_human(self):
+        text = ai._discount_clarification(0, [], printed_discount=20)
+        self.assertIn("20%", text)
+        self.assertIn("без скидки", text.lower())
+        self.assertNotIn("Акционная:", text)
+        self.assertNotIn("Купленные:", text)
+
+    def test_known_purchase_is_offered(self):
+        text = ai._discount_clarification(
+            0, [{"percent": 10, "value": "Скидка 10%"}], printed_discount=10
+        )
+        self.assertIn("10%", text)
+        self.assertIn("Поставить", text)
+
+    def test_active_discount_choice(self):
+        text = ai._discount_clarification(
+            15, [{"percent": 10, "value": "Скидка 10%"}], printed_discount=10
+        )
+        self.assertIn("15%", text)
+        self.assertIn("10%", text)
 
 
 if __name__ == "__main__":

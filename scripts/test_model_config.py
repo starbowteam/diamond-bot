@@ -2,7 +2,7 @@
 """Офлайн-тесты конфигурации моделей (без API-ключа).
 
 Проверяют:
-  · провайдер token-shop: диалог — deepseek-v4-flash, чеки — gemini-3.8-flash;
+  · провайдер token-shop: диалог — gpt-5.5, чеки — gemini-3.8-flash;
   · OCR-пул существует, отделён от диалогового и используется при проверке чеков;
   · call_llm() перебирает DIALOG_MODELS, а не одну зашитую модель;
   · старой константы LAST_RESORT_MODEL больше нет.
@@ -30,7 +30,7 @@ from scripts.models import (  # noqa: E402
 
 # Модели, которые должны быть в каталоге провайдера token-shop.online.
 PROVIDER_MODELS = {
-    "deepseek-v4-flash",
+    "gpt-5.5",
     "gemini-3.8-flash",
 }
 
@@ -43,8 +43,8 @@ class ModelPoolsTest(unittest.TestCase):
         self.assertEqual(PROVIDER_MODELS, set(ALL_MODELS))
 
     @unittest.skipIf(os.getenv("DIALOG_MODELS"), "DIALOG_MODELS переопределён через env")
-    def test_dialog_pool_uses_deepseek(self):
-        self.assertEqual(DIALOG_MODELS, ["deepseek-v4-flash"])
+    def test_dialog_pool_uses_gpt55(self):
+        self.assertEqual(DIALOG_MODELS, ["gpt-5.5"])
 
     @unittest.skipIf(os.getenv("OCR_MODELS"), "OCR_MODELS переопределён через env")
     def test_ocr_pool_uses_gemini(self):
