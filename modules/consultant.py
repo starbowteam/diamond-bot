@@ -1187,7 +1187,8 @@ PERSONAL_DISCOUNT_REQUEST_PHRASES = [
     "скидку постав", "скидку примен", "скидка из инвентаря", "скидки из инвентаря",
     "взять мою", "брать мою", "вашу скидк",
     "поставить вашу", "поставить мою", "поставь вашу", "поставь мою",
-    "ваша скидк", "своя скидк", "вашу нет",
+    "поставить её", "поставить ее", "поставить эту", "поставить твою",
+    "поставить её скидк", "поставить ее скидк", "ваша скидк", "своя скидк", "вашу нет",
 ]
 
 LEAVE_ACTIVE_DISCOUNT_PHRASES = [
@@ -1242,11 +1243,39 @@ def _last_ai_message(history) -> str:
     return ""
 
 
+def _recent_ai_discount_percent(history, allowed_percents) -> int:
+    allowed = {int(n or 0) for n in allowed_percents or []}
+    if not allowed:
+        return 0
+    for msg in reversed(list(history or [])):
+        if isinstance(msg, dict):
+            role = str(msg.get("role") or "")
+            text = msg.get("content") or msg.get("text") or ""
+        else:
+            try:
+                role, text = msg[0], msg[1]
+            except Exception:
+                continue
+        if str(role).lower() not in {"ai", "assistant", "bot"}:
+            continue
+        text = str(text or "")
+        percent = _find_requested_discount_percent(text)
+        if percent <= 0:
+            continue
+        if _wants_active_discount(text.lower()) and _wants_personal_discount(text.lower()):
+            return 0
+        if percent in allowed:
+            return percent
+    return 0
+
+
 def _find_requested_discount_percent(text: str) -> int:
     t = text or ""
     patterns = [
         r"(?i)скидк[а-яё]*\s+(?:на\s+)?(\d{1,3})\s*%?",
         r"(?i)скидк[а-яё]*\s*:\s*(\d{1,3})\s*%?",
+        r"(?i)скидк[а-яё]*\s*[—–-]\s*(\d{1,3})\s*%?",
+        r"(?i)(\d{1,3})\s*%\s*[—–-]\s*акция",
         r"(?i)(\d{1,3})\s*%\s*скидк[а-яё]*",
         r"(?i)(?:поставить|поставь|применить|примени|выбрать)\s+(?:вашу|мою|свою|купленную)?\s*скидк[а-яё]*\s+(\d{1,3})",
         r"(?i)(?:поставить|поставь|взять|брать|выбрать|применить|примени)\s+(?:вашу|мою|свою|купленную)?\s*(\d{1,3})\s*%",
@@ -1819,14 +1848,17 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
             ai_logger.warning(f"Не удалось переименовать: {e}")
 
         order_id = generate_receipt_id()
+        safe_product_display = str(product_display or "").strip() or "Товар"
         buf = await asyncio.to_thread(
             generate_receipt_png, manager_name="Consultant", customer_name=user_name or "Клиент",
-            product_name=product_display, amount=amount, discount_percent=int(discount), order_id=order_id,
+            product_name=safe_product_display, amount=amount, discount_percent=int(discount), order_id=order_id,
         )
         file = disnake.File(buf, filename=f"receipt_{order_id}.png")
         total = amount - int(amount * discount / 100)
-        body = (items_detail or f"• {product_display}").strip()
-        items_block = "\n".join(f"> {line}" for line in body.splitlines())
+        body = (items_detail or "").strip() or f"• {safe_product_display}"
+        body = body.strip() or "• Товар"
+        body_lines = [line for line in body.splitlines() if line.strip()] or [f"• {safe_product_display}"]
+        items_block = "\n".join(f"> {line}" for line in body_lines)
         embed = disnake.Embed(
             title=f"Счёт для оплаты: к оплате {total} ₽",
             description=(
@@ -2544,11 +2576,16 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                     }
                     _confirm_discount_is_known = _confirm_printed_discount == discount or _confirm_printed_discount in _confirm_percents
                     _confirm_discount_sums = _printed_discount_sum(text)
+                    _confirm_choice_needed = bool(
+                        discount
+                        and _confirm_percents
+                        and not _wants_active_discount(text.lower())
+                    )
                     if not _confirm_discount_is_known:
                         text = _discount_clarification(
                             discount, _confirm_options, printed_discount=_confirm_printed_discount,
                         )
-                    elif _confirm_discount_sums:
+                    elif _confirm_discount_sums or _confirm_choice_needed:
                         text = _discount_clarification(
                             discount, _confirm_options, printed_discount=_confirm_printed_discount, choice_only=True,
                         )
@@ -2644,6 +2681,8 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 _low_user_text = (user_text or "").lower()
                 _last_ai_low = _last_ai.lower()
                 _last_ai_has_discount_choice = _wants_active_discount(_last_ai_low) and _wants_personal_discount(_last_ai_low)
+                if _confirmed and _printed_discount <= 0 and not _last_ai_has_discount_choice:
+                    _printed_discount = _recent_ai_discount_percent(history, _inventory_percents)
                 if _confirmed and _printed_discount > 0:
                     _printed_discount_is_known = _printed_discount == discount or _printed_discount in _inventory_percents
                     if not _printed_discount_is_known:
