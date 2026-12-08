@@ -2601,6 +2601,10 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                     and not _wants_active_discount(_low_user_text)
                     and not _last_ai_has_discount_choice
                 )
+                if _printed_personal_discount:
+                    # Consultant printed `original - N% = final` for the user; `Да` confirms N%, not an invented X%.
+                    requested_discount = _printed_discount
+
                 explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text) or _printed_personal_discount
                 if _wants_active_discount(_low_user_text):
                     explicit_client_discount_request = False
