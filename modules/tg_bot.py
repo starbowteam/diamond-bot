@@ -132,7 +132,6 @@ _TICKET_KINDS = {
 def format_ticket_notification(
     kind: str,
     user_name: str,
-    user_id: int,
     channel_name: str,
     channel_id: int = 0,
     guild_id: int = 0,
@@ -144,23 +143,24 @@ def format_ticket_notification(
     """Единый формат для всех трёх типов тикетов."""
     icon, title, subtitle = _TICKET_KINDS.get(kind, ("🎫", "Новый тикет", kind))
     lines = [
-        f"{icon} <b>{title} · {subtitle}</b>",
+        f"{icon} <b>{title}</b>",
+        f"<i>{subtitle}</i>",
         "",
-        f"👤 <b>Покупатель:</b> {esc(user_name)} (<code>{user_id}</code>)",
+        f"👤 Клиент: <b>{esc(user_name)}</b>",
     ]
     if about:
-        lines.append(f"📦 <b>О чём чат:</b> {esc(about)}")
+        lines.append(f"📦 О чём: {esc(about)}")
     if details:
-        lines.append(f"📝 <b>Детали:</b> {esc(details)}")
+        lines.append(f"📝 Детали: {esc(details)}")
     if amount:
-        lines.append(f"💵 <b>Сумма:</b> {amount} ₽")
+        lines.append(f"💵 Сумма: <b>{amount} ₽</b>")
     if order_id:
-        lines.append(f"🧾 <b>Заказ:</b> <code>{esc(order_id)}</code>")
-    lines.append(f"📁 <b>Канал:</b> #{esc(channel_name)}")
-    lines.append(f"🕒 <b>Время:</b> {datetime.now().strftime('%d.%m.%Y %H:%M')}")
+        lines.append(f"🧾 Заказ: {esc(order_id)}")
+    lines.append(f"📁 Канал: #{esc(channel_name)}")
+    lines.append(f"🕒 {datetime.now().strftime('%d.%m.%Y %H:%M')}")
     if guild_id and channel_id:
         url = f"https://discord.com/channels/{guild_id}/{channel_id}"
-        lines.append(f"🔗 <a href=\"{url}\">Открыть чат в Discord</a>")
+        lines.extend(["", f"🔗 <a href=\"{url}\">Открыть чат в Discord</a>"])
     return "\n".join(lines)
 
 

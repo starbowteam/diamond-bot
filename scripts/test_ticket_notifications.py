@@ -16,25 +16,23 @@ class TicketNotificationTest(unittest.TestCase):
         text = format_ticket_notification(
             "real",
             user_name="v1ktorsh0pa",
-            user_id=123456789,
             channel_name="v1ktorsh0pa",
             channel_id=111,
             guild_id=222,
             about="Оформление заказа за реальные деньги",
             details="Категория: Тикеты",
         )
-        self.assertIn("Новый тикет · Реальные деньги", text)
+        self.assertIn("Новый тикет", text)
+        self.assertIn("Реальные деньги", text)
         self.assertIn("v1ktorsh0pa", text)
-        self.assertIn("123456789", text)
         self.assertIn("#v1ktorsh0pa", text)
         self.assertIn("https://discord.com/channels/222/111", text)
-        self.assertIn("Время:", text)
+        self.assertNotIn("<code>", text)
 
     def test_buyall_includes_order_and_details(self):
         text = format_ticket_notification(
             "buyall",
             user_name="Клиент",
-            user_id=42,
             channel_name="vbucks-1000-fortnite",
             channel_id=1,
             guild_id=2,
@@ -50,7 +48,6 @@ class TicketNotificationTest(unittest.TestCase):
         text = format_ticket_notification(
             "coins",
             user_name="Клиент",
-            user_id=7,
             channel_name="nitro-1-month",
             channel_id=3,
             guild_id=4,
@@ -63,7 +60,6 @@ class TicketNotificationTest(unittest.TestCase):
         text = format_ticket_notification(
             "real",
             user_name="<b>hack</b>",
-            user_id=1,
             channel_name="test",
         )
         self.assertIn("&lt;b&gt;hack&lt;/b&gt;", text)

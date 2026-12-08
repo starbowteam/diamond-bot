@@ -1984,7 +1984,6 @@ async def send_buyall_order(channel, author, args: dict, user_text: str = "") ->
     tg_text = format_ticket_notification(
         "buyall",
         user_name=customer_name,
-        user_id=user_id,
         channel_name=channel_name,
         channel_id=channel_id,
         guild_id=guild_id,

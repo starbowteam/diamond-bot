@@ -334,7 +334,6 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
         tg_msg = format_ticket_notification(
             "real",
             user_name=user.display_name,
-            user_id=user.id,
             channel_name=ticket_channel.name,
             channel_id=ticket_channel.id,
             guild_id=guild.id,
@@ -389,7 +388,6 @@ async def create_coins_ticket(inter: disnake.MessageInteraction, purchase: dict,
         tg_msg = format_ticket_notification(
             "coins",
             user_name=user.display_name,
-            user_id=user.id,
             channel_name=ticket_channel.name,
             channel_id=ticket_channel.id,
             guild_id=guild.id,
