@@ -64,7 +64,9 @@ DIAMOND_AI_MODEL = DIALOG_MODELS[0]  # только для анализа на �
 
 INITIAL_GREETING_TEXT = "Привет, я буду твоим консультантом по данному тикету, что вы хотели приобрести?"
 
-LLM_TIMEOUT = 30
+# deepseek-v4-flash на сложных ответах отвечает 8–40 секунд: старые 30 с
+# обрывали запрос, бот повторял его и тратил токены дважды.
+LLM_TIMEOUT = 75
 ABUSE_TIMEOUT = 10
 
 SELLER_ROLE = 1471844291595731016
@@ -74,7 +76,7 @@ LOG_CHANNEL = 1530453871581855744
 
 SESSION_MAX_MESSAGES = 20
 SESSION_MAX_FAILS = 8
-LLM_RETRY_ATTEMPTS = 4
+LLM_RETRY_ATTEMPTS = 2
 DEBOUNCE_SEC = 2.0
 HISTORY_TTL_SEC = 20 * 60
 HISTORY_MAX_MSG = 10
@@ -218,6 +220,18 @@ if not ai_logger.handlers:
     sh.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
     ai_logger.addHandler(fh)
     ai_logger.addHandler(sh)
+
+def _log_usage(model: str, data: dict) -> None:
+    """Пишет в лог, сколько токенов стоил ответ — видно, какая модель жрёт."""
+    usage = data.get("usage") or {}
+    prompt_tokens = usage.get("prompt_tokens")
+    completion_tokens = usage.get("completion_tokens")
+    if prompt_tokens is None and completion_tokens is None:
+        return
+    ai_logger.info(
+        f"LLM {model}: {int(prompt_tokens or 0)} in + {int(completion_tokens or 0)} out"
+    )
+
 
 async def log_discord(title: str, description: str, color: int = 0x00ff00, channel_id: int = None):
     try:
@@ -993,6 +1007,7 @@ async def _simple_call(model: str, prompt: str, max_tokens: int = 10,
                 data = await resp.json()
     except Exception as e:
         return {"error": str(e)}
+    _log_usage(model, data)
     choices = data.get("choices") or []
     if not choices:
         return {"error": "empty"}
@@ -1809,7 +1824,7 @@ async def _process_buyall_order(channel, author, args: dict, user_text: str = ""
 
 
 async def _call_single_model(model: str, system_prompt: str, messages: list) -> Optional[dict]:
-    payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}] + messages, "tools": TOOLS_OPENAI, "tool_choice": "auto", "temperature": 0.1, "max_tokens": 800}
+    payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}] + messages, "tools": TOOLS_OPENAI, "tool_choice": "auto", "temperature": 0.1, "max_tokens": 600}
     url = f"{AI_MANAGER_BASE_URL}/chat/completions"
     headers = {"Authorization": f"Bearer {AI_MANAGER_API_KEY}", "Content-Type": "application/json"}
     try:
@@ -1817,6 +1832,7 @@ async def _call_single_model(model: str, system_prompt: str, messages: list) -> 
             async with session.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=LLM_TIMEOUT)) as resp:
                 if resp.status != 200: return {"error": f"HTTP {resp.status}"}
                 data = await resp.json()
+                _log_usage(model, data)
                 choices = data.get("choices", [])
                 if not choices: return None
                 msg = choices[0].get("message", {})
@@ -2137,6 +2153,7 @@ async def _vision_call(model: str, b64: str) -> dict:
         except Exception as e:
             return {"error": str(e)}
 
+        _log_usage(model, data)
         if not data.get("choices"):
             return {"error": "empty"}
         text = (data["choices"][0].get("message", {}).get("content") or "").strip()
@@ -3427,6 +3444,16 @@ def run_ai_manager():
     ai_logger.info(
         f"LLM ключ: {AI_MANAGER_API_KEY_SOURCE} ({_key_shape}, длина {len(AI_MANAGER_API_KEY or '')})"
     )
+    if _LEGACY_API_KEY and _DIAMOND_API_KEY:
+        ai_logger.warning(
+            "AI_MANAGER_API_KEY тоже задан, но игнорируется: используется DIAMOND_API. "
+            "Удали старое значение, чтобы не путаться."
+        )
+    elif _LEGACY_API_KEY:
+        ai_logger.warning(
+            "Ключ LLM взят из AI_MANAGER_API_KEY (старое имя). "
+            "Перенеси его в DIAMOND_API."
+        )
     try:
         bot.run(AI_MANAGER_TOKEN)
     except Exception as e:

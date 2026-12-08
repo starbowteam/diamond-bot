@@ -207,13 +207,14 @@ async def try_pay_salary() -> bool:
     save_salary_state(state)
     return True
 
-_banner_last_update = 0.0
+_banner_gen = 0
 
 async def schedule_banner_update():
-    global _banner_last_update
-    _banner_last_update = time.time()
+    global _banner_gen
+    _banner_gen += 1
+    gen = _banner_gen
     await asyncio.sleep(5)
-    if time.time() - _banner_last_update < 4.5:
+    if gen != _banner_gen:
         return
     try:
         await update_review_counter(silent=True)
