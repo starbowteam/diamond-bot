@@ -562,7 +562,7 @@ async def on_ready():
 
         from modules.commands_tickets import (
             TicketPanelView, TicketPaidView, TicketView, CoinsTicketButtons,
-            SelectView, CatalogTypeView, CatalogView,
+            CatalogTypeView, CatalogView,
             QuestionTicketView,
         )
         from modules.tickets import ReceiptView
@@ -580,7 +580,6 @@ async def on_ready():
         bot.add_view(TicketPaidView())
         bot.add_view(TicketView())
         bot.add_view(CoinsTicketButtons())
-        bot.add_view(SelectView())
         bot.add_view(CatalogTypeView())
         bot.add_view(CatalogView())
         bot.add_view(ReceiptView())

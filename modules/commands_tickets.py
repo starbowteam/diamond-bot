@@ -9,7 +9,7 @@ from typing import Optional, List
 
 import disnake
 from disnake import ButtonStyle, PartialEmoji, SelectOption
-from disnake.ui import Button, Modal, Select, TextInput, View
+from disnake.ui import Button, Modal, TextInput, View
 
 from core.utils import (
     CONFIG, ADD_DIR, CATALOG_DIR, logger,
@@ -326,14 +326,6 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
         embeds=[embeds_list[0], embed_order_info],
         view=view
     )
-
-    select_embed = disnake.Embed(
-        title="Действия с тикетом:",
-        description="> Выберите нужное действие с помощью кнопок ниже.",
-        color=6776679
-    )
-    select_embed.set_image(url=_IMG_STRIPE)
-    await ticket_channel.send(embed=select_embed, view=SelectView())
 
     add_ticket_owner(ticket_channel.id, user.id, cat.id)
     asyncio.create_task(_send_ai_manager_greeting(ticket_channel.id, user.id))
@@ -730,17 +722,6 @@ class RenameTicketModal(Modal):
         await inter.response.send_message(f"✅ Название тикета изменено с `{old_name}` на `{new_name}`.", ephemeral=True)
         await log_discord(title="✏️ Название тикета изменено", description=f"> **Пользователь:** {inter.author.mention}\n> **Тикет:** {channel.mention}\n> **Было:** `{old_name}`\n> **Стало:** `{new_name}`", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
-class SelectView(View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @disnake.ui.button(label="Изменить название", style=ButtonStyle.gray, custom_id="ticket_action:rename", emoji=PartialEmoji(name="image", id=1550869363266027641), row=0)
-    async def rename_btn(self, button: Button, inter: disnake.MessageInteraction):
-        if not _is_paid_ticket(inter.channel): return await inter.response.send_message("⛔ **Кнопка доступна только для оплаченных тикетов.**\n> Дождитесь подтверждения оплаты продавцом.", ephemeral=True)
-        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles):
-            return await inter.response.send_message("⛔ Доступно только продавцам.", ephemeral=True)
-        await inter.response.send_modal(RenameTicketModal())
-
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -748,8 +729,11 @@ class TicketView(View):
         btn_close.callback = self.close_callback; self.add_item(btn_close)
         btn_pay = Button(label="ㅤОплатаㅤ", style=ButtonStyle.gray, custom_id="ticket:pay", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0)
         btn_pay.callback = self.pay_callback; self.add_item(btn_pay)
-        btn_policy = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0)
+        btn_policy = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
         btn_policy.callback = self.policy_callback; self.add_item(btn_policy)
+
+        btn_rename = Button(label="Изменить название", style=ButtonStyle.gray, custom_id="ticket_action:rename", emoji=PartialEmoji(name="image", id=1550869363266027641), row=0)
+        btn_rename.callback = self.rename_callback; self.add_item(btn_rename)
 
     async def close_callback(self, inter: disnake.MessageInteraction):
         if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles): return await inter.response.send_message("⛔ Нет прав на закрытие.", ephemeral=True)
@@ -793,6 +777,12 @@ class TicketView(View):
     async def policy_callback(self, inter: disnake.MessageInteraction):
         await show_policy(inter)
 
+    async def rename_callback(self, inter: disnake.MessageInteraction):
+        if not _is_paid_ticket(inter.channel): return await inter.response.send_message("⛔ **Кнопка доступна только для оплаченных тикетов.**\n> Дождитесь подтверждения оплаты продавцом.", ephemeral=True)
+        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles):
+            return await inter.response.send_message("⛔ Доступно только продавцам.", ephemeral=True)
+        await inter.response.send_modal(RenameTicketModal())
+
 class TicketPaidView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -800,7 +790,7 @@ class TicketPaidView(View):
         btn_close.callback = self.close_callback; self.add_item(btn_close)
         btn_pay = Button(label="ㅤОплатаㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:pay_done", emoji=PartialEmoji(name="Oplacheno", id=1539657164778512496), row=0, disabled=True)
         self.add_item(btn_pay)
-        btn_discounts = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="skidka", id=1540819242625146961), row=0, disabled=True)
+        btn_discounts = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0, disabled=True)
         self.add_item(btn_discounts)
 
     async def close_callback(self, inter: disnake.MessageInteraction):

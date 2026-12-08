@@ -471,35 +471,13 @@ def generate_receipt_png(
     d.text((tx, top_y1 + 30), "ИТОГО К ОПЛАТЕ",
            font=_font(15), fill=GREEN)
 
-    # 👇 НОВАЯ ЛОГИКА ОТРИСОВКИ ЦЕН (СО СКИДКОЙ ИЛИ БЕЗ)
-    if discount_percent > 0:
-        orig_str = f"{_fmt(amount)} Р"
-        of = _font(28)
-        ow = _tw(d, orig_str, of)
-        d.text((tx, top_y1 + 60), orig_str, font=of, fill=DIM)
-        d.line((tx, top_y1 + 74, tx + ow, top_y1 + 74), fill=DIM, width=3)
-        
-        sum_str = _fmt(total)
-        sum_font = _font(80)
-        sum_w = _tw(d, sum_str, sum_font)
-        d.text((tx, top_y1 + 100), sum_str, font=sum_font, fill=TEXT)
-        d.text((tx + sum_w + 16, top_y1 + 100 + 80 - 42),
-               "Р", font=_font(32), fill=SILVER)
-        
-        # Плашка "Скидка 5%"
-        badge_w = 130
-        badge_x = tx + sum_w + 80
-        badge_y = top_y1 + 118
-        _alpha_fill(img, (badge_x, badge_y, badge_x + badge_w, badge_y + 40), GREEN, alpha=40, radius=10)
-        d.rounded_rectangle((badge_x, badge_y, badge_x + badge_w, badge_y + 40), radius=10, outline=GREEN + (200,), width=2)
-        d.text((badge_x + 15, badge_y + 10), f"-{discount_percent}%", font=_font(18), fill=GREEN)
-    else:
-        sum_str = _fmt(total)
-        sum_font = _font(90)
-        sum_w = _tw(d, sum_str, sum_font)
-        d.text((tx, top_y1 + 68), sum_str, font=sum_font, fill=TEXT)
-        d.text((tx + sum_w + 16, top_y1 + 68 + 90 - 48),
-               "Р", font=_font(36), fill=SILVER)
+    # Одинаковый вид числа со скидкой и без; процент указан отдельно в информации о заказе.
+    sum_str = _fmt(total)
+    sum_font = _font(90)
+    sum_w = _tw(d, sum_str, sum_font)
+    d.text((tx, top_y1 + 68), sum_str, font=sum_font, fill=TEXT)
+    d.text((tx + sum_w + 16, top_y1 + 68 + 90 - 48),
+           "Р", font=_font(36), fill=SILVER)
 
     _gradient_box(img, (info_x1, top_y1, info_x2, top_y2),
                   SILVER, SILVER, alpha=10, radius=22)
@@ -539,7 +517,7 @@ def generate_receipt_png(
     _info_row("Сумма", f"{_fmt(amount)} Р", SILVER_HI)
 
     if discount_percent > 0:
-        _info_row("Скидка", f"−{discount_percent}%", GREEN)
+        _info_row("Скидка", f"-{discount_percent}%", GREEN)
     else:
         _info_row("Скидка", "—", DIM)
 
@@ -824,7 +802,7 @@ def _draw_policy_block(img, d, x, y, w, h, color, icon_code, title, text):
 
     text_font = _font(14)
     max_w = x + w - 24 - tx
-    lines = _wrap(d, text, text_font, max_w, max_lines=3)
+    lines = _wrap(d, text, text_font, max_w, max_lines=4)
     text_y = ib_y + 30
     for i, line in enumerate(lines):
         d.text((tx, text_y + i * 22), line, font=text_font, fill=TEXT_SOFT)
@@ -918,6 +896,7 @@ def render_policy(user_id: int) -> io.BytesIO:
             {"color": BLUE,  "icon": I_CLOCK,   "label": "Срок обработки", "value": "до 2 дней"},
             {"color": RED,   "icon": I_ROTATE,  "label": "Возврат",        "value": "50% от суммы"},
             {"color": GREEN, "icon": I_SHIELD,  "label": "Гарантия",       "value": "100% выдача"},
+            {"color": GOLD,  "icon": I_PERCENT,"label": "Скидки",         "value": "не суммируются"},
         ],
     )
 
@@ -930,9 +909,8 @@ def render_policy(user_id: int) -> io.BytesIO:
 
     items_y = body_y + 118
     items_bottom = body_y + body_h - 22 - 60
-    n = 4
     gap_item = 12
-    item_h = (items_bottom - items_y - gap_item * (n - 1)) // n
+    col_gap = 24
 
     rules = [
         {"color": BLUE,  "icon": I_CLOCK,  "title": "Сроки обработки заказа",
@@ -950,11 +928,25 @@ def render_policy(user_id: int) -> io.BytesIO:
          "text": "Для подтверждения необходимо прикрепить чек оплаты и указать, "
                  "куда перевод был сделан. После проверки продавец подтвердит оплату — "
                  "и продавец начнёт работу."},
+        {"color": GOLD,  "icon": I_PERCENT,"title": "Скидки",
+         "text": "Скидки не суммируются. Если действует акция и есть личная скидка, "
+                 "выбираете один вариант. Клиент всегда прав при выборе своей скидки, если она есть."},
+        {"color": SILVER,"icon": I_XMARK,  "title": "Отмена заказа",
+         "text": "Неоплаченный счёт можно отменить. Оплаченный заказ оформляется "
+                 "по правилам возврата; история оплаты и заказа сохраняется."},
     ]
 
+    n_per_col = (len(rules) + 1) // 2
+    n_cols = 2
+    item_h = (items_bottom - items_y - gap_item * (n_per_col - 1)) // n_per_col
+    col_w = (rx2 - rx1 - col_gap * (n_cols - 1)) // n_cols
+
     for i, rule in enumerate(rules):
-        cy = items_y + i * (item_h + gap_item)
-        _draw_policy_block(img, d, rx1, cy, rx2 - rx1, item_h,
+        col = i // n_per_col
+        row = i % n_per_col
+        cx = rx1 + col * (col_w + col_gap)
+        cy = items_y + row * (item_h + gap_item)
+        _draw_policy_block(img, d, cx, cy, col_w, item_h,
                            rule["color"], rule["icon"], rule["title"], rule["text"])
 
     hint_h = 48
