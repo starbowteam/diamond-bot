@@ -165,6 +165,24 @@ def format_ticket_notification(
     return "\n".join(lines)
 
 
+def format_new_ticket_notification(
+    user_name: str,
+    channel_id: int = 0,
+    guild_id: int = 0,
+) -> str:
+    """Короткий пинг при создании тикета за реальные деньги."""
+    lines = [
+        "🎫 <b>Новый тикет!</b>",
+        "",
+        f"👤 Клиент: <b>{esc(user_name)}</b>",
+        f"🕒 {datetime.now().strftime('%d.%m.%Y %H:%M')}",
+    ]
+    if guild_id and channel_id:
+        url = f"https://discord.com/channels/{guild_id}/{channel_id}"
+        lines.extend(["", f"🔗 <a href=\"{url}\">Открыть чат в Discord</a>"])
+    return "\n".join(lines)
+
+
 # ============================================================
 # МИНИМАЛЬНЫЙ ПРИЁМ СООБЩЕНИЙ (только подписка на уведомления)
 # ============================================================

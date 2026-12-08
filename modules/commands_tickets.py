@@ -34,7 +34,11 @@ from modules.tickets import (
     show_policy,
     ReceiptView,
 )
-from modules.tg_bot import format_ticket_notification, send_tg_notification
+from modules.tg_bot import (
+    format_new_ticket_notification,
+    format_ticket_notification,
+    send_tg_notification,
+)
 
 try:
     cur.execute("ALTER TABLE ai_manager_user_prefs ADD COLUMN reward_claimed INTEGER DEFAULT 0")
@@ -329,6 +333,13 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
 
     add_ticket_owner(ticket_channel.id, user.id, cat.id)
     asyncio.create_task(_send_ai_manager_greeting(ticket_channel.id, user.id))
+
+    try:
+        await send_tg_notification(
+            format_new_ticket_notification(user.display_name, ticket_channel.id, guild.id)
+        )
+    except Exception as e:
+        logger.warning(f"TG notify err: {e}")
 
     try:
         await inter.edit_original_response(content=f"> {user.mention}   ᶻ 𝘇 𐰁, тикет создан — {ticket_channel.mention}")

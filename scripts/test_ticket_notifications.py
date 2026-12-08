@@ -11,7 +11,18 @@ if str(ROOT) not in sys.path:
 from modules.tg_bot import format_ticket_notification  # noqa: E402
 
 
+from modules.tg_bot import format_new_ticket_notification, format_ticket_notification  # noqa: E402
+
+
 class TicketNotificationTest(unittest.TestCase):
+    def test_new_ticket_is_short(self):
+        text = format_new_ticket_notification("v1ktorsh0pa", 111, 222)
+        self.assertIn("Новый тикет!", text)
+        self.assertIn("v1ktorsh0pa", text)
+        self.assertIn("https://discord.com/channels/222/111", text)
+        self.assertNotIn("О чём", text)
+        self.assertNotIn("Заказ", text)
+
     def test_real_ticket_has_all_fields(self):
         text = format_ticket_notification(
             "real",
