@@ -1994,7 +1994,7 @@ async def send_buyall_order(channel, author, args: dict, user_text: str = "") ->
 
     telegram_queued = False
     try:
-        from modules.tg_bot import send_tg_notification
+        from modules.tg_bot import format_ticket_notification, send_tg_notification
         await send_tg_notification(tg_text)
         telegram_queued = True
     except Exception as e:
