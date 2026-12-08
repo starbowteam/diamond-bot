@@ -1970,6 +1970,8 @@ def _should_research_web(user_text: str) -> bool:
 # BUYALL · заказ вне каталога → Telegram продавцу
 # ============================================================
 async def send_buyall_order(channel, author, args: dict, user_text: str = "") -> dict:
+    from modules.tg_bot import format_ticket_notification, send_tg_notification
+
     requested_item = (args.get("requested_item") or args.get("item_name") or args.get("product") or "не указан").strip()
     chosen_option = (args.get("chosen_option") or args.get("option") or args.get("details_choice") or "").strip()
     details = (args.get("details") or args.get("comment") or args.get("order_details") or user_text or "").strip()
@@ -1994,7 +1996,6 @@ async def send_buyall_order(channel, author, args: dict, user_text: str = "") ->
 
     telegram_queued = False
     try:
-        from modules.tg_bot import format_ticket_notification, send_tg_notification
         await send_tg_notification(tg_text)
         telegram_queued = True
     except Exception as e:
@@ -3547,7 +3548,14 @@ async def check(inter: disnake.ApplicationCommandInteraction, amount: int):
         return await inter.response.send_message("❌ Сумма должна быть больше 0.", ephemeral=True)
 
     await inter.response.defer(ephemeral=True)
-    invoice = await _issue_manual_check(channel, inter.author, amount_value)
+    try:
+        invoice = await _issue_manual_check(channel, inter.author, amount_value)
+    except Exception as e:
+        ai_logger.exception(f"/check: {e}")
+        try:
+            return await inter.edit_original_response(content=f"❌ Ошибка счёта: {str(e)[:200]}")
+        except Exception:
+            return
     if not invoice:
         try:
             return await inter.edit_original_response(content="❌ Не удалось создать счёт.")
