@@ -57,8 +57,19 @@ AI_MANAGER_API_KEY_SOURCE = (
     else ("AI_MANAGER_API_KEY" if _LEGACY_API_KEY else "не задан")
 )
 AI_MANAGER_BASE_URL = os.getenv(
-    "AI_MANAGER_BASE_URL", "https://token-shop.online/v1"
+    "AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1"
 ).rstrip("/")
+
+
+def _no_reasoning() -> dict:
+    """Отключает reasoning у провайдеров, которые тратят на него весь ответ.
+
+    ZvenoAI по умолчанию уходит в рассуждения и возвращает пустой текст,
+    если max_tokens маленький. Для диалога и коротких проверок это не нужно.
+    """
+    if "zveno.ai" in AI_MANAGER_BASE_URL:
+        return {"reasoning": {"enabled": False}}
+    return {}
 
 # Пул моделей живёт в scripts/models.py (там же env-переопределения и каталог провайдера).
 DIAMOND_AI_MODEL = DIALOG_MODELS[0]  # только для анализа на мат/спам
@@ -132,9 +143,9 @@ def _auth_error_message(error: str) -> str:
     return (
         f"LLM: {AI_MANAGER_BASE_URL} отклонил ключ ({error}). "
         f"Источник: {AI_MANAGER_API_KEY_SOURCE}, длина {len(key)}, {shape}. "
-        "Нужен ключ Token Shop из Dashboard → API keys (начинается с sk-), "
+        "Нужен ключ из личного кабинета провайдера (обычно начинается с sk-), "
         "без кавычек и пробелов. Проверь AI_MANAGER_BASE_URL="
-        "https://token-shop.online/v1 и перезапусти бота после смены env."
+        f"{AI_MANAGER_BASE_URL} и перезапусти бота после смены env."
     )
 
 
@@ -1056,6 +1067,7 @@ async def _simple_call(model: str, prompt: str, max_tokens: int = 10,
                        timeout: Optional[int] = None) -> dict:
     """Мини-запрос без тулов (анализ на мат/спам). Возвращает {text} или {error}."""
     payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": max_tokens}
+    payload.update(_no_reasoning())
     url = f"{AI_MANAGER_BASE_URL}/chat/completions"
     headers = {"Authorization": f"Bearer {AI_MANAGER_API_KEY}", "Content-Type": "application/json"}
     try:
@@ -1354,7 +1366,14 @@ def _display_match(chunk: str) -> Optional[dict]:
 def _cart_from_confirmation_text(text: str) -> List[dict]:
     """Достаёт состав заказа из вопроса «Выставить счёт на … за … ₽?»."""
     low = (text or "").lower()
-    if "выставить сч" not in low and "выставляю сч" not in low:
+    confirmish = (
+        ("?" in low or "да / нет" in low)
+        and any(k in low for k in (
+            "выставить", "выставляю", "применить", "оформ", "берём", "берем",
+            "подтверд", "скидк", "заказ",
+        ))
+    )
+    if "выставить сч" not in low and "выставляю сч" not in low and not confirmish:
         return []
 
     chunks: List[str] = []
@@ -1362,7 +1381,10 @@ def _cart_from_confirmation_text(text: str) -> List[dict]:
     if inline:
         chunks = re.split(r"\s*(?:,|;|\n)\s*", inline.group(1))
     if not chunks:
-        chunks = [m.group(1) for m in _PROPOSAL_LINE_RE.finditer(text or "")]
+        lines = [m.group(1) for m in _PROPOSAL_LINE_RE.finditer(text or "")]
+        # Одна строка — один товар. Длинный список каталога не угадываем.
+        if len(lines) == 1:
+            chunks = lines
 
     items: List[dict] = []
     for chunk in chunks:
@@ -1403,6 +1425,9 @@ def _save_pending_proposal(channel_id: int, text: str, discount: int) -> None:
             if 0 < derived <= 90:
                 pending_discount = derived
     if pending_discount <= 0:
+        # Процент мог быть просто назван в вопросе: «Применить скидку 20%?»
+        pending_discount = _find_requested_discount_percent(text)
+    if pending_discount <= 0:
         pending_discount = active
     update_session(
         channel_id,
@@ -1412,7 +1437,7 @@ def _save_pending_proposal(channel_id: int, text: str, discount: int) -> None:
     )
 
 
-def _pending_invoice_args(sess: Optional[dict], active_discount: int = 0, max_age: int = 1800) -> Optional[dict]:
+def _pending_invoice_args(sess: Optional[dict], active_discount: int = 0, no_discount: bool = False, max_age: int = 1800) -> Optional[dict]:
     if not sess:
         return None
     raw = (sess.get("pending_items") or "").strip()
@@ -1427,13 +1452,32 @@ def _pending_invoice_args(sess: Optional[dict], active_discount: int = 0, max_ag
         return None
     if not isinstance(items, list) or not items:
         return None
-    pending_discount = int(sess.get("pending_discount") or 0)
+    pending_discount = 0 if no_discount else int(sess.get("pending_discount") or 0)
     active = max(0, min(100, int(active_discount or 0)))
     return {
         "items": items,
         "discount_percent": pending_discount,
         "apply_personal_discount": bool(pending_discount and pending_discount != active),
     }
+
+
+def _clean_history(history) -> list:
+    """Убирает повторы, из-за которых бот отвечает «сообщением на сообщение».
+
+    Модель часто копирует своё приветствие и прошлый ответ в новый. Если это
+    оставить в истории, каждый следующий ответ раздувается.
+    """
+    out = []
+    for role, content in history or []:
+        text = (content or "").strip()
+        while text.startswith(INITIAL_GREETING_TEXT):
+            text = text[len(INITIAL_GREETING_TEXT):].strip()
+        if not text:
+            continue
+        if out and out[-1][0] == role and out[-1][1] == text:
+            continue
+        out.append((role, text))
+    return out
 
 
 
@@ -2043,6 +2087,7 @@ async def _process_buyall_order(channel, author, args: dict, user_text: str = ""
 
 async def _call_single_model(model: str, system_prompt: str, messages: list) -> Optional[dict]:
     payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}] + messages, "tools": TOOLS_OPENAI, "tool_choice": "auto", "temperature": 0.6, "max_tokens": 600}
+    payload.update(_no_reasoning())
     url = f"{AI_MANAGER_BASE_URL}/chat/completions"
     headers = {"Authorization": f"Bearer {AI_MANAGER_API_KEY}", "Content-Type": "application/json"}
     try:
@@ -2831,7 +2876,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             user_history=user_history
         )
         
-        history = hist_load(channel.id)
+        history = _clean_history(hist_load(channel.id))
 
         llm_user_msg = user_text
         if _should_research_web(user_text):
@@ -2872,7 +2917,16 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             return
 
         if not funcs and _is_affirmative_confirmation(user_text):
-            _pending_args = _pending_invoice_args(get_session(channel.id), active_discount=discount)
+            _prev_ai_low = (_last_ai_message(history) or "").lower()
+            _no_discount_confirmed = (
+                "без скидк" in _prev_ai_low
+                or "без скидк" in (user_text or "").lower()
+            )
+            _pending_args = _pending_invoice_args(
+                get_session(channel.id),
+                active_discount=discount,
+                no_discount=_no_discount_confirmed,
+            )
             if _pending_args:
                 # Клиент уже подтвердил состав — выставляем счёт без второго круга LLM.
                 funcs = [{"name": "create_invoice", "args": _pending_args}]
@@ -2908,6 +2962,16 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                             await escalate(channel, "клиент дважды подтвердил, но выбор скидки не сделан", user_text)
                         return
             if text and not funcs:
+                if _is_affirmative_confirmation(user_text) and re.search(
+                    r"(?i)не могу|не получится|техническ|сбой|ошибк", text
+                ):
+                    # Клиент подтвердил, а счёт так и не выставился — не оставляем его в тупике.
+                    try: await channel.send(text)
+                    except Exception: pass
+                    hist_append(channel.id, "ai", text)
+                    update_session(channel.id, escalated=1)
+                    await escalate(channel, "счёт не выставился после подтверждения", user_text)
+                    return
                 _save_pending_proposal(channel.id, text, discount)
                 try: await channel.send(text)
                 except Exception: pass

@@ -35,13 +35,13 @@ from pathlib import Path
 MODELS_PY = '''# -*- coding: utf-8 -*-
 """Единый конфиг моделей Consultant.
 
-Провайдер: https://token-shop.online/v1 (OpenAI-compatible).
-  · общение в тикетах — gpt-5.5;
-  · чтение чеков (vision) — gemini-3.8-flash.
+Провайдер: https://api.zveno.ai/v1 (OpenAI-compatible).
+  · общение в тикетах — deepseek/deepseek-v4.1-flash;
+  · чтение чеков (vision) — google/gemini-3-flash-preview.
 
 Переопределение без правки кода (env или .env в корне проекта):
-  DIALOG_MODELS="gpt-5.5"
-  OCR_MODELS="gemini-3.8-flash"
+  DIALOG_MODELS="deepseek/deepseek-v4.1-flash"
+  OCR_MODELS="google/gemini-3-flash-preview"
   VISION_MODELS="..."          # старое имя, оставлено для совместимости
   RECEIPT_VISION_MODEL="..."   # ещё одно старое имя
 """
@@ -59,8 +59,8 @@ def _models(env_name: str, default: str) -> List[str]:
 
 # ── МОДЕЛИ ПРОВАЙДЕРА ──
 # Диалог и чеки больше не смешиваются: у каждой задачи своя модель.
-DIALOG_DEFAULT = "gpt-5.5"
-OCR_DEFAULT = "gemini-3.8-flash"
+DIALOG_DEFAULT = "deepseek/deepseek-v4.1-flash"
+OCR_DEFAULT = "google/gemini-3-flash-preview"
 
 # Оставлено для совместимости со скриптами, которые читают CHEAP/PREMIUM/ALL.
 CHEAP_MODELS: List[str] = [DIALOG_DEFAULT]

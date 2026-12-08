@@ -2,7 +2,7 @@
 """Офлайн-тесты конфигурации моделей (без API-ключа).
 
 Проверяют:
-  · провайдер token-shop: диалог — gpt-5.5, чеки — gemini-3.8-flash;
+  · провайдер zveno: диалог — deepseek/deepseek-v4.1-flash, чеки — google/gemini-3-flash-preview;
   · OCR-пул существует, отделён от диалогового и используется при проверке чеков;
   · call_llm() перебирает DIALOG_MODELS, а не одну зашитую модель;
   · старой константы LAST_RESORT_MODEL больше нет.
@@ -28,10 +28,10 @@ from scripts.models import (  # noqa: E402
     pool,
 )
 
-# Модели, которые должны быть в каталоге провайдера token-shop.online.
+# Модели, которые должны быть в каталоге провайдера api.zveno.ai.
 PROVIDER_MODELS = {
-    "gpt-5.5",
-    "gemini-3.8-flash",
+    "deepseek/deepseek-v4.1-flash",
+    "google/gemini-3-flash-preview",
 }
 
 
@@ -43,12 +43,12 @@ class ModelPoolsTest(unittest.TestCase):
         self.assertEqual(PROVIDER_MODELS, set(ALL_MODELS))
 
     @unittest.skipIf(os.getenv("DIALOG_MODELS"), "DIALOG_MODELS переопределён через env")
-    def test_dialog_pool_uses_gpt55(self):
-        self.assertEqual(DIALOG_MODELS, ["gpt-5.5"])
+    def test_dialog_pool_uses_deepseek(self):
+        self.assertEqual(DIALOG_MODELS, ["deepseek/deepseek-v4.1-flash"])
 
     @unittest.skipIf(os.getenv("OCR_MODELS"), "OCR_MODELS переопределён через env")
     def test_ocr_pool_uses_gemini(self):
-        self.assertEqual(OCR_MODELS, ["gemini-3.8-flash"])
+        self.assertEqual(OCR_MODELS, ["google/gemini-3-flash-preview"])
 
     def test_ocr_pool_is_configured_and_separate(self):
         self.assertTrue(OCR_MODELS)
@@ -72,7 +72,7 @@ class ModelPoolsTest(unittest.TestCase):
 
     def test_diamond_api_key_is_supported(self):
         self.assertIn('os.getenv("DIAMOND_API")', self.source)
-        self.assertIn("https://token-shop.online/v1", self.source)
+        self.assertIn("https://api.zveno.ai/v1", self.source)
 
     def test_dead_models_are_quarantined(self):
         self.assertIn("def mark_model_failed", self.source)

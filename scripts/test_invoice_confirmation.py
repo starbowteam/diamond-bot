@@ -58,6 +58,36 @@ class ConfirmationCartTest(unittest.TestCase):
         self.assertTrue(ai._is_affirmative_confirmation("да"))
         self.assertFalse(ai._is_affirmative_confirmation("да, только другой товар"))
 
+    def test_single_item_discount_question_is_remembered(self):
+        items = ai._cart_from_confirmation_text(
+            "> **Discord Nitro 1 Month** — 450 ₽\n\nУ вас есть купленная скидка 20%. Применить её к заказу?"
+        )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["item_name"], "Discord Nitro 1 Month")
+
+    def test_multi_item_listing_is_not_guessed(self):
+        listing = (
+            "> **1 Month** — 450 ₽\n> **12 Month** — 4410 ₽\n"
+            "> **1 Month Basic** — 400 ₽\n\nКакой вариант интересует?"
+        )
+        self.assertEqual(ai._cart_from_confirmation_text(listing), [])
+
+
+class HistoryCleanTest(unittest.TestCase):
+    def test_greeting_and_duplicates_are_removed(self):
+        greeting = ai.INITIAL_GREETING_TEXT
+        history = [
+            ("ai", greeting),
+            ("user", "привет, нитро"),
+            ("ai", greeting + " " + greeting + " Привет! По Nitro есть варианты."),
+            ("ai", greeting + " Привет! По Nitro есть варианты."),
+        ]
+        cleaned = ai._clean_history(history)
+        self.assertEqual(
+            cleaned,
+            [("user", "привет, нитро"), ("ai", "Привет! По Nitro есть варианты.")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

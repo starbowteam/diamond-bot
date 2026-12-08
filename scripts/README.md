@@ -16,8 +16,8 @@
 Бот (`modules/consultant.py`) импортирует `DIALOG_MODELS` и `OCR_MODELS` отсюда,
 поэтому менять модели нужно **только в `models.py`** (или через env).
 
-`DIALOG_MODELS` по умолчанию — `gpt-5.5` (общение в тикетах).
-`OCR_MODELS` — отдельный пул `gemini-3.8-flash` для проверки чеков; переключение
+`DIALOG_MODELS` по умолчанию — `deepseek/deepseek-v4.1-flash` (общение в тикетах).
+`OCR_MODELS` — отдельный пул `google/gemini-3-flash-preview` для проверки чеков; переключение
 на него происходит молча, клиент его не видит. Старые имена
 `VISION_MODELS` / `RECEIPT_VISION_MODEL` тоже поддерживаются.
 
@@ -42,7 +42,7 @@ python scripts/list_provider_models.py --probe --write-env
 
 ```env
 DIAMOND_API=...
-AI_MANAGER_BASE_URL=https://token-shop.online/v1
+AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
 ```
 
 Старое имя ключа `AI_MANAGER_API_KEY` тоже поддерживается.
@@ -50,8 +50,8 @@ AI_MANAGER_BASE_URL=https://token-shop.online/v1
 Переопределение пулов без правки кода:
 
 ```env
-DIALOG_MODELS="gpt-5.5"
-OCR_MODELS="gemini-3.8-flash"
+DIALOG_MODELS="deepseek/deepseek-v4.1-flash"
+OCR_MODELS="google/gemini-3-flash-preview"
 # VISION_MODELS="..." — старое имя, тоже поддерживается
 ```
 
@@ -76,7 +76,7 @@ python scripts/test_models.py --pool dialog
 python scripts/test_models.py --pool ocr --tests vision
 
 # конкретные модели
-python scripts/test_models.py --models "gpt-5.5,gemini-3.8-flash"
+python scripts/test_models.py --models "deepseek/deepseek-v4.1-flash,google/gemini-3-flash-preview"
 
 # аккуратно, без параллельных запросов (если free-модели отдают 429)
 python scripts/test_models.py --concurrency 1

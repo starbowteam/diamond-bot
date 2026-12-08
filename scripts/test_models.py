@@ -10,7 +10,7 @@
     python scripts/test_models.py                     # диалог + чеки
     python scripts/test_models.py --pool dialog       # только диалоговый пул
     python scripts/test_models.py --pool ocr          # только чековые OCR/vision-модели
-    python scripts/test_models.py --models "gpt-5.5,gemini-3.8-flash"
+    python scripts/test_models.py --models "deepseek/deepseek-v4.1-flash,google/gemini-3-flash-preview"
     python scripts/test_models.py --tests vision --concurrency 1
     python scripts/test_models.py --dump-receipt receipt_test.png
 
@@ -61,7 +61,7 @@ _load_dotenv(ROOT / ".env")
 
 from scripts.models import ALL_MODELS, CHEAP_MODELS, DIALOG_MODELS, OCR_MODELS, pool  # noqa: E402
 
-BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://token-shop.online/v1").rstrip("/")
+BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1").rstrip("/")
 API_KEY = (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip()
 
 # ── Тестовый чек: сумма, которую должна прочитать модель ──

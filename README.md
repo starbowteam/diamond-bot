@@ -385,8 +385,8 @@ sequenceDiagram
 
 ### Пулы моделей (`scripts/models.py`, `scripts/README.md`)
 
-- **`DIALOG_MODELS`** — диалог в тикетах: по умолчанию `gpt-5.5`.
-- **`OCR_MODELS`** — отдельный пул для чеков (vision): по умолчанию `gemini-3.8-flash`; `VISION_MODELS` / `RECEIPT_VISION_MODEL` — legacy-имена.
+- **`DIALOG_MODELS`** — диалог в тикетах: по умолчанию `deepseek/deepseek-v4.1-flash`.
+- **`OCR_MODELS`** — отдельный пул для чеков (vision): по умолчанию `google/gemini-3-flash-preview`; `VISION_MODELS` / `RECEIPT_VISION_MODEL` — legacy-имена.
 - Фолбэк по HTTP 404; **карантин модели 6 часов**; `mark_model_failed/ok`.
 - `AI_MANAGER_BASE_URL` — любой OpenAI-compatible endpoint; ключ LLM — `DIAMOND_API` (`AI_MANAGER_API_KEY` — старое имя).
 - **Анти-абьюз:** проверка спама/мата отдельным мини-запросом, кулдауны, авто-закрытие тикета.
@@ -975,11 +975,11 @@ BOT_TOKEN=
 # ─── Consultant (опционально; нужны оба + DIAMOND_API) ───
 AI_MANAGER_TOKEN=
 DIAMOND_API=
-AI_MANAGER_BASE_URL=https://token-shop.online/v1
+AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
 
 # пулы моделей (comma-separated; пусто = дефолт из scripts/models.py)
-DIALOG_MODELS=gpt-5.5
-OCR_MODELS=gemini-3.8-flash
+DIALOG_MODELS=deepseek/deepseek-v4.1-flash
+OCR_MODELS=google/gemini-3-flash-preview
 # VISION_MODELS=         # legacy
 # RECEIPT_VISION_MODEL=  # legacy
 
@@ -1024,9 +1024,9 @@ python main.py
 | `AI_MANAGER_TOKEN` | ▫️ | — | токен второго бота (Consultant) |
 | `DIAMOND_API` | ▫️ | — | ключ LLM (OpenAI-compatible API) |
 | `AI_MANAGER_API_KEY` | ▫️ | — | старое имя ключа LLM, поддерживается |
-| `AI_MANAGER_BASE_URL` | ▫️ | `https://token-shop.online/v1` | base URL `…/v1` |
-| `DIALOG_MODELS` | ▫️ | `gpt-5.5` | пул диалога, comma-separated |
-| `OCR_MODELS` | ▫️ | `gemini-3.8-flash` | пул чтения чеков |
+| `AI_MANAGER_BASE_URL` | ▫️ | `https://api.zveno.ai/v1` | base URL `…/v1` |
+| `DIALOG_MODELS` | ▫️ | `deepseek/deepseek-v4.1-flash` | пул диалога, comma-separated |
+| `OCR_MODELS` | ▫️ | `google/gemini-3-flash-preview` | пул чтения чеков |
 | `VISION_MODELS` | ▫️ | = `OCR_MODELS` | legacy-имя |
 | `RECEIPT_VISION_MODEL` | ▫️ | = `OCR_MODELS` | legacy-имя |
 | `TG_BOT_TOKEN` | ▫️ | — | токен Telegram-бота |

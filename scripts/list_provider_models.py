@@ -55,7 +55,7 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(ROOT / ".env")
 
-BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://token-shop.online/v1").rstrip("/")
+BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1").rstrip("/")
 API_KEY = (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip()
 
 from scripts.models import (  # noqa: E402
