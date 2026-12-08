@@ -616,6 +616,15 @@ def init_ai_manager_tables():
         created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_ai_processed_ts ON ai_processed_messages(created_at);
+    CREATE TABLE IF NOT EXISTS ad_review_watch (
+        channel_id INTEGER PRIMARY KEY,
+        user_id INTEGER,
+        published_at INTEGER,
+        review_count INTEGER DEFAULT 0,
+        reminded_at INTEGER DEFAULT 0,
+        delete_at INTEGER DEFAULT 0,
+        done INTEGER DEFAULT 0
+    );
     
     CREATE TABLE IF NOT EXISTS active_ads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -693,6 +702,54 @@ def build_ad_embed(item_name: str) -> disnake.Embed:
         color=0x2b2d31
     )
     embed.set_image(url=IMG_STRIPE)
+    return embed
+
+
+# ============================================================
+# РЕКЛАМА · ПРОВЕРКА ОТЗЫВА ЧЕРЕЗ 3 ЧАСА
+# ============================================================
+AD_REVIEW_CHECK_AFTER = 3 * 3600
+AD_REVIEW_DELETE_AFTER = 5 * 60
+REVIEW_CHANNEL_ID = CONFIG.get("REVIEW_COUNT_CHANNEL", 1462074763437543435)
+
+
+def _review_count(user_id: int) -> int:
+    from core.utils import FILES
+    counts = load_json(FILES["review_counts"], {}) or {}
+    return int(counts.get(str(user_id), 0) or 0)
+
+
+def _watch_ad_review(ticket_channel, user_id: int):
+    """Ставит DC-тикет с купленной рекламой под проверку отзыва через 3 часа."""
+    try:
+        if not _is_coins_category(ticket_channel):
+            return
+        cur.execute(
+            "INSERT OR REPLACE INTO ad_review_watch "
+            "(channel_id, user_id, published_at, review_count, reminded_at, delete_at, done) "
+            "VALUES (?, ?, ?, ?, 0, 0, 0)",
+            (ticket_channel.id, int(user_id), int(time.time()), _review_count(user_id)),
+        )
+        db.commit()
+        ai_logger.info(f"Реклама: тикет {ticket_channel.id} ждёт отзыв {user_id} через 3ч")
+    except Exception as e:
+        ai_logger.warning(f"ad_review_watch: {e}")
+
+
+def _review_reminder_embed(ticket_channel) -> disnake.Embed:
+    name = getattr(ticket_channel, "name", "") or "реклама"
+    embed = disnake.Embed(
+        title="⭐ Нужен твой отзыв",
+        description=(
+            "Привет! Ты недавно размещал рекламу в **diamond shop**.\n\n"
+            f"Оставь, пожалуйста, отзыв в <#{REVIEW_CHANNEL_ID}> — это помогает "
+            "нам становиться лучше и другим покупателям сделать выбор.\n\n"
+            "> ⚠️ Без отзыва канал твоего заказа может быть удалён."
+        ),
+        color=0xd7a642,
+    )
+    embed.add_field(name="Тикет", value=f"`#{name}`", inline=True)
+    embed.set_footer(text="diamond shop · спасибо, что с нами")
     return embed
 
 class AdStartView(ui.View):
@@ -813,6 +870,7 @@ class AdPreviewView(ui.View):
         expires = int(time.time()) + (24 * 3600) if self.is_24h else 0
         cur.execute("INSERT INTO active_ads (user_id, channel_id, message_id, is_personal, expires_at) VALUES (?, ?, ?, ?, ?)", (inter.author.id, ad_channel.id, msg.id, 0, expires))
         db.commit()
+        _watch_ad_review(inter.channel, inter.author.id)
 
         success_embed = disnake.Embed(
             title="✅ Реклама успешно опубликована!",
@@ -883,6 +941,7 @@ class AdChannelNameModal(Modal):
         expires = int(time.time()) + (7 * 24 * 3600)
         cur.execute("INSERT INTO active_ads (user_id, channel_id, message_id, is_personal, expires_at) VALUES (?, ?, ?, ?, ?)", (inter.author.id, new_channel.id, msg.id, 1, expires))
         db.commit()
+        _watch_ad_review(inter.channel, inter.author.id)
 
         success_embed = disnake.Embed(
             title="✅ Реклама успешно опубликована!",
@@ -3643,6 +3702,7 @@ async def on_ready():
         if not invoice_followup_task.is_running(): invoice_followup_task.start()
         if not activity_ping_task.is_running(): activity_ping_task.start()
         if not ads_cleanup_task.is_running(): ads_cleanup_task.start()
+        if not ad_review_task.is_running(): ad_review_task.start()
         if not analytics_task.is_running(): analytics_task.start()
 
 @bot.event
@@ -3802,6 +3862,68 @@ async def ads_cleanup_task():
             
     except Exception as e:
         ai_logger.exception(f"Ошибка в ads_cleanup_task: {e}")
+
+@tasks.loop(minutes=5)
+async def ad_review_task():
+    """Через 3 часа после рекламы: есть отзыв → удалить тикет, нет → напомнить в ЛС."""
+    try:
+        now = int(time.time())
+
+        # 1) Тикеты, у которых после отзыва истёк таймер на удаление.
+        due = cur.execute(
+            "SELECT channel_id FROM ad_review_watch WHERE done=0 AND delete_at>0 AND delete_at<=?",
+            (now,),
+        ).fetchall()
+        for r in due:
+            cid = r["channel_id"]
+            ch = bot.get_channel(cid)
+            if ch:
+                try:
+                    await ch.delete(reason="Реклама размещена, отзыв оставлен")
+                    ai_logger.info(f"🧹 Реклама: тикет {cid} удалён после отзыва")
+                except Exception as e:
+                    ai_logger.warning(f"Реклама: не удалось удалить тикет {cid}: {e}")
+            cur.execute("UPDATE ad_review_watch SET done=1 WHERE channel_id=?", (cid,))
+        db.commit()
+
+        # 2) Прошло 3 часа: проверяем отзыв.
+        rows = cur.execute(
+            "SELECT channel_id, user_id, review_count FROM ad_review_watch "
+            "WHERE done=0 AND delete_at=0 AND reminded_at=0 AND published_at<=?",
+            (now - AD_REVIEW_CHECK_AFTER,),
+        ).fetchall()
+        for r in rows:
+            cid = r["channel_id"]
+            uid = int(r["user_id"] or 0)
+            ch = bot.get_channel(cid)
+            if not ch:
+                cur.execute("UPDATE ad_review_watch SET done=1 WHERE channel_id=?", (cid,))
+                continue
+
+            if _review_count(uid) > int(r["review_count"] or 0):
+                try:
+                    await ch.send("Спасибо за отзыв! ⭐ Канал закроется через 5 минут.")
+                except Exception:
+                    pass
+                cur.execute(
+                    "UPDATE ad_review_watch SET delete_at=? WHERE channel_id=?",
+                    (now + AD_REVIEW_DELETE_AFTER, cid),
+                )
+                continue
+
+            try:
+                user = bot.get_user(uid) or await bot.fetch_user(uid)
+                await user.send(embed=_review_reminder_embed(ch))
+                ai_logger.info(f"Реклама: напомнили про отзыв {uid} (тикет {cid})")
+            except Exception as e:
+                ai_logger.warning(f"Реклама: не удалось написать в ЛС {uid}: {e}")
+            cur.execute(
+                "UPDATE ad_review_watch SET reminded_at=? WHERE channel_id=?",
+                (now, cid),
+            )
+        db.commit()
+    except Exception as e:
+        ai_logger.exception(f"ad_review_task: {e}")
 
 @tasks.loop(minutes=1)
 async def fallback_task():
