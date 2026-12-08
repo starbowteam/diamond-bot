@@ -1180,6 +1180,35 @@ def _wants_active_discount(text: str) -> bool:
     return any(k in t for k in LEAVE_ACTIVE_DISCOUNT_PHRASES)
 
 
+def _is_affirmative_confirmation(text: str) -> bool:
+    """Short explicit `Да`, not a correction or a new request."""
+    low = re.sub(r"\s+", " ", (text or "").lower().strip())
+    if not low or len(low) > 300:
+        return False
+    # `Да, только...`, `да нет`, `да, другое`, etc. are not confirmation of the old variant.
+    rejection_markers = (" нет", "нет,", "нет ", "не надо", "не нужно", "только", "другое", "без ", "исправ", "отмен", "измени")
+    if any(marker in low for marker in rejection_markers):
+        return False
+    low = low.strip(" .,!?:;—-")
+    first = re.split(r"[\s,.!?:;—-]+", low, maxsplit=1)[0]
+    return first in {"да", "давай", "так", "выставляй", "выставь", "подтверждаю", "подтверди", "согласен", "согласна", "ок", "ok", "yes", "хорошо", "ага"}
+
+
+def _last_ai_message(history) -> str:
+    for msg in reversed(list(history or [])):
+        if isinstance(msg, dict):
+            role = str(msg.get("role") or "")
+            text = msg.get("content") or msg.get("text") or ""
+        else:
+            try:
+                role, text = msg[0], msg[1]
+            except Exception:
+                continue
+        if str(role).lower() in {"ai", "assistant", "bot"}:
+            return str(text or "")
+    return ""
+
+
 def _find_requested_discount_percent(text: str) -> int:
     t = text or ""
     patterns = [
@@ -1323,6 +1352,7 @@ SYSTEM_PROMPT = """ты — Consultant, консультант магазина 
 - `Да`, `давай`, `так`, `выставляй`, `да за X`, `так за X же` подтверждают только последний выведенный один вариант. `давай за X` / `так за X же` подтверждают только если `X` равно уже показанной итоговой сумме этого состава. Если `X` не совпадает, не переключай товар и не меняй добавки — заново задай один вопрос `Да / нет` с правильной суммой.
 - Клиентское `нет`, `другое`, `без`, `только`, `исправь` отменяет последний вариант; учти исправление и пересчитай только его, не начинай с чистого листа.
 - После явного подтверждения вызови `create_invoice` ровно на ранее показанный состав, сумму и выбранную скидку; не добавляй новые товары и не повторяй лишний пересчёт.
+- Если подтверждена напечатанная цена «исходная − X% = итог», передай `discount_percent: X`, **не `0`**. `apply_personal_discount: true` ставь для личной `X%` из inventory; `apply_personal_discount: false` + `discount_percent: X` ставь для уже действующей `X%`. `Да`, подтверждающее счёт со скидкой, нельзя обработать как счёт без скидки.
 
 ЗАКРЫТИЕ ТИКЕТА:
 - Если клиент просит закрыть тикет / закрыть / убрать заказ / close ticket — НЕ переспрашивать, НЕ писать вступления; вызвать `close_ticket`. Тикет закроется сразу.
@@ -2547,10 +2577,31 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
                 requested_discount = max(0, min(100, int(args.get("discount_percent", 0) or 0)))
                 if requested_discount <= 0:
                     requested_discount = _find_requested_discount_percent(user_text)
+
+                # Consultant sometimes prints the correct discount but omits the tool arguments.
+                # On explicit `Да`, recover ONLY what Consultant itself printed in the previous proposal.
+                _confirmed = _is_affirmative_confirmation(user_text)
+                _last_ai = _last_ai_message(history) if _confirmed else ""
+                _printed_discount = _find_requested_discount_percent(_last_ai) if _last_ai else 0
+                if _confirmed and requested_discount <= 0 and _printed_discount > 0:
+                    requested_discount = _printed_discount
+
                 client_discount_options = await _get_unused_discount_options(author.id)
+                _inventory_percents = {
+                    int(opt.get("percent") or 0) for opt in client_discount_options or []
+                }
 
                 _low_user_text = (user_text or "").lower()
-                explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text)
+                _last_ai_low = _last_ai.lower()
+                _last_ai_has_discount_choice = _wants_active_discount(_last_ai_low) and _wants_personal_discount(_last_ai_low)
+                _printed_personal_discount = bool(
+                    _confirmed
+                    and _printed_discount > 0
+                    and _printed_discount in _inventory_percents
+                    and not _wants_active_discount(_low_user_text)
+                    and not _last_ai_has_discount_choice
+                )
+                explicit_client_discount_request = bool(args.get("apply_personal_discount")) or _wants_personal_discount(_low_user_text) or _printed_personal_discount
                 if _wants_active_discount(_low_user_text):
                     explicit_client_discount_request = False
 
