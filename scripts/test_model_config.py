@@ -2,7 +2,7 @@
 """Офлайн-тесты конфигурации моделей (без API-ключа).
 
 Проверяют:
-  · весь список моделей провайдера есть в ALL_MODELS и DIALOG_MODELS;
+  · провайдер token-shop: диалог — deepseek-v4-flash, чеки — gemini-3.8-flash;
   · OCR-пул существует, отделён от диалогового и используется при проверке чеков;
   · call_llm() перебирает DIALOG_MODELS, а не одну зашитую модель;
   · старой константы LAST_RESORT_MODEL больше нет.
@@ -28,26 +28,10 @@ from scripts.models import (  # noqa: E402
     pool,
 )
 
-# Полный список с панели провайдера. Если провайдер добавит модель — добавь сюда
-# и в scripts/models.py, тест сразу покажет расхождение.
+# Модели, которые должны быть в каталоге провайдера token-shop.online.
 PROVIDER_MODELS = {
-    "google/gemini-3-flash-preview",
-    "qwen/qwen-2.5-72b-instruct",
-    "qwen/qwen3.8-2.4t-a95b",
-    "aion-labs/aion-3.0",
-    "aion-labs/aion-2.0",
-    "deepseek/deepseek-v4.1-flash",
-    "aion-labs/aion-3.0-mini",
-    "dots-studio/dots-3-note-preview:free",
-    "google/gemini-2.0-flash-001",
-    "google/gemini-2.0-flash-exp:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "meta-llama/llama-3.3-8b-instruct:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-super-vl:free",
-    "qwen/qwen3-4b:free",
-    "recursive/flint-v1.0:free",
-    "xingchen-agi/xing4.0-29b-a4b:free",
+    "deepseek-v4-flash",
+    "gemini-3.8-flash",
 }
 
 
@@ -59,8 +43,12 @@ class ModelPoolsTest(unittest.TestCase):
         self.assertEqual(PROVIDER_MODELS, set(ALL_MODELS))
 
     @unittest.skipIf(os.getenv("DIALOG_MODELS"), "DIALOG_MODELS переопределён через env")
-    def test_dialog_pool_uses_entire_catalog(self):
-        self.assertEqual(set(ALL_MODELS), set(DIALOG_MODELS))
+    def test_dialog_pool_uses_deepseek(self):
+        self.assertEqual(DIALOG_MODELS, ["deepseek-v4-flash"])
+
+    @unittest.skipIf(os.getenv("OCR_MODELS"), "OCR_MODELS переопределён через env")
+    def test_ocr_pool_uses_gemini(self):
+        self.assertEqual(OCR_MODELS, ["gemini-3.8-flash"])
 
     def test_ocr_pool_is_configured_and_separate(self):
         self.assertTrue(OCR_MODELS)
@@ -81,6 +69,10 @@ class ModelPoolsTest(unittest.TestCase):
             "async def escalate", 1
         )[0]
         self.assertIn("active_models(DIALOG_MODELS)", call_llm)
+
+    def test_diamond_api_key_is_supported(self):
+        self.assertIn('os.getenv("DIAMOND_API")', self.source)
+        self.assertIn("https://token-shop.online/v1", self.source)
 
     def test_dead_models_are_quarantined(self):
         self.assertIn("def mark_model_failed", self.source)

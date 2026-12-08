@@ -39,8 +39,13 @@ from scripts.models import DIALOG_MODELS, OCR_MODELS
 # КОНСТАНТЫ
 # ============================================================
 AI_MANAGER_TOKEN = os.getenv("AI_MANAGER_TOKEN")
-AI_MANAGER_API_KEY = os.getenv("AI_MANAGER_API_KEY")
-AI_MANAGER_BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1").rstrip("/")
+# Ключ LLM: основной DIAMOND_API, старое имя AI_MANAGER_API_KEY — для совместимости.
+AI_MANAGER_API_KEY = (
+    (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip() or None
+)
+AI_MANAGER_BASE_URL = os.getenv(
+    "AI_MANAGER_BASE_URL", "https://token-shop.online/v1"
+).rstrip("/")
 
 # Пул моделей живёт в scripts/models.py (там же env-переопределения и каталог провайдера).
 DIAMOND_AI_MODEL = DIALOG_MODELS[0]  # только для анализа на мат/спам
@@ -3312,8 +3317,12 @@ async def analytics_task():
 
 def run_ai_manager():
     if not AI_MANAGER_TOKEN or not AI_MANAGER_API_KEY:
-        ai_logger.error("Токены не заданы")
+        ai_logger.error("Токены не заданы: нужны AI_MANAGER_TOKEN и DIAMOND_API")
         raise SystemExit(1)
+    ai_logger.info(
+        f"LLM: {AI_MANAGER_BASE_URL} | диалог: {', '.join(DIALOG_MODELS)} "
+        f"| чеки: {', '.join(OCR_MODELS)}"
+    )
     try:
         bot.run(AI_MANAGER_TOKEN)
     except Exception as e:

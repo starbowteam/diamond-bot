@@ -7,15 +7,16 @@
   vision — чтение суммы с синтетического чека об оплате.
 
 Запуск (из корня проекта):
-    python scripts/test_models.py                     # все доступные модели, все тесты
-    python scripts/test_models.py --pool dialog       # весь диалоговый пул
+    python scripts/test_models.py                     # диалог + чеки
+    python scripts/test_models.py --pool dialog       # только диалоговый пул
     python scripts/test_models.py --pool ocr          # только чековые OCR/vision-модели
-    python scripts/test_models.py --models "qwen/qwen3-4b:free,google/gemini-2.0-flash-001"
+    python scripts/test_models.py --models "deepseek-v4-flash,gemini-3.8-flash"
     python scripts/test_models.py --tests vision --concurrency 1
     python scripts/test_models.py --dump-receipt receipt_test.png
 
 Ключ и адрес берутся из env или из .env в корне проекта:
-    AI_MANAGER_API_KEY, AI_MANAGER_BASE_URL
+    DIAMOND_API, AI_MANAGER_BASE_URL
+    (старое имя ключа AI_MANAGER_API_KEY тоже поддерживается)
 """
 import argparse
 import asyncio
@@ -60,8 +61,8 @@ _load_dotenv(ROOT / ".env")
 
 from scripts.models import ALL_MODELS, CHEAP_MODELS, DIALOG_MODELS, OCR_MODELS, pool  # noqa: E402
 
-BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1").rstrip("/")
-API_KEY = os.getenv("AI_MANAGER_API_KEY", "").strip()
+BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://token-shop.online/v1").rstrip("/")
+API_KEY = (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip()
 
 # ── Тестовый чек: сумма, которую должна прочитать модель ──
 RECEIPT_TEST_AMOUNT = 2500
@@ -453,20 +454,24 @@ def write_md_report(path: Path, results: Dict[str, dict], tests: List[str], pool
 # CLI
 # ============================================================
 def check_config() -> int:
-    """Проверяет пулы без запросов к API: весь каталог в диалоге, OCR отдельно."""
+    """Проверяет пулы без запросов к API: диалог и OCR заданы раздельно."""
     ok = True
     print(f"Каталог провайдера: {len(ALL_MODELS)} моделей")
-    print(f"DIALOG_MODELS: {len(DIALOG_MODELS)} моделей")
-    print(f"OCR_MODELS: {len(OCR_MODELS)} моделей")
+    print(f"DIALOG_MODELS: {len(DIALOG_MODELS)} моделей — {', '.join(DIALOG_MODELS)}")
+    print(f"OCR_MODELS: {len(OCR_MODELS)} моделей — {', '.join(OCR_MODELS)}")
 
-    missing = [m for m in ALL_MODELS if m not in DIALOG_MODELS]
-    if missing:
+    if not DIALOG_MODELS:
         ok = False
-        print("❌ В DIALOG_MODELS не хватает:")
-        for model in missing:
+        print("❌ DIALOG_MODELS пуст — диалог не сможет работать")
+
+    unassigned = [
+        m for m in ALL_MODELS if m not in DIALOG_MODELS and m not in OCR_MODELS
+    ]
+    if unassigned:
+        ok = False
+        print("❌ Модели не назначены ни в один пул:")
+        for model in unassigned:
             print("   - " + model)
-    else:
-        print("✅ Все модели каталога задействованы в DIALOG_MODELS")
 
     if not OCR_MODELS:
         ok = False
@@ -571,7 +576,7 @@ def main() -> int:
         return 2
 
     if not API_KEY:
-        print("❌ Не задан AI_MANAGER_API_KEY (env или .env в корне проекта)")
+        print("❌ Не задан DIAMOND_API (или AI_MANAGER_API_KEY) в env или .env")
         return 2
 
     print(f"Провайдер: {BASE_URL}")

@@ -59,7 +59,7 @@ async def start_all():
             tasks.append(ai_manager_bot.start(AI_MANAGER_TOKEN))
             print("⏳ Запуск Consultant...")
         else:
-            print("⚠️ AI_MANAGER_TOKEN или API_KEY не установлен — Consultant не запущен")
+            print("⚠️ AI_MANAGER_TOKEN или DIAMOND_API не установлен — Consultant не запущен")
     except ImportError as e:
         logger.error(f"Ошибка импорта Consultant: {e}")
 

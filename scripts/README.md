@@ -16,9 +16,10 @@
 Бот (`modules/consultant.py`) импортирует `DIALOG_MODELS` и `OCR_MODELS` отсюда,
 поэтому менять модели нужно **только в `models.py`** (или через env).
 
-`DIALOG_MODELS` по умолчанию содержит **весь каталог** провайдера (17 моделей):
-первая рабочая отвечает, остальные — фолбэки. `OCR_MODELS` — отдельный пул для
-проверки чеков; переключение на него происходит молча, клиент его не видит.
+`DIALOG_MODELS` по умолчанию — `deepseek-v4-flash` (общение в тикетах).
+`OCR_MODELS` — отдельный пул `gemini-3.8-flash` для проверки чеков; переключение
+на него происходит молча, клиент его не видит. Старые имена
+`VISION_MODELS` / `RECEIPT_VISION_MODEL` тоже поддерживаются.
 
 ### Если в логе `LLM ...: HTTP 404`
 
@@ -40,15 +41,17 @@ python scripts/list_provider_models.py --probe --write-env
 Ключ берётся из переменных окружения или из `.env` в корне проекта:
 
 ```env
-AI_MANAGER_API_KEY=...
-AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
+DIAMOND_API=...
+AI_MANAGER_BASE_URL=https://token-shop.online/v1
 ```
+
+Старое имя ключа `AI_MANAGER_API_KEY` тоже поддерживается.
 
 Переопределение пулов без правки кода:
 
 ```env
-DIALOG_MODELS="google/gemini-2.0-flash-001,deepseek/deepseek-v4.1-flash"
-OCR_MODELS="google/gemini-3-flash-preview,google/gemini-2.0-flash-001"
+DIALOG_MODELS="deepseek-v4-flash"
+OCR_MODELS="gemini-3.8-flash"
 # VISION_MODELS="..." — старое имя, тоже поддерживается
 ```
 
@@ -65,7 +68,7 @@ python scripts/test_models.py --check-config
 # какие модели реально живые у провайдера
 python scripts/list_provider_models.py --probe --write-env
 
-# весь каталог моделей (17 шт.), все три теста
+# весь каталог (2 модели), все три теста
 python scripts/test_models.py
 
 # только диалоговый пул или только OCR-пул
@@ -73,7 +76,7 @@ python scripts/test_models.py --pool dialog
 python scripts/test_models.py --pool ocr --tests vision
 
 # конкретные модели
-python scripts/test_models.py --models "qwen/qwen3-4b:free,google/gemini-2.0-flash-001"
+python scripts/test_models.py --models "deepseek-v4-flash,gemini-3.8-flash"
 
 # аккуратно, без параллельных запросов (если free-модели отдают 429)
 python scripts/test_models.py --concurrency 1

@@ -1,21 +1,15 @@
 # -*- coding: utf-8 -*-
 """Единый конфиг моделей Consultant.
 
-Один источник правды:
-  · бот (modules/consultant.py) берёт отсюда DIALOG_MODELS / OCR_MODELS;
-  · тесты (scripts/test_models.py) берут отсюда же списки CHEAP_MODELS / ALL_MODELS.
-
-Логика:
-  · DIALOG_MODELS — весь доступный каталог. Первая рабочая модель отвечает,
-    остальные используются как фолбэки.
-  · OCR_MODELS — отдельный пул для чтения чеков (vision). Во время проверки
-    чека бот незаметно переключается сюда, пользователь этого не видит.
+Провайдер: https://token-shop.online/v1 (OpenAI-compatible).
+  · общение в тикетах — deepseek-v4-flash;
+  · чтение чеков (vision) — gemini-3.8-flash.
 
 Переопределение без правки кода (env или .env в корне проекта):
-  DIALOG_MODELS="model-1,model-2"
-  OCR_MODELS="model-1,model-2"
-  VISION_MODELS="model-1,model-2"   # старое имя, оставлено для совместимости
-  RECEIPT_VISION_MODEL="model"      # ещё одно старое имя
+  DIALOG_MODELS="deepseek-v4-flash"
+  OCR_MODELS="gemini-3.8-flash"
+  VISION_MODELS="..."          # старое имя, оставлено для совместимости
+  RECEIPT_VISION_MODEL="..."   # ещё одно старое имя
 """
 import os
 from typing import List
@@ -29,58 +23,29 @@ def _models(env_name: str, default: str) -> List[str]:
     return models
 
 
-# ── ПОЛНЫЙ КАТАЛОГ ПРОВАЙДЕРА ──
-FREE_MODELS: List[str] = [
-    "google/gemini-2.0-flash-exp:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "meta-llama/llama-3.3-8b-instruct:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-super-vl:free",
-    "qwen/qwen3-4b:free",
-    "recursive/flint-v1.0:free",
-    "xingchen-agi/xing4.0-29b-a4b:free",
-    "dots-studio/dots-3-note-preview:free",
-]
+# ── МОДЕЛИ ПРОВАЙДЕРА ──
+# Диалог и чеки больше не смешиваются: у каждой задачи своя модель.
+DIALOG_DEFAULT = "deepseek-v4-flash"
+OCR_DEFAULT = "gemini-3.8-flash"
 
-CHEAP_MODELS: List[str] = [
-    "google/gemini-2.0-flash-001",
-    "deepseek/deepseek-v4.1-flash",
-    "qwen/qwen-2.5-72b-instruct",
-    "aion-labs/aion-3.0-mini",
-] + FREE_MODELS
-
-PREMIUM_MODELS: List[str] = [
-    "google/gemini-3-flash-preview",
-    "qwen/qwen3.8-2.4t-a95b",
-    "aion-labs/aion-3.0",
-    "aion-labs/aion-2.0",
-]
-
-# Все модели из панели провайдера, без дублей. Бесплатные и дешёвые идут первыми,
-# премиальные — в конце как последний фолбэк.
+# Оставлено для совместимости со скриптами, которые читают CHEAP/PREMIUM/ALL.
+CHEAP_MODELS: List[str] = [DIALOG_DEFAULT]
+PREMIUM_MODELS: List[str] = [OCR_DEFAULT]
 ALL_MODELS: List[str] = list(dict.fromkeys(CHEAP_MODELS + PREMIUM_MODELS))
 
 
 # ── ОБЩЕНИЕ В ТИКЕТАХ (заказы) ──
-# По умолчанию задействуем весь каталог: если модель недоступна/упала,
-# call_llm() автоматически пробует следующую.
-_DIALOG_DEFAULT = ",".join(ALL_MODELS)
-DIALOG_MODELS: List[str] = _models("DIALOG_MODELS", _DIALOG_DEFAULT)
+DIALOG_MODELS: List[str] = _models("DIALOG_MODELS", DIALOG_DEFAULT)
 
 
 # ── ПРОВЕРКА ЧЕКОВ (OCR / vision) ──
 # Отдельный пул: диалоговые модели сюда не попадают. Проверка чека идёт
 # молча — клиент видит только реакцию ⏳ и итоговый вердикт.
-_OCR_DEFAULT = (
-    "google/gemini-3-flash-preview,"
-    "google/gemini-2.0-flash-001,"
-    "nvidia/nemotron-3.5-super-vl:free"
-)
 OCR_MODELS: List[str] = _models(
     "OCR_MODELS",
     os.getenv("VISION_MODELS", "").strip()
     or os.getenv("RECEIPT_VISION_MODEL", "").strip()
-    or _OCR_DEFAULT,
+    or OCR_DEFAULT,
 )
 
 # Обратная совместимость со старыми скриптами/деплоями.

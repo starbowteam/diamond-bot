@@ -219,7 +219,7 @@ flowchart TB
 <tr><td><b>Что делает</b></td><td>Панели, тикеты, DC-магазин, экономика, кланы, казино, розыгрыши, отзывы, роли, логи</td><td>Диалог в тикете, выставление счёта, приём чеков, эскалация, дожим, аналитика</td></tr>
 <tr><td><b>Слэш-команды</b></td><td><code>/say</code>, <code>/dc_file</code></td><td>—</td></tr>
 <tr><td><b>Категории тикетов</b></td><td>реальные деньги · Diamond Coins</td><td>реальные деньги · вопросы · (не paid/coins)</td></tr>
-<tr><td><b>Включение</b></td><td>обязательно</td><td>опционально: нужны <code>AI_MANAGER_TOKEN</code> + <code>AI_MANAGER_API_KEY</code></td></tr>
+<tr><td><b>Включение</b></td><td>обязательно</td><td>опционально: нужны <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code></td></tr>
 <tr><td><b>Запуск</b></td><td colspan="2" align="center"><code>tasks.append(main_bot.start(BOT_TOKEN))</code> + <code>asyncio.gather(..., return_exceptions=True)</code></td></tr>
 </tbody>
 </table>
@@ -385,10 +385,10 @@ sequenceDiagram
 
 ### Пулы моделей (`scripts/models.py`, `scripts/README.md`)
 
-- **`DIALOG_MODELS`** — весь доступный каталог провайдера; первая рабочая отвечает, остальные — фолбэки.
-- **`OCR_MODELS`** — отдельный пул для чеков (vision); `VISION_MODELS` / `RECEIPT_VISION_MODEL` — legacy-имена.
+- **`DIALOG_MODELS`** — диалог в тикетах: по умолчанию `deepseek-v4-flash`.
+- **`OCR_MODELS`** — отдельный пул для чеков (vision): по умолчанию `gemini-3.8-flash`; `VISION_MODELS` / `RECEIPT_VISION_MODEL` — legacy-имена.
 - Фолбэк по HTTP 404; **карантин модели 6 часов**; `mark_model_failed/ok`.
-- `AI_MANAGER_BASE_URL` — любой OpenAI-compatible endpoint; `AI_MANAGER_API_KEY`.
+- `AI_MANAGER_BASE_URL` — любой OpenAI-compatible endpoint; ключ LLM — `DIAMOND_API` (`AI_MANAGER_API_KEY` — старое имя).
 - **Анти-абьюз:** проверка спама/мата отдельным мини-запросом, кулдауны, авто-закрытие тикета.
 - **Диск-предохранители:** `SESSION_MAX_FAILS`, дебаунс сообщений, блокировки на канал.
 - **Аналитика:** `ai_escalations`, `ai_manager_history`, `scripts/shop_analytics.py` → HTML.
@@ -972,14 +972,14 @@ pip install -r requirements.txt
 # ─── Основной бот ─────────────────────────────
 BOT_TOKEN=
 
-# ─── Consultant (опционально; нужны оба + API_KEY) ───
+# ─── Consultant (опционально; нужны оба + DIAMOND_API) ───
 AI_MANAGER_TOKEN=
-AI_MANAGER_API_KEY=
-AI_MANAGER_BASE_URL=
+DIAMOND_API=
+AI_MANAGER_BASE_URL=https://token-shop.online/v1
 
 # пулы моделей (comma-separated; пусто = дефолт из scripts/models.py)
-DIALOG_MODELS=
-OCR_MODELS=
+DIALOG_MODELS=deepseek-v4-flash
+OCR_MODELS=gemini-3.8-flash
 # VISION_MODELS=         # legacy
 # RECEIPT_VISION_MODEL=  # legacy
 
@@ -1002,7 +1002,7 @@ python main.py
 ```text
 📦 Каталог Автозаказа: 28 товаров
 ⏳ Запуск основного бота...
-⏳ Запуск Consultant...        # если заданы AI_MANAGER_TOKEN + AI_MANAGER_API_KEY
+⏳ Запуск Consultant...        # если заданы AI_MANAGER_TOKEN + DIAMOND_API
 ✅ Все боты отправлены на подключение. Ожидание событий...
 ```
 
@@ -1022,10 +1022,11 @@ python main.py
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ | — | токен основного Discord-бота |
 | `AI_MANAGER_TOKEN` | ▫️ | — | токен второго бота (Consultant) |
-| `AI_MANAGER_API_KEY` | ▫️ | — | ключ OpenAI-compatible API |
-| `AI_MANAGER_BASE_URL` | ▫️ | — | base URL `…/v1` |
-| `DIALOG_MODELS` | ▫️ | каталог провайдера | пул диалога, comma-separated |
-| `OCR_MODELS` | ▫️ | из `models.py` | пул чтения чеков |
+| `DIAMOND_API` | ▫️ | — | ключ LLM (OpenAI-compatible API) |
+| `AI_MANAGER_API_KEY` | ▫️ | — | старое имя ключа LLM, поддерживается |
+| `AI_MANAGER_BASE_URL` | ▫️ | `https://token-shop.online/v1` | base URL `…/v1` |
+| `DIALOG_MODELS` | ▫️ | `deepseek-v4-flash` | пул диалога, comma-separated |
+| `OCR_MODELS` | ▫️ | `gemini-3.8-flash` | пул чтения чеков |
 | `VISION_MODELS` | ▫️ | = `OCR_MODELS` | legacy-имя |
 | `RECEIPT_VISION_MODEL` | ▫️ | = `OCR_MODELS` | legacy-имя |
 | `TG_BOT_TOKEN` | ▫️ | — | токен Telegram-бота |
@@ -1149,7 +1150,7 @@ python scripts/shop_analytics.py --months 6 --out report.html
 
 <details>
 <summary><b>Это два отдельных бота?</b></summary>
-<br>Нет. Один процесс, два <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны два токена. Consultant запускается только если заданы <code>AI_MANAGER_TOKEN</code> + <code>AI_MANAGER_API_KEY</code>.
+<br>Нет. Один процесс, два <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны два токена. Consultant запускается только если заданы <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code>.
 </details>
 
 <details>
@@ -1179,7 +1180,7 @@ python scripts/shop_analytics.py --months 6 --out report.html
 
 <details>
 <summary><b>Какие модели поддерживаются?</b></summary>
-<br>Любой OpenAI-compatible провайдер через <code>AI_MANAGER_BASE_URL</code> + <code>AI_MANAGER_API_KEY</code>. Пулы — <code>DIALOG_MODELS</code>/<code>OCR_MODELS</code>, фолбэк, карантин. См. <code>scripts/README.md</code>.
+<br>Любой OpenAI-compatible провайдер через <code>AI_MANAGER_BASE_URL</code> + <code>DIAMOND_API</code>. Пулы — <code>DIALOG_MODELS</code>/<code>OCR_MODELS</code>, фолбэк, карантин. См. <code>scripts/README.md</code>.
 </details>
 
 ---

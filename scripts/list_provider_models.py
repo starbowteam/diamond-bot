@@ -6,7 +6,7 @@
 переименовали или нет доступа). Тогда бот на каждое сообщение сначала бьётся
 в неё, ждёт ответ и только потом идёт к рабочей — в логе это выглядит так:
 
-    WARNING | LLM google/gemini-2.0-flash-001: HTTP 404
+    WARNING | LLM deepseek-v4-flash: HTTP 404
 
 Использование (из корня проекта):
 
@@ -16,7 +16,8 @@
     python scripts/list_provider_models.py --probe --write-env
 
 Ключ и адрес берутся из env или из .env в корне проекта:
-    AI_MANAGER_API_KEY, AI_MANAGER_BASE_URL
+    DIAMOND_API, AI_MANAGER_BASE_URL
+    (старое имя ключа AI_MANAGER_API_KEY тоже поддерживается)
 """
 from __future__ import annotations
 
@@ -54,8 +55,8 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(ROOT / ".env")
 
-BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://api.zveno.ai/v1").rstrip("/")
-API_KEY = os.getenv("AI_MANAGER_API_KEY", "").strip()
+BASE_URL = os.getenv("AI_MANAGER_BASE_URL", "https://token-shop.online/v1").rstrip("/")
+API_KEY = (os.getenv("DIAMOND_API") or os.getenv("AI_MANAGER_API_KEY") or "").strip()
 
 from scripts.models import (  # noqa: E402
     ALL_MODELS,
@@ -125,7 +126,7 @@ async def probe_one(session: aiohttp.ClientSession, model: str, timeout: int,
 
 async def main_async(args: argparse.Namespace) -> int:
     if not API_KEY:
-        print("❌ Не задан AI_MANAGER_API_KEY (env или .env в корне проекта)")
+        print("❌ Не задан DIAMOND_API (или AI_MANAGER_API_KEY) в env или .env")
         return 2
 
     print(f"Провайдер: {BASE_URL}")
@@ -191,9 +192,10 @@ async def main_async(args: argparse.Namespace) -> int:
         print()
 
     if args.write_env and ok_models:
+        dialog_ok = [m for m in DIALOG_MODELS if m in ok_models]
         ocr_ok = [m for m in OCR_MODELS if m in ok_models]
         print("Готовые строки для .env (только рабочие модели):")
-        print("DIALOG_MODELS=" + ",".join(ok_models))
+        print("DIALOG_MODELS=" + ",".join(dialog_ok or DIALOG_MODELS))
         print("OCR_MODELS=" + ",".join(ocr_ok or OCR_MODELS))
         print()
 
