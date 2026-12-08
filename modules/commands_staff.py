@@ -62,26 +62,34 @@ def reload_promo_cache():
 class DCSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            disnake.SelectOption(label="・Начисление", description="Начисление валюты", emoji="<:__:1538399607699021895>", value="give"),
-            disnake.SelectOption(label="・Списать", description="Снятие валюты", emoji="<:minus:1538399627521429534>", value="take"),
-            disnake.SelectOption(label="・Покупки", description="Ручное управление покупками", emoji="<:cart:1538399645238165624>", value="purchases"),
+            disnake.SelectOption(label="Начислить", description="Начислить DC пользователю", emoji="<:__:1538399607699021895>", value="give"),
+            disnake.SelectOption(label="Снять", description="Списать DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
+            disnake.SelectOption(label="Установить скидку", description="Глобальная скидка на всё", value="system_discount_set"),
+            disnake.SelectOption(label="Убрать скидку", description="Глобальная скидка 0%", value="system_discount_off"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1,
                          options=options, custom_id="dc_select")
 
     async def callback(self, inter: disnake.MessageInteraction):
+        value = inter.data.values[0]
         await log_discord(
             title="💰 Выбор в панели экономики",
-            description=f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{inter.data.values[0]}`",
+            description=f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{value}`",
             color=0x00aaff
         )
-        value = inter.data.values[0]
+
+        if value == "system_discount_set":
+            from modules.system_discounts import SetSystemDiscountModal
+            return await inter.response.send_modal(SetSystemDiscountModal())
+
+        if value == "system_discount_off":
+            from modules.system_discounts import _apply_and_refresh
+            return await _apply_and_refresh(inter, 0, note="off")
+
         if value == "give":
             await inter.response.send_modal(GiveDcModal())
         elif value == "take":
             await inter.response.send_modal(TakeDcModal())
-        elif value == "purchases":
-            await inter.response.send_modal(ManagePurchasesModal())
 
 
 class DCView(disnake.ui.View):
@@ -91,13 +99,8 @@ class DCView(disnake.ui.View):
 
 
 def make_econ_panel_view():
-    """Единая панель: DC + экономика + системные скидки."""
-    from modules.econ_panel import EconPanelView
-    view = EconPanelView()
-    dc = DCView()
-    if dc.children:
-        view.add_item(dc.children[0])
-    return view
+    """Единая экономическая панель: ОДИН селект (начислить / снять / скидка)."""
+    return DCView()
 
 
 class GiveDcModal(Modal):

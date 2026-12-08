@@ -295,7 +295,8 @@ async def _send_panel(bot):
     except Exception:
         pass
 
-    await ch.send(embed=build_econ_embed(), view=EconPanelView())
+    from modules.commands_staff import make_econ_panel_view
+    await ch.send(embed=build_econ_embed(), view=make_econ_panel_view())
     logger.info("📊 Экономическая панель отправлена в стафф-канал")
 
 def init_econ_panel(bot):

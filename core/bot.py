@@ -589,8 +589,6 @@ async def on_ready():
         bot.add_view(ProfileCardView())
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
-        from modules.econ_panel import EconPanelView
-        bot.add_view(EconPanelView())
         bot.add_view(PromoView())
         bot.add_view(AdminView())
 
