@@ -2667,6 +2667,43 @@ async def _handle_receipt(channel, message, sess):
         await _process_receipt(channel, message, fresh)
 
 
+async def _notify_paid_receipt(channel, message, sess, data, tip: int = 0):
+    """Уведомление продавцу в TG: счёт выставлен, оплата пришла — можно выполнять."""
+    try:
+        from modules.tg_bot import format_ticket_notification, send_tg_notification
+    except Exception:
+        return
+
+    paid = int(data.get("amount") or sess.get("invoice_amount") or 0)
+    expected = int(sess.get("invoice_amount") or 0)
+    details = []
+    if tip:
+        details.append(f"чаевые: +{tip} ₽")
+    if expected and paid != expected:
+        details.append(f"по счёту: {expected} ₽")
+    items_detail = (sess.get("invoice_items_detail") or "").replace("\n", " · ").strip()
+    if items_detail:
+        details.append(items_detail[:300])
+
+    try:
+        await send_tg_notification(format_ticket_notification(
+            "paid",
+            user_name=(
+                getattr(message.author, "display_name", None)
+                or getattr(message.author, "name", "Клиент")
+            ),
+            channel_name=getattr(channel, "name", "") or "",
+            channel_id=getattr(channel, "id", 0),
+            guild_id=getattr(getattr(channel, "guild", None), "id", 0),
+            about=sess.get("invoice_items") or "Заказ",
+            details=" · ".join(details),
+            amount=paid,
+            order_id=sess.get("invoice_order_id") or "",
+        ))
+    except Exception as e:
+        ai_logger.warning(f"TG receipt notify: {e}")
+
+
 async def _process_receipt(channel, message, sess):
     expected = int(sess.get("invoice_amount") or 0)
     att = next((a for a in message.attachments if _media_kind(a)), None)
@@ -2706,6 +2743,7 @@ async def _process_receipt(channel, message, sess):
             + f"\n> **Файл:** `{att.filename}`",
             color=COLOR_GREEN,
         )
+        await _notify_paid_receipt(channel, message, sess, data, tip)
         await _auto_confirm_receipt(channel, message, sess, receipt_att=att, tip=tip)
         return
 

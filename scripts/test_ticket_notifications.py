@@ -56,6 +56,20 @@ class TicketNotificationTest(unittest.TestCase):
         self.assertIn("Diamond Coins", text)
         self.assertIn("Discord Nitro 1 Month", text)
 
+    def test_paid_receipt(self):
+        text = format_ticket_notification(
+            "paid",
+            user_name="Клиент",
+            channel_name="nitro-1-month",
+            about="Discord Nitro 1 Month",
+            details="чаевые: +50 ₽",
+            amount=500,
+            order_id="ORD-1",
+        )
+        self.assertIn("Оплата получена", text)
+        self.assertIn("можно выполнять", text)
+        self.assertIn("500 ₽", text)
+
     def test_html_is_escaped(self):
         text = format_ticket_notification(
             "real",

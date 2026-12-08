@@ -331,20 +331,6 @@ async def create_real_ticket(inter: disnake.MessageInteraction):
     asyncio.create_task(_send_ai_manager_greeting(ticket_channel.id, user.id))
 
     try:
-        tg_msg = format_ticket_notification(
-            "real",
-            user_name=user.display_name,
-            channel_name=ticket_channel.name,
-            channel_id=ticket_channel.id,
-            guild_id=guild.id,
-            about=getattr(ticket_channel, "topic", "") or "Оформление заказа за реальные деньги",
-            details=f"Категория: {getattr(cat, 'name', '')}",
-        )
-        await send_tg_notification(tg_msg)
-    except Exception as e:
-        logger.warning(f"TG notify err: {e}")
-
-    try:
         await inter.edit_original_response(content=f"> {user.mention}   ᶻ 𝘇 𐰁, тикет создан — {ticket_channel.mention}")
     except Exception:
         try:
