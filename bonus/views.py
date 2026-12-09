@@ -47,8 +47,6 @@ def build_panel_embeds():
 class BonusSelect(Select):
     def __init__(self):
         options = [
-            SelectOption(label="Акция дня", description="Скидка дня на товар — торопись",
-                         emoji=E_DEAL, value="deal"),
             SelectOption(label="Ежедневный подарок", description="Забери подарок в DC и возвращайся каждый день",
                          emoji="<:S21:1552381035092648026>", value="gift"),
             SelectOption(label="Мои рефералы", description="Приглашай друзей — получай DC",
@@ -303,3 +301,125 @@ class DealView(View):
 class DealNoDealView(View):
     def __init__(self):
         super().__init__(timeout=300)
+
+
+class DealDMView(View):
+    """Покупка акции дня прямо из ЛС. Работает после рестарта (persistent)."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @disnake.ui.button(
+        label="Купить акционный товар",
+        style=ButtonStyle.secondary,
+        emoji=E_SHOP,
+        custom_id="bonus_deal_dm:buy",
+    )
+    async def buy(self, _button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        try:
+            await inter.response.defer()
+        except Exception:
+            pass
+
+        from modules.systems import refresh_daily_deal
+
+        deal = refresh_daily_deal()
+        if not deal:
+            await inter.followup.send("❌ Акция сейчас недоступна. Загляни позже.")
+            return
+
+        item = deal.get("item_data", {})
+        cat_key = deal.get("cat_key", "")
+        item_key = deal.get("item_key", "")
+        price = int(deal.get("new_price", 0) or 0)
+        name = item.get("name", "—")
+        role_id = item.get("role_id")
+
+        guild = inter.bot.get_guild(int(bcore.CONFIG["GUILD_ID"]))
+        if not guild:
+            await inter.followup.send("❌ Сервер недоступен. Попробуй позже.")
+            return
+
+        member = guild.get_member(inter.author.id)
+        if not member:
+            try:
+                member = await guild.fetch_member(inter.author.id)
+            except Exception:
+                member = None
+        if not member:
+            await inter.followup.send("❌ Не вижу тебя на сервере. Зайди на сервер и попробуй снова.")
+            return
+
+        if role_id:
+            try:
+                if member.get_role(int(role_id)):
+                    await inter.followup.send(f"⛔ Роль «{name}» уже у тебя на аккаунте.")
+                    return
+            except Exception:
+                pass
+
+        balance = await get_user_balance(inter.author.id)
+        if balance < price:
+            await inter.followup.send(f"❌ Недостаточно DC. Нужно {price}, у тебя {balance}.")
+            return
+
+        ok = await remove_dc(inter.author.id, price, f"Акция дня (DM): {name}")
+        if not ok:
+            await inter.followup.send("❌ Ошибка списания")
+            return
+
+        kind = "inventory"
+        role_name = ""
+        if cat_key == "roles" and role_id:
+            kind = "role"
+            try:
+                role = guild.get_role(int(role_id))
+                if role and role not in member.roles:
+                    await member.add_roles(role, reason=f"Акция дня (DM): {name}")
+                role_name = role.name if role else name
+            except Exception as e:
+                logger.warning(f"deal DM auto role: {e}")
+        elif item.get("boost_type"):
+            kind = "boost"
+            try:
+                from core.utils import activate_item
+
+                activate_item(
+                    user_id=inter.author.id,
+                    item_key=item_key,
+                    item_type=cat_key,
+                    value=float(item.get("value", 0) or 0),
+                    duration_hours=int(item.get("duration_hours", 0) or 0),
+                    uses=int(item.get("uses", -1)),
+                )
+            except Exception as e:
+                logger.warning(f"deal DM boost: {e}")
+        else:
+            await add_purchase(inter.author.id, cat_key, name)
+
+        try:
+            await bcore.log_discord(
+                title="🛒 Покупка по акции дня (ЛС)",
+                description=(
+                    f"> **Юзер:** {member.mention}\n"
+                    f"> **Товар:** {name}\n"
+                    f"> **Цена:** {price} DC\n"
+                    f"> **Тип:** {kind}"
+                ),
+                color=0x00aaff,
+                channel_id=bcore.CONFIG["LOG_TICKET_CHANNEL_ID"],
+            )
+        except Exception:
+            pass
+
+        outcome = {"kind": kind, "name": name, "price": price, "role_name": role_name}
+        try:
+            buf = await asyncio.to_thread(brender.render_deal_success, inter.author.id, deal, outcome)
+            fname = f"bonus_deal_ok_{inter.author.id}.png"
+            file = disnake.File(buf, filename=fname)
+            e = disnake.Embed(color=6776679)
+            e.set_image(url=f"attachment://{fname}")
+            await inter.followup.send(embeds=[e], file=file)
+        except Exception as e:
+            logger.exception(f"deal DM success render: {e}")
+            await inter.followup.send(f"✅ Куплено! {name} · {price} DC")

@@ -57,7 +57,6 @@ class UniversalShopSelect(Select):
                 options.append(SelectOption(
                     label=c["label"], description=desc, value=f"cat:{key}", emoji=CATEGORY_EMOJI.get(key),
                 ))
-            options.append(SelectOption(label="Акция дня", description="Скидка дня на товар", value="deal", emoji=E_FIRE))
             options.append(SelectOption(label="Мои покупки", description="Товары, ожидающие оформления", value="my_purchases", emoji=E_BAG))
             options.append(SelectOption(label="История покупок", description="Последние потраченные DC", value="history", emoji=E_HISTORY))
 

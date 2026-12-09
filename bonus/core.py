@@ -400,6 +400,25 @@ DEAL_ANNOUNCE_IMG = (
     "hm=dd55fad952e7ac7ed7f8e7e0fe83c6a54ade54875442eb22ebf38a271af5e336&"
 )
 
+
+def build_deal_dm_embed(deal: dict) -> disnake.Embed:
+    item = (deal or {}).get("item_data", {})
+    name = item.get("name", "—")
+    original = int((deal or {}).get("original_price", 0) or 0)
+    new_price = int((deal or {}).get("new_price", 0) or 0)
+    embed = disnake.Embed(
+        title="Новая скидка на товар!",
+        description=(
+            f"> Сейчас проходит скидка на товар - **{name}**.\n"
+            f"Цена по скидке - **{new_price} DC**. Цена без скидки - **{original} DC**.\n\n"
+            f"Хочешь купить? Жми на кнопку ниже!\n\n"
+            f"`Следующее обновление акции через день!`"
+        ),
+        color=6776679,
+    )
+    embed.set_image(url=DEAL_ANNOUNCE_IMG)
+    return embed
+
 def _load_announce_state() -> dict:
     return load_json(DEAL_ANNOUNCE_STATE, {"slot": 0, "message_id": 0})
 
@@ -433,20 +452,10 @@ async def announce_deal_change(bot, deal: dict):
         logger.info(f"🔥 Анонс акции: слот {slot} — товара нет")
         return
 
-    item = deal.get("item_data", {})
-    name = item.get("name", "—")
+    from bonus.views import DealDMView
 
-    # Новый исправленный текст
-    embed = disnake.Embed(
-        title="Новая скидка на товар!",
-        description=(
-            f"> Сейчас проходит скидка на товар - **{name}**.\n"
-            f"> Хочешь узнать о скидке больше? Перейди в <#{BONUS_CHANNEL_ID}>.\n\n"
-            f"`Следующее обновление акции через день!`"
-        ),
-        color=6776679,
-    )
-    embed.set_image(url=DEAL_ANNOUNCE_IMG)
+    embed = build_deal_dm_embed(deal)
+    view = DealDMView()
 
     # Рассылка в ЛС только тем, у кого есть роль Club
     guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
@@ -459,14 +468,14 @@ async def announce_deal_change(bot, deal: dict):
                 if member.bot:
                     continue
                 try:
-                    await member.send(embed=embed)
+                    await member.send(embed=embed, view=view)
                     success_count += 1
                     await asyncio.sleep(1.0) # Задержка, чтобы Discord не выдал Rate Limit
                 except disnake.Forbidden:
                     pass # У пользователя закрыты ЛС
                 except Exception as e:
                     logger.warning(f"Ошибка отправки ЛС {member.id}: {e}")
-            
+
             logger.info(f"🔥 Рассылка акции дня завершена. Отправлено: {success_count} чел.")
 
     state["slot"] = slot

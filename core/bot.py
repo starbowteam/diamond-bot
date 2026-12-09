@@ -577,6 +577,7 @@ async def on_ready():
             TarologyView,
             DCView, AdminView,
         )
+        from bonus.views import DealDMView
 
         bot.add_view(TicketPanelView())
         bot.add_view(TicketPaidView())
@@ -591,6 +592,7 @@ async def on_ready():
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
         bot.add_view(AdminView())
+        bot.add_view(DealDMView())
 
         bot.loop.create_task(send_tarology_panel())
         bot.loop.create_task(send_ticket_panel())
