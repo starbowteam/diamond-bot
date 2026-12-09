@@ -56,6 +56,7 @@ class DCSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="Снять", description="Списать DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
             disnake.SelectOption(label="Установить скидку", description="Глобальная скидка на всё", value="system_discount_set"),
             disnake.SelectOption(label="Убрать скидку", description="Глобальная скидка 0%", value="system_discount_off"),
+            disnake.SelectOption(label="Тест акции дня (в ЛС)", description="Отправить акционное сообщение с кнопкой себе в ЛС", emoji="<:skidka:1540819242625146961>", value="deal_test_dm"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1,
                          options=options, custom_id="dc_select")
@@ -75,6 +76,25 @@ class DCSelect(disnake.ui.StringSelect):
         if value == "system_discount_off":
             from modules.system_discounts import _apply_and_refresh
             return await _apply_and_refresh(inter, 0, note="off")
+
+        if value == "deal_test_dm":
+            from modules.systems import refresh_daily_deal
+            from bonus.core import build_deal_dm_embed
+            from bonus.views import DealDMView
+
+            deal = refresh_daily_deal()
+            if not deal:
+                return await inter.response.send_message("❌ Акция дня сейчас не сформирована.", ephemeral=True)
+            try:
+                await inter.author.send(embed=build_deal_dm_embed(deal), view=DealDMView())
+                await inter.response.send_message("✅ Тестовая акция отправлена тебе в ЛС.", ephemeral=True)
+            except Exception as e:
+                logger.warning(f"deal_test_dm: {e}")
+                return await inter.response.send_message(
+                    "❌ Не смог отправить в ЛС. Открой личные сообщения и попробуй снова.",
+                    ephemeral=True,
+                )
+            return
 
         if value == "give":
             await inter.response.send_modal(GiveDcModal())
