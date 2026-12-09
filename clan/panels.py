@@ -464,7 +464,7 @@ class ClanGamesView(View):
             await inter.response.send_message(embeds=embeds, ephemeral=True)
 
     @disnake.ui.button(
-        label="  Игровые автоматы",
+        label="    Игровые автоматы",
         style=ButtonStyle.gray,
         custom_id="clan_games:slots",
         emoji=EMOJI_SLOTS
