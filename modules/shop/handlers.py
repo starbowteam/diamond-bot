@@ -1020,7 +1020,7 @@ async def goto_success(inter, user_id: int,
         ]
         outcome["left_blocks"] = [
             {"label": "Выпало", "value": name, "icon": shop_render.I_GIFT, "color": shop_render.PURPLE},
-            {"label": "Цена бокса", "value": f"{price} DC", "icon": shop_render.I_COINS, "color": shop_render.GOLD},
+            {"label": "Цена бокса", "value": f"{price} DC", "icon": shop_render.I_COINS, "color": shop_render.SILVER},
         ]
 
     buf = shop_render.render_success(
