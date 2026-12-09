@@ -157,8 +157,9 @@ class ProfileCardView(View):
         except Exception:
             pass
 
-        purchases = await get_user_purchases(inter.author.id, only_unused=True)
-        filtered = [p for p in purchases if p.get("type") != "discounts"]
+        purchases = await get_user_purchases(inter.author.id, only_unused=False)
+        # Показываем все покупки (включая скидки/one-time), чтобы было видно куплено/использовано
+        filtered = list(purchases)
 
         try:
             from modules.dc import get_user_balance

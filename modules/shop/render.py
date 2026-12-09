@@ -647,24 +647,31 @@ def _draw_operation_row(d, img, x, y, w, h, op):
 
 
 def _draw_purchase_row(d, img, x, y, w, h, p):
+    used = bool(p.get("used"))
     d.rounded_rectangle((x, y, x + w, y + h), radius=14,
-                        fill=INNER_BG + (255,),
-                        outline=INNER_BRD + (255,), width=2)
+                        fill=((18, 18, 20, 255) if used else INNER_BG + (255,)),
+                        outline=((70, 50, 50, 255) if used else INNER_BRD + (255,)), width=2)
 
     icon_size = 52
     ib_x = x + 22
     ib_y = y + (h - icon_size) // 2
+    icon_color = (145, 145, 150) if used else SILVER
     _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                SILVER, alpha=32, radius=13)
+                icon_color, alpha=20 if used else 32, radius=13)
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
-               I_TICKET, 24, SILVER)
+               I_TICKET, 24, icon_color)
 
     ptype = p.get("type", "—")
     pval = p.get("value", "—")
     tx = ib_x + icon_size + 18
     max_w = w - (tx - x) - 260
     name_shown = _ellipsis(d, pval, _font(21), max_w)
-    d.text((tx, y + h // 2 - 20), name_shown, font=_font(21), fill=TEXT)
+    name_fill = DIM if used else TEXT
+    d.text((tx, y + h // 2 - 20), name_shown, font=_font(21), fill=name_fill)
+    if used:
+        nw = _tw(d, name_shown, _font(21))
+        ly = y + h // 2 - 20 + 14
+        d.line((tx, ly, tx + nw, ly), fill=(150, 90, 90), width=2)
 
     try:
         from datetime import datetime, timezone
@@ -672,18 +679,27 @@ def _draw_purchase_row(d, img, x, y, w, h, p):
         date_str = dt.strftime("%d.%m.%Y · %H:%M")
     except Exception:
         date_str = "—"
-    d.text((tx, y + h // 2 + 8), f"{ptype.upper()} · {date_str}",
-           font=_font(14), fill=DIM)
+    suffix = " · ИСПОЛЬЗОВАН" if used else ""
+    d.text((tx, y + h // 2 + 8), f"{ptype.upper()} · {date_str}{suffix}",
+           font=_font(14), fill=(180, 110, 110) if used else DIM)
 
-    badge_text = "ОФОРМИТЬ ТИКЕТ"
+    badge_text = "ИСПОЛЬЗОВАН" if used else "АКТИВЕН"
     bf = _font(14)
     btw = _tw(d, badge_text, bf)
     bx = x + w - 26 - btw - 32
     by = y + h // 2 - 17
+    if used:
+        bfill = (60, 35, 35, 255)
+        bout = (180, 90, 90, 170)
+        btxt = (235, 140, 140)
+    else:
+        bfill = GREEN_BG + (255,)
+        bout = GREEN + (170,)
+        btxt = GREEN
     d.rounded_rectangle((bx, by, bx + btw + 32, by + 34),
-                        radius=8, fill=GREEN_BG + (255,),
-                        outline=GREEN + (170,), width=2)
-    d.text((bx + 16, by + 10), badge_text, font=bf, fill=GREEN)
+                        radius=8, fill=bfill,
+                        outline=bout, width=2)
+    d.text((bx + 16, by + 10), badge_text, font=bf, fill=btxt)
 
 
 def render_categories(user_id, balance, total_spent, categories, total_items=0):

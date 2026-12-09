@@ -539,9 +539,15 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
 
 
 def _draw_inv_tile(d, img, x, y, w, h, p: Dict):
+    used = bool(p.get("used"))
+    border = INNER_BRD
+    fill = INNER_BG
+    if used:
+        border = (70, 50, 50)
+        fill = (18, 18, 20)
     d.rounded_rectangle((x, y, x + w, y + h), radius=16,
-                        fill=INNER_BG + (255,),
-                        outline=INNER_BRD + (255,), width=2)
+                        fill=fill + (255,),
+                        outline=border + (255,), width=2)
 
     pad = 18
     ptype = p.get("type", "—")
@@ -559,13 +565,15 @@ def _draw_inv_tile(d, img, x, y, w, h, p: Dict):
     elif ptype == "roles":   color = PURPLE
     elif ptype == "discounts": color = GREEN
     elif ptype == "boosts":  color = BLUE
+    if used:
+        color = (140, 140, 145)
 
     icon_code = TYPE_FA.get(ptype, I_CUBE)
 
     _gradient_box(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                  color, color, alpha=35, radius=13)
+                  color, color, alpha=25 if used else 35, radius=13)
     d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                        radius=13, outline=color + (140,), width=2)
+                        radius=13, outline=color + (110 if used else 140,), width=2)
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
                icon_code, 24, color)
 
@@ -574,19 +582,25 @@ def _draw_inv_tile(d, img, x, y, w, h, p: Dict):
     name_w = w - (name_x - x) - pad
     name_font = _font(18)
     name_shown = _ellipsis(d, pvalue, name_font, name_w)
-    d.text((name_x, ib_y + 2), name_shown, font=name_font, fill=TEXT)
+    name_color = DIM if used else TEXT
+    d.text((name_x, ib_y + 2), name_shown, font=name_font, fill=name_color)
+    if used:
+        # зачёркивание
+        nw = _tw(d, name_shown, name_font)
+        ly = ib_y + 2 + 12
+        d.line((name_x, ly, name_x + nw, ly), fill=(150, 90, 90), width=2)
 
     # Тип капсом
-    type_str = ptype.upper()
-    d.text((name_x, ib_y + 28), type_str, font=_font(11), fill=MUTED)
+    type_str = ptype.upper() + (" · ИСПОЛЬЗОВАНО" if used else "")
+    d.text((name_x, ib_y + 28), type_str, font=_font(11), fill=(180, 110, 110) if used else MUTED)
 
     # Описание
     desc_y = ib_y + icon_size + 14
     desc_font = _font(12)
-    desc_text = _inv_desc_by_type(ptype, pvalue)
+    desc_text = "Этот товар уже использован." if used else _inv_desc_by_type(ptype, pvalue)
     desc_lines = _wrap(d, desc_text, desc_font, w - pad * 2, max_lines=3)
     for i, line in enumerate(desc_lines):
-        d.text((x + pad, desc_y + i * 17), line, font=desc_font, fill=MUTED)
+        d.text((x + pad, desc_y + i * 17), line, font=desc_font, fill=DIM if used else MUTED)
 
     # Футер: дата + бейдж
     foot_y = y + h - 44
@@ -601,16 +615,24 @@ def _draw_inv_tile(d, img, x, y, w, h, p: Dict):
         date_str = "—"
     d.text((x + pad, foot_y + 6), date_str, font=_font(12), fill=DIM)
 
-    badge_text = "ОФОРМИТЬ"
+    badge_text = "ИСПОЛЬЗОВАН" if used else "ОФОРМИТЬ"
     bf = _font(11)
     btw = _tw(d, badge_text, bf)
     bpad = 12
     bx = x + w - pad - btw - bpad * 2
     by = foot_y + 2
+    if used:
+        bfill = (60, 35, 35, 255)
+        boutline = (180, 90, 90, 170)
+        btxt = (235, 140, 140)
+    else:
+        bfill = GREEN_BG + (255,)
+        boutline = GREEN + (170,)
+        btxt = GREEN
     d.rounded_rectangle((bx, by, bx + btw + bpad * 2, by + 26),
-                        radius=7, fill=GREEN_BG + (255,),
-                        outline=GREEN + (170,), width=1)
-    d.text((bx + bpad, by + 7), badge_text, font=bf, fill=GREEN)
+                        radius=7, fill=bfill,
+                        outline=boutline, width=1)
+    d.text((bx + bpad, by + 7), badge_text, font=bf, fill=btxt)
 
 
 def _inv_desc_by_type(ptype: str, name: str) -> str:

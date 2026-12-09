@@ -179,11 +179,12 @@ def _get_categories_list() -> List[Dict]:
     return result
 
 
-def _get_items_for_category(cat_key: str, member: Optional[disnake.Member] = None) -> List[Dict]:
+def _get_items_for_category(cat_key: str, member: Optional[disnake.Member] = None, purchased_names: Optional[set] = None) -> List[Dict]:
     catalog = load_shop_catalog()
     cat = catalog.get(cat_key, {})
     items = cat.get("items", {})
     result = []
+    purchased_names = purchased_names or set()
     for key, it in items.items():
         name = _strip_emoji(it.get("name", key))
         desc = it.get("description", "") or ""
@@ -197,6 +198,9 @@ def _get_items_for_category(cat_key: str, member: Optional[disnake.Member] = Non
                 owned = member.get_role(int(role_id)) is not None
             except Exception:
                 owned = False
+        # one-time товар: если уже покупался (даже использован) — показываем как купленный/недоступный
+        if (not owned) and it.get("one_time") and name in purchased_names:
+            owned = True
 
         result.append({
             "key": key,
@@ -427,7 +431,13 @@ async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: i
         return await inter.response.send_message("Категория не найдена.", ephemeral=True)
     
     cat_label = _strip_emoji(_LABEL_OVERRIDES.get(cat_key, cat.get("label", cat_key)))
-    all_items = _get_items_for_category(cat_key, member)
+    purchased_names = set()
+    try:
+        all_p = await get_user_purchases(user_id, only_unused=False)
+        purchased_names = {str(pp.get("value")) for pp in all_p if str(pp.get("type")) == cat_key}
+    except Exception:
+        purchased_names = set()
+    all_items = _get_items_for_category(cat_key, member, purchased_names=purchased_names)
 
     owned_count = sum(1 for it in all_items if it.get("owned"))
     available_count = len(all_items) - owned_count
@@ -484,6 +494,12 @@ async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key:
             owned = member.get_role(int(role_id)) is not None
         except Exception:
             owned = False
+    if (not owned) and item.get("one_time"):
+        try:
+            all_p = await get_user_purchases(user_id, only_unused=False)
+            owned = any(str(pp.get("type")) == cat_key and str(pp.get("value")) == name for pp in all_p)
+        except Exception:
+            pass
 
     item_view = {
         "name": name,
@@ -515,8 +531,8 @@ async def goto_purchases(inter: disnake.MessageInteraction):
     user_id = inter.author.id
     balance = await get_user_balance(user_id)
     total_spent = _get_total_spent(user_id)
-    purchases = await get_user_purchases(user_id, only_unused=True)
-    filtered = [p for p in purchases if p.get("type") != "discounts"]
+    purchases = await get_user_purchases(user_id, only_unused=False)
+    filtered = list(purchases)
 
     buf = shop_render.render_purchases(
         user_id=user_id,
