@@ -220,6 +220,10 @@ class DealView(View):
         except Exception:
             pass
 
+        slot = bcore.current_deal_slot()
+        if bcore.has_bought_deal(inter.author.id, slot):
+            return await inter.followup.send("⛔ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
+
         item = self.deal.get("item_data", {})
         cat_key = self.deal.get("cat_key", "")
         item_key = self.deal.get("item_key", "")
@@ -241,8 +245,12 @@ class DealView(View):
         if balance < price:
             return await inter.followup.send(f"❌ Недостаточно DC. Нужно {price}, у тебя {balance}.", ephemeral=True)
 
+        if not bcore.try_mark_deal_bought(inter.author.id, slot, item_key):
+            return await inter.followup.send("⛔ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
+
         ok = await remove_dc(inter.author.id, price, f"Акция дня: {name}")
         if not ok:
+            bcore.unmark_deal_bought(inter.author.id, slot)
             return await inter.followup.send("❌ Ошибка списания", ephemeral=True)
 
         kind = "inventory"
@@ -310,7 +318,7 @@ class DealDMView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label="Купить акционный товар",
+        label=_btn_pad("Купить акционный товар", 46),
         style=ButtonStyle.secondary,
         emoji=E_SHOP,
         custom_id="bonus_deal_dm:buy",
@@ -326,6 +334,11 @@ class DealDMView(View):
         deal = refresh_daily_deal()
         if not deal:
             await inter.followup.send("❌ Акция сейчас недоступна. Загляни позже.")
+            return
+
+        slot = bcore.current_deal_slot()
+        if bcore.has_bought_deal(inter.author.id, slot):
+            await inter.followup.send("⛔ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.")
             return
 
         item = deal.get("item_data", {})
@@ -363,8 +376,13 @@ class DealDMView(View):
             await inter.followup.send(f"❌ Недостаточно DC. Нужно {price}, у тебя {balance}.")
             return
 
+        if not bcore.try_mark_deal_bought(inter.author.id, slot, item_key):
+            await inter.followup.send("⛔ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.")
+            return
+
         ok = await remove_dc(inter.author.id, price, f"Акция дня (DM): {name}")
         if not ok:
+            bcore.unmark_deal_bought(inter.author.id, slot)
             await inter.followup.send("❌ Ошибка списания")
             return
 

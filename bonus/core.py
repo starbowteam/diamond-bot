@@ -48,6 +48,13 @@ def init_bonus_tables():
         invite_url  TEXT,
         created_at  INTEGER
     );
+    CREATE TABLE IF NOT EXISTS deal_purchases (
+        user_id      INTEGER NOT NULL,
+        slot         INTEGER NOT NULL,
+        item_key     TEXT,
+        purchased_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, slot)
+    );
     """)
     db.commit()
 
@@ -418,6 +425,48 @@ def build_deal_dm_embed(deal: dict) -> disnake.Embed:
     )
     embed.set_image(url=DEAL_ANNOUNCE_IMG)
     return embed
+
+def current_deal_slot() -> int:
+    return int(time.time() // DEAL_SLOT_SECONDS)
+
+
+def has_bought_deal(user_id: int, slot: int) -> bool:
+    try:
+        row = cur.execute(
+            "SELECT 1 FROM deal_purchases WHERE user_id=? AND slot=?",
+            (int(user_id), int(slot)),
+        ).fetchone()
+        return bool(row)
+    except Exception:
+        return False
+
+
+def try_mark_deal_bought(user_id: int, slot: int, item_key: str = "") -> bool:
+    """Резервирует покупку акции за слот. False = уже куплено в этом слоте."""
+    try:
+        cur.execute(
+            "INSERT OR IGNORE INTO deal_purchases (user_id, slot, item_key, purchased_at) VALUES (?, ?, ?, ?)",
+            (int(user_id), int(slot), str(item_key or ""), int(time.time())),
+        )
+        inserted = cur.rowcount > 0
+        db.commit()
+        return inserted
+    except Exception as e:
+        logger.warning(f"try_mark_deal_bought: {e}")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return False
+
+
+def unmark_deal_bought(user_id: int, slot: int) -> None:
+    try:
+        cur.execute("DELETE FROM deal_purchases WHERE user_id=? AND slot=?", (int(user_id), int(slot)))
+        db.commit()
+    except Exception:
+        pass
+
 
 def _load_announce_state() -> dict:
     return load_json(DEAL_ANNOUNCE_STATE, {"slot": 0, "message_id": 0})
