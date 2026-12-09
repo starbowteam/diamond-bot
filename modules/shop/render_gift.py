@@ -670,25 +670,20 @@ def render_daily_gift(
             "value": "Кулдаун активен",
         }
 
-    series_days = int(
-        result.get("streak")
-        or result.get("next_streak")
-        or daily_count
-        or 0
-    )
+    reward_name = str(result.get("reward_display") or result.get("reward_name") or "—")
     blocks = [
         status_block,
         {
             "color": SILVER,
             "icon": I_GIFT,
-            "label": "Серия",
-            "value": f"{series_days} дн." if series_days else "1-й день",
+            "label": "Приз",
+            "value": reward_name if (ok and reward_name != "—") else "???",
         },
         {
             "color": PURPLE,
             "icon": I_BOX,
-            "label": "Всего получено",
-            "value": f"{_fmt(daily_total)} DC" if daily_total else "—",
+            "label": "Можно",
+            "value": "раз в 24ч",
         },
     ]
 
@@ -734,23 +729,12 @@ def render_daily_gift(
         img, d, (rx1, next_y1, rx2, next_y2),
         ok, next_ts, hours, minutes,
     )
-    # Показываем не только текущую серию, но и сколько начислится.
-    streak_now = int(result.get("streak") or 0)
     if ok:
-        extra_bonus = int(result.get("extra_bonus") or 0)
-        base_amount = int(result.get("base_amount") or max(int(amount) - extra_bonus, 0))
-        hint_text = (
-            f"Серия {streak_now} · доп +{extra_bonus} · всего +{int(amount)} DC"
-        )
+        prize = str(result.get("reward_display") or result.get("reward_name") or "подарок")
+        extra = f" (замена дубля: {result.get('fallback_from')})" if result.get("fallback_from") else ""
+        hint_text = f"Выпало: {prize}{extra}. Следующая попытка через 24 часа."
     else:
-        next_extra = int(result.get("next_extra_bonus") or 0)
-        next_min = int(result.get("next_min_amount") or 40 + next_extra)
-        next_max = int(result.get("next_max_amount") or 100 + next_extra)
-        current_streak = int(result.get("streak") or 0)
-        projected_streak = int(result.get("next_streak") or (current_streak + 1 if current_streak else 1))
-        hint_text = (
-            f"Серия {current_streak}→{projected_streak} · доп +{next_extra} · +{next_min}..{next_max} DC"
-        )
+        hint_text = "Можно получить 10–120 DC, скидку 2–5%, аватарку, баннер или рекламу без пинга."
     _draw_hint(
         img, d, (rx1, hint_y1, rx2, hint_y2),
         hint_text,
@@ -760,7 +744,7 @@ def render_daily_gift(
     from datetime import datetime as _dt
     now_msk = _dt.now(timezone(timedelta(hours=3)))
     stamp = now_msk.strftime("%d.%m.%Y %H:%M")
-    _draw_footer(d, f"Ежедневный подарок · данные на {stamp} МСК", "подарок дня")
+    _draw_footer(d, f"Ежедневный подарок · данные на {stamp} МСК", "1 раз в 24ч")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")

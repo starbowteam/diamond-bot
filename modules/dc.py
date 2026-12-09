@@ -351,59 +351,19 @@ async def daily_activity_payout():
 # ЕЖЕДНЕВНЫЙ ПОДАРОК
 # ============================================================
 DAILY_GIFT_ITEM_KEY = "daily_gift"
-DAILY_GIFT_MIN = 40
-DAILY_GIFT_MAX = 100
 DAILY_GIFT_COOLDOWN_HOURS = 24
 DAILY_GIFT_COOLDOWN_SECONDS = DAILY_GIFT_COOLDOWN_HOURS * 3600
-DAILY_GIFT_STREAK_STEP = 5
-DAILY_GIFT_STREAK_MAX_BONUS = 50
 
-DAILY_GIFT_STREAK_TABLE = "daily_gift_streaks"
-
-
-def _ensure_daily_gift_streak_table():
-    cur.execute(
-        f"""
-        CREATE TABLE IF NOT EXISTS {DAILY_GIFT_STREAK_TABLE} (
-            user_id INTEGER PRIMARY KEY,
-            streak INTEGER NOT NULL DEFAULT 0,
-            last_claim_ts INTEGER NOT NULL DEFAULT 0,
-            total_days INTEGER NOT NULL DEFAULT 0
-        )
-        """
-    )
-    db.commit()
-
-
-def _read_daily_gift_streak(user_id: int) -> dict:
-    _ensure_daily_gift_streak_table()
-    row = cur.execute(
-        f"SELECT user_id, streak, last_claim_ts, total_days FROM {DAILY_GIFT_STREAK_TABLE} WHERE user_id=?",
-        (user_id,),
-    ).fetchone()
-    if not row:
-        return {"streak": 0, "last_claim_ts": 0, "total_days": 0}
-    return {
-        "streak": int(row["streak"] or 0),
-        "last_claim_ts": int(row["last_claim_ts"] or 0),
-        "total_days": int(row["total_days"] or 0),
-    }
-
-
-def _daily_gift_streak_extra(streak: int) -> int:
-    """Дополнительный бонус за серию: +5 DC за каждый предыдущий день, кап +50."""
-    return min(max(streak - 1, 0) * DAILY_GIFT_STREAK_STEP, DAILY_GIFT_STREAK_MAX_BONUS)
-
-
-def _daily_gift_projected_streak(last_claim_ts: int, now: int, current_streak: int) -> int:
-    if last_claim_ts <= 0:
-        return 1
-    elapsed = max(now - last_claim_ts, 0)
-    if elapsed < DAILY_GIFT_COOLDOWN_SECONDS:
-        return max(current_streak, 1)
-    if elapsed < DAILY_GIFT_COOLDOWN_SECONDS * 2:
-        return max(current_streak, 0) + 1
-    return 1
+DAILY_GIFT_POOL = [
+    {"kind": "dc", "weight": 55, "min": 10, "max": 120, "name": "Diamond Coins"},
+    {"kind": "discount", "weight": 5, "value": "2", "name": "Скидка 2%"},
+    {"kind": "discount", "weight": 5, "value": "3", "name": "Скидка 3%"},
+    {"kind": "discount", "weight": 5, "value": "4", "name": "Скидка 4%"},
+    {"kind": "discount", "weight": 5, "value": "5", "name": "Скидка 5%"},
+    {"kind": "purchase", "weight": 9, "cat": "design", "value": "Аватарка", "name": "Аватарка"},
+    {"kind": "purchase", "weight": 8, "cat": "design", "value": "Баннер", "name": "Баннер"},
+    {"kind": "purchase", "weight": 8, "cat": "ads_24h", "value": "Реклама без пинга (24ч)", "name": "Реклама без пинга (24ч)"},
+]
 
 
 def get_daily_gift_status(user_id: int) -> dict:
@@ -413,77 +373,117 @@ def get_daily_gift_status(user_id: int) -> dict:
     return {"ready": False, "next_ts": item["expires_at"]}
 
 
+def _pick_daily_gift_reward() -> dict:
+    total = sum(int(x.get("weight", 0)) for x in DAILY_GIFT_POOL)
+    roll = random.uniform(0, total)
+    upto = 0.0
+    for prize in DAILY_GIFT_POOL:
+        upto += float(prize.get("weight", 0))
+        if roll <= upto:
+            chosen = dict(prize)
+            break
+    else:
+        chosen = dict(DAILY_GIFT_POOL[0])
+
+    if chosen["kind"] == "dc":
+        amount = random.randint(int(chosen["min"]), int(chosen["max"]))
+        return {
+            "kind": "dc",
+            "amount": amount,
+            "name": f"{amount} DC",
+            "display": f"+{amount} DC",
+        }
+    if chosen["kind"] == "discount":
+        pct = str(chosen["value"])
+        return {
+            "kind": "discount",
+            "amount": 0,
+            "discount_percent": int(pct),
+            "cat": "discounts",
+            "value": f"Скидка {pct}%",
+            "name": f"Скидка {pct}%",
+            "display": f"Скидка {pct}%",
+        }
+    return {
+        "kind": "purchase",
+        "amount": 0,
+        "cat": str(chosen["cat"]),
+        "value": str(chosen["value"]),
+        "name": str(chosen["name"]),
+        "display": str(chosen["name"]),
+    }
+
+
+async def _grant_daily_gift_reward(user_id: int, reward: dict) -> dict:
+    """Выдаёт приз. Если такой же неиспользованный purchase уже есть — даёт DC fallback."""
+    kind = reward.get("kind")
+    if kind == "dc":
+        amount = int(reward.get("amount") or 0)
+        await add_dc(user_id, amount, "Ежедневный подарок", notify=False, log=False, to_clan_pool=True)
+        return reward
+
+    cat = str(reward.get("cat") or "")
+    value = str(reward.get("value") or reward.get("name") or "")
+    purchases = await get_user_purchases(user_id, only_unused=True)
+    already = any(p.get("type") == cat and str(p.get("value")) == value and not p.get("used") for p in purchases)
+    if already:
+        amount = random.randint(10, 120)
+        await add_dc(user_id, amount, "Ежедневный подарок (замена дубля)", notify=False, log=False, to_clan_pool=True)
+        return {
+            "kind": "dc",
+            "amount": amount,
+            "name": f"{amount} DC",
+            "display": f"+{amount} DC",
+            "fallback_from": reward.get("name"),
+        }
+
+    await add_purchase(user_id, cat, value)
+    out = dict(reward)
+    out["amount"] = 0
+    return out
+
+
 async def claim_daily_gift(user_id: int) -> dict:
     status = get_daily_gift_status(user_id)
     now = int(time.time())
-    streak_row = _read_daily_gift_streak(user_id)
-    current_streak = int(streak_row.get("streak") or 0)
-    last_claim_ts = int(streak_row.get("last_claim_ts") or 0)
 
     if not status["ready"]:
-        projected_streak = _daily_gift_projected_streak(last_claim_ts, now, current_streak)
-        next_extra = _daily_gift_streak_extra(projected_streak)
         return {
             "ok": False,
             "amount": 0,
             "next_ts": status["next_ts"],
             "error": "not_ready",
-            "streak": current_streak,
-            "next_streak": projected_streak,
-            "extra_bonus": _daily_gift_streak_extra(current_streak),
-            "next_extra_bonus": next_extra,
-            "next_min_amount": DAILY_GIFT_MIN + next_extra,
-            "next_max_amount": DAILY_GIFT_MAX + next_extra,
+            "reward_kind": "",
+            "reward_name": "",
+            "reward_display": "",
         }
 
-    projected_streak = _daily_gift_projected_streak(last_claim_ts, now, current_streak)
-    streak = max(projected_streak, 1)
-    base_amount = random.randint(DAILY_GIFT_MIN, DAILY_GIFT_MAX)
-    extra_bonus = _daily_gift_streak_extra(streak)
-    amount = base_amount + extra_bonus
-
     touch_activity(user_id)
-
-    await add_dc(user_id, amount, "Ежедневный подарок", notify=False, log=False, to_clan_pool=True)
+    reward = _pick_daily_gift_reward()
+    granted = await _grant_daily_gift_reward(user_id, reward)
 
     clear_item(user_id, DAILY_GIFT_ITEM_KEY)
     activate_item(
         user_id,
         DAILY_GIFT_ITEM_KEY,
         "gift",
-        value=amount,
+        value=int(granted.get("amount") or 0),
         duration_hours=DAILY_GIFT_COOLDOWN_HOURS,
         uses=-1,
     )
 
     item = get_item(user_id, DAILY_GIFT_ITEM_KEY)
-    next_ts = item["expires_at"] if item else 0
-    total_days = int(streak_row.get("total_days") or 0) + 1
-
-    _ensure_daily_gift_streak_table()
-    cur.execute(
-        f"""
-        INSERT INTO {DAILY_GIFT_STREAK_TABLE} (user_id, streak, last_claim_ts, total_days)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
-            streak=excluded.streak,
-            last_claim_ts=excluded.last_claim_ts,
-            total_days=excluded.total_days
-        """,
-        (user_id, streak, now, total_days),
-    )
-    db.commit()
+    next_ts = item["expires_at"] if item else (now + DAILY_GIFT_COOLDOWN_SECONDS)
 
     return {
         "ok": True,
-        "amount": amount,
-        "base_amount": base_amount,
-        "extra_bonus": extra_bonus,
-        "streak": streak,
-        "previous_streak": current_streak,
+        "amount": int(granted.get("amount") or 0),
         "next_ts": next_ts,
-        "total_days": total_days,
         "error": "",
+        "reward_kind": granted.get("kind", ""),
+        "reward_name": granted.get("name", ""),
+        "reward_display": granted.get("display", ""),
+        "fallback_from": granted.get("fallback_from", ""),
     }
 
 

@@ -464,7 +464,7 @@ class ClanGamesView(View):
             await inter.response.send_message(embeds=embeds, ephemeral=True)
 
     @disnake.ui.button(
-        label=f"{P}Игровые автоматы{P}",
+        label="  Игровые автоматы",
         style=ButtonStyle.gray,
         custom_id="clan_games:slots",
         emoji=EMOJI_SLOTS
@@ -492,7 +492,6 @@ class ClanGamesView(View):
                 SelectOption(label="Рулетка", description="Поставь Diamond Coins на удачу!", emoji=EMOJI_ROULETTE, value="roulette"),
                 SelectOption(label="Блэкджек", description="21 очко — классика казино!", emoji=EMOJI_BLACKJACK, value="blackjack"),
                 SelectOption(label="Монетка", description="Орёл или решка? Быстрая игра!", emoji=EMOJI_COINFLIP, value="coinflip"),
-                SelectOption(label="Кейсы", description="Испытай удачу и забери ценный приз", emoji=EMOJI_CASES, value="cases"),
             ],
             custom_id="clan_games_select"
         )

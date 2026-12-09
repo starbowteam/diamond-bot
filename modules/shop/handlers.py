@@ -4,6 +4,7 @@ import io
 import os
 import time
 import asyncio
+import random
 from datetime import datetime, timezone
 from typing import Optional, Dict, List
 
@@ -218,6 +219,122 @@ def _filter_history_purchases(history: list) -> list:
         if amt < 0 and reason.startswith("Покупка"):
             result.append(h)
     return result
+
+
+async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -> dict:
+    """Открывает лутбокс: выбирает приз, выдаёт его, возвращает данные для экрана."""
+    catalog = load_shop_catalog()
+    purchases = await get_user_purchases(user_id, only_unused=True)
+    owned_unused = {(str(p.get("type")), str(p.get("value"))) for p in purchases if not p.get("used")}
+    owned_role_ids = set()
+    try:
+        for r in (getattr(member, "roles", []) or []):
+            rid = getattr(r, "id", None)
+            if rid:
+                owned_role_ids.add(int(rid))
+    except Exception:
+        pass
+
+    candidates = []
+    for cat_key, cat in (catalog or {}).items():
+        if cat_key == "mystery":
+            continue
+        for item_key, it in (cat.get("items") or {}).items():
+            if it.get("lootbox"):
+                continue
+            it_price = int(it.get("price", 0) or 0)
+            name = _strip_emoji(it.get("name", item_key))
+            role_id = it.get("role_id")
+
+            # Уже есть (не использован) или роль уже на аккаунте — не выпадает
+            if (cat_key, name) in owned_unused:
+                continue
+            if role_id and int(role_id) in owned_role_ids:
+                continue
+
+            diff = abs(it_price - price_paid)
+            weight = 1.0 / (1.0 + (diff / max(price_paid, 1)))
+            if it_price > int(price_paid * 1.6):
+                weight *= 0.15
+            elif it_price > price_paid:
+                weight *= 0.45
+            if it_price <= 0:
+                weight *= 0.2
+            candidates.append({
+                "cat_key": cat_key,
+                "item_key": item_key,
+                "item": it,
+                "name": name,
+                "price": it_price,
+                "weight": max(weight, 0.01),
+            })
+
+    if not candidates:
+        refund = max(10, int(price_paid * 0.5))
+        await add_dc(user_id, refund, "Лутбокс: компенсация (нет доступных призов)", notify=False, log=False)
+        return {
+            "display_name": f"Компенсация {refund} DC",
+            "result_cat": "mystery",
+            "result_item": {"name": f"Компенсация {refund} DC", "price": refund, "description": "Нет доступных новых призов"},
+            "auto_role_given": False,
+            "added_to_inventory": False,
+            "compensation": refund,
+        }
+
+    total = sum(c["weight"] for c in candidates)
+    roll = random.uniform(0, total)
+    upto = 0.0
+    chosen = candidates[-1]
+    for c in candidates:
+        upto += c["weight"]
+        if roll <= upto:
+            chosen = c
+            break
+
+    cat_key = chosen["cat_key"]
+    item_key = chosen["item_key"]
+    item = chosen["item"]
+    name = chosen["name"]
+    auto_role_given = False
+    added_to_inventory = False
+
+    if cat_key.startswith("roles") and item.get("role_id"):
+        try:
+            guild = getattr(member, "guild", None)
+            role = guild.get_role(int(item["role_id"])) if guild else None
+            if role and member and role not in member.roles:
+                await member.add_roles(role, reason=f"Лутбокс DC-Shop: {name}")
+                auto_role_given = True
+            elif role and member:
+                auto_role_given = True
+        except Exception as e:
+            logger.warning(f"lootbox role give {user_id}: {e}")
+    elif item.get("boost_type"):
+        try:
+            from core.utils import activate_item
+            activate_item(
+                user_id=user_id,
+                item_key=item_key,
+                item_type=cat_key,
+                value=float(item.get("value", 0) or 0),
+                duration_hours=int(item.get("duration_hours", 0) or 0),
+                uses=int(item.get("uses", -1)),
+            )
+            added_to_inventory = True
+        except Exception as e:
+            logger.warning(f"lootbox boost {user_id}: {e}")
+    else:
+        await add_purchase(user_id, cat_key, name)
+        added_to_inventory = True
+
+    return {
+        "display_name": name,
+        "result_cat": cat_key,
+        "result_item": item,
+        "auto_role_given": auto_role_given,
+        "added_to_inventory": added_to_inventory,
+        "compensation": 0,
+    }
 
 
 # ============================================================
@@ -570,6 +687,125 @@ def _build_outcome(cat_key: str, item: dict, name: str, price: int,
     }
 
 
+async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -> dict:
+    """Открывает лутбокс: выбирает приз, выдаёт его, возвращает данные для экрана."""
+    catalog = load_shop_catalog()
+    purchases = await get_user_purchases(user_id, only_unused=True)
+    owned_unused = {(str(p.get("type")), str(p.get("value"))) for p in purchases if not p.get("used")}
+    all_purchases = await get_user_purchases(user_id, only_unused=False)
+    ever_owned = {(str(p.get("type")), str(p.get("value"))) for p in all_purchases}
+    owned_role_ids = set()
+    try:
+        for r in (getattr(member, "roles", []) or []):
+            rid = getattr(r, "id", None)
+            if rid:
+                owned_role_ids.add(int(rid))
+    except Exception:
+        pass
+
+    candidates = []
+    for cat_key, cat in (catalog or {}).items():
+        if cat_key == "mystery":
+            continue
+        for item_key, it in (cat.get("items") or {}).items():
+            if it.get("lootbox"):
+                continue
+            it_price = int(it.get("price", 0) or 0)
+            name = _strip_emoji(it.get("name", item_key))
+            role_id = it.get("role_id")
+
+            if (cat_key, name) in owned_unused:
+                continue
+            if it.get("one_time") and (cat_key, name) in ever_owned:
+                continue
+            if role_id and int(role_id) in owned_role_ids:
+                continue
+
+            diff = abs(it_price - price_paid)
+            weight = 1.0 / (1.0 + (diff / max(price_paid, 1)))
+            if it_price > int(price_paid * 1.6):
+                weight *= 0.15
+            elif it_price > price_paid:
+                weight *= 0.45
+            if it_price <= 0:
+                weight *= 0.2
+            candidates.append({
+                "cat_key": cat_key,
+                "item_key": item_key,
+                "item": it,
+                "name": name,
+                "price": it_price,
+                "weight": max(weight, 0.01),
+            })
+
+    if not candidates:
+        refund = max(10, int(price_paid * 0.5))
+        await add_dc(user_id, refund, "Лутбокс: компенсация (нет доступных призов)", notify=False, log=False)
+        return {
+            "display_name": f"Компенсация {refund} DC",
+            "result_cat": "mystery",
+            "result_item": {"name": f"Компенсация {refund} DC", "price": refund, "description": "Нет доступных новых призов"},
+            "auto_role_given": False,
+            "added_to_inventory": False,
+            "compensation": refund,
+        }
+
+    total = sum(c["weight"] for c in candidates)
+    roll = random.uniform(0, total)
+    upto = 0.0
+    chosen = candidates[-1]
+    for c in candidates:
+        upto += c["weight"]
+        if roll <= upto:
+            chosen = c
+            break
+
+    cat_key = chosen["cat_key"]
+    item_key = chosen["item_key"]
+    item = chosen["item"]
+    name = chosen["name"]
+    auto_role_given = False
+    added_to_inventory = False
+
+    if cat_key.startswith("roles") and item.get("role_id"):
+        try:
+            guild = getattr(member, "guild", None)
+            role = guild.get_role(int(item["role_id"])) if guild else None
+            if role and member and role not in member.roles:
+                await member.add_roles(role, reason=f"Лутбокс DC-Shop: {name}")
+                auto_role_given = True
+            elif role and member:
+                auto_role_given = True
+        except Exception as e:
+            logger.warning(f"lootbox role give {user_id}: {e}")
+    elif item.get("boost_type"):
+        try:
+            from core.utils import activate_item
+            activate_item(
+                user_id=user_id,
+                item_key=item_key,
+                item_type=cat_key,
+                value=float(item.get("value", 0) or 0),
+                duration_hours=int(item.get("duration_hours", 0) or 0),
+                uses=int(item.get("uses", -1)),
+            )
+            added_to_inventory = True
+        except Exception as e:
+            logger.warning(f"lootbox boost {user_id}: {e}")
+    else:
+        await add_purchase(user_id, cat_key, name)
+        added_to_inventory = True
+
+    return {
+        "display_name": name,
+        "result_cat": cat_key,
+        "result_item": item,
+        "auto_role_given": auto_role_given,
+        "added_to_inventory": added_to_inventory,
+        "compensation": 0,
+    }
+
+
 # ============================================================
 # ПОКУПКА
 # ============================================================
@@ -613,6 +849,28 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         except Exception:
             pass
 
+    # Ограничения покупок
+    if item.get("one_time"):
+        try:
+            purchases = await get_user_purchases(user_id, only_unused=False)
+            if any(p.get("type") == cat_key and str(p.get("value")) == name for p in purchases):
+                return await inter.response.send_message(
+                    f"⛔ «{name}» можно купить только один раз.",
+                    ephemeral=True,
+                )
+        except Exception:
+            pass
+
+    lootbox_reserved = False
+    if item.get("lootbox") or cat_key == "mystery":
+        from core.utils import get_item, activate_item
+        loot_key = f"lootbox_day:{item_key}"
+        if get_item(user_id, loot_key):
+            return await inter.response.send_message(
+                "⛔ Этот лутбокс можно открыть только 1 раз в сутки. Попробуй завтра.",
+                ephemeral=True,
+            )
+
     await inter.response.defer(ephemeral=True)
 
     balance = await get_user_balance(user_id)
@@ -621,14 +879,40 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
             content=f"❌ Недостаточно DC.\n> **Нужно:** `{price} DC`\n> **У тебя:** `{balance} DC`"
         )
 
+    if item.get("lootbox") or cat_key == "mystery":
+        from core.utils import get_item, activate_item
+        loot_key = f"lootbox_day:{item_key}"
+        # повторная проверка после defer
+        if get_item(user_id, loot_key):
+            return await inter.edit_original_response(
+                content="⛔ Этот лутбокс можно открыть только 1 раз в сутки. Попробуй завтра."
+            )
+        activate_item(user_id, loot_key, "cooldown", value=1, duration_hours=24, uses=1)
+        lootbox_reserved = True
+
     success = await remove_dc(user_id, price, f"Покупка: {name}")
     if not success:
+        if lootbox_reserved:
+            try:
+                from core.utils import clear_item
+                clear_item(user_id, f"lootbox_day:{item_key}")
+            except Exception:
+                pass
         return await inter.edit_original_response(
             content="❌ Не удалось списать DC. Попробуй ещё раз."
         )
 
+    # Лутбокс: выдаём случайный приз вместо самого бокса
+    lootbox_result = None
+    if item.get("lootbox") or cat_key == "mystery":
+        lootbox_result = await _open_lootbox(user_id, member, price, item)
+        # item/name/cat_key для экрана успеха подменяем на выпавший приз
+        name = lootbox_result["display_name"]
+        cat_key = lootbox_result.get("result_cat", cat_key)
+        item = lootbox_result.get("result_item", item)
+
     auto_role_given = False
-    if cat_key.startswith("roles") and item.get("role_id"):
+    if not lootbox_result and cat_key.startswith("roles") and item.get("role_id"):
         role = inter.guild.get_role(int(item["role_id"]))
         if role:
             try:
@@ -641,7 +925,7 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
             except Exception as e:
                 logger.warning(f"shop auto-role give {user_id}: {e}")
 
-    if item.get("boost_type"):
+    if not lootbox_result and item.get("boost_type"):
         try:
             from core.utils import activate_item
             activate_item(
@@ -655,7 +939,7 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         except Exception as e:
             logger.warning(f"shop boost activate {user_id}: {e}")
 
-    if not (cat_key.startswith("roles") and item.get("role_id")) and not item.get("boost_type"):
+    if not lootbox_result and not (cat_key.startswith("roles") and item.get("role_id")) and not item.get("boost_type"):
         await add_purchase(user_id, cat_key, name)
 
     try:
@@ -682,22 +966,46 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
             f"> **Баланс до:** `{balance} DC`\n"
             f"> **Баланс после:** `{balance - price} DC`\n"
             f"> **Авто-роль:** {'выдана' if auto_role_given else 'не требуется'}\n"
-            f"> **Тип:** {'авто' if (item.get('role_id') or item.get('boost_type')) else 'в инвентарь'}"
+            f"> **Тип:** {'лутбокс' if lootbox_result else ('авто' if (item.get('role_id') or item.get('boost_type')) else 'в инвентарь')}"
+            + (f"\n> **Выпало:** `{lootbox_result.get('display_name','')}`" if lootbox_result else "")
         ),
         color=0x00aaff,
     ))
 
-    await goto_success(inter, user_id, cat_key, item, name, price)
+    await goto_success(inter, user_id, cat_key, item, name, price, lootbox_result=lootbox_result)
 
 
 async def goto_success(inter, user_id: int,
-                       cat_key: str, item: dict, name: str, price: int):
+                       cat_key: str, item: dict, name: str, price: int, lootbox_result: dict | None = None):
     balance = await get_user_balance(user_id)
     total_spent = _get_total_spent(user_id)
 
     outcome = _build_outcome(
         cat_key, item, name, price, inter.guild.id if inter.guild else 0
     )
+    if lootbox_result:
+        outcome = dict(outcome)
+        outcome["icon"] = shop_render.I_GIFT
+        outcome["color"] = shop_render.PURPLE
+        outcome["uid_label"] = "лутбокс"
+        outcome["head_title"] = "Лутбокс открыт"
+        outcome["head_sub"] = "выпал случайный приз"
+        outcome["title"] = "Тебе выпало!"
+        outcome["subtitle"] = (
+            f"Из лутбокса за {price} DC выпал приз: «{name}». "
+            f"{'Роль уже выдана.' if lootbox_result.get('auto_role_given') else ('Предмет в инвентаре.' if lootbox_result.get('added_to_inventory') else 'Приз начислен.')}"
+        )
+        outcome["item_line"] = f"{name} · лутбокс {price} DC"
+        outcome["steps"] = [
+            f"Оплата лутбокса: {price} DC списано",
+            f"Выпавший приз: {name}",
+            "Повторно этот лутбокс можно купить через 24 часа",
+            "Призы, которые у тебя уже есть, не выпадают",
+        ]
+        outcome["left_blocks"] = [
+            {"label": "Выпало", "value": name, "icon": shop_render.I_GIFT, "color": shop_render.PURPLE},
+            {"label": "Цена бокса", "value": f"{price} DC", "icon": shop_render.I_COIN, "color": shop_render.GOLD},
+        ]
 
     buf = shop_render.render_success(
         user_id=user_id,
