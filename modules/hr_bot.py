@@ -750,10 +750,15 @@ class WorkPanelSelect(disnake.ui.Select):
                     link.get("invite_url", ""),
                 )
                 file = disnake.File(buf, filename="refs.png")
-                embed = disnake.Embed(color=EMBED_COLOR)
-                embed.set_image(url="attachment://refs.png")
+                e1 = disnake.Embed(color=EMBED_COLOR)
+                e1.set_image(url="attachment://refs.png")
+                e2 = disnake.Embed(
+                    title="Твоя реферальная ссылка",
+                    description=f"Ссылка (вечная, для отслеживания приглашений):\n{link.get('invite_url', '')}",
+                    color=EMBED_COLOR,
+                )
                 return await inter.followup.send(
-                    embed=embed, file=file, ephemeral=True
+                    embeds=[e1, e2], file=file, ephemeral=True
                 )
             except Exception as e:
                 logger.exception(f"HR: ошибка реф-панели: {e}")
@@ -792,16 +797,17 @@ async def _create_application(inter, direction: str, member, description: str):
 
     embed = _application_embed(app, member=member, status="pending")
 
+    bot = getattr(inter, "client", None) or hr_bot
     sent = None
     try:
-        owner = hr_bot.get_user(HR_OWNER_ID) or await hr_bot.fetch_user(HR_OWNER_ID)
+        owner = bot.get_user(HR_OWNER_ID) or await bot.fetch_user(HR_OWNER_ID)
         if owner is None:
             raise RuntimeError("owner not found")
         sent = await owner.send(embed=embed, view=DecisionView())
     except Exception as e:
-        logger.warning(f"HR: ЛС владельцу недоступны ({e}), отправляю в канал")
+        logger.warning(f"HR: не удалось отправить DM владельцу ({e}), пробую канал")
         try:
-            channel = hr_bot.get_channel(HR_CHANNEL_ID) or await hr_bot.fetch_channel(HR_CHANNEL_ID)
+            channel = bot.get_channel(HR_CHANNEL_ID) or await bot.fetch_channel(HR_CHANNEL_ID)
             if channel:
                 sent = await channel.send(embed=embed, view=DecisionView())
         except Exception as e2:
