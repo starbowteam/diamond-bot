@@ -286,13 +286,13 @@ def _gradient_box(base, box, c1, c2, alpha=30, radius=0, horizontal=True):
 
 def _draw_stack_panel(base, d, box, radius=22):
     x1, y1, x2, y2 = box
-    _alpha_fill(base, (x1 + 12, y1 + 12, x2 + 12, y2 + 12),
-                (46, 46, 52), alpha=110, radius=radius)
-    _alpha_fill(base, (x1 + 6, y1 + 6, x2 + 6, y2 + 6),
-                (46, 46, 52), alpha=180, radius=radius)
+    # cleaner panel: single subtle shadow + crisp border
+    _alpha_fill(base, (x1 + 8, y1 + 10, x2 + 8, y2 + 10), (0, 0, 0), alpha=90, radius=radius)
     d.rounded_rectangle(box, radius=radius,
                         fill=STACK_BG + (255,),
-                        outline=STACK_BRD + (255,), width=3)
+                        outline=STACK_BRD + (255,), width=2)
+    d.rounded_rectangle((x1 + 1, y1 + 1, x2 - 1, y2 - 1), radius=max(radius - 1, 0),
+                        outline=(255, 255, 255, 18), width=1)
 
 
 def _draw_dashed_rect(d, box, radius, color, dash=10, gap=8, width=2):
@@ -461,12 +461,14 @@ def _draw_left_panel(img, d, box, balance, extra_blocks=None):
 
 
 def _draw_right_head(d, x1, y1, x2, title: str, sub: str):
-    d.rounded_rectangle((x1, y1 + 4, x1 + 6, y1 + 50), radius=3,
+    d.rounded_rectangle((x1, y1 + 6, x1 + 6, y1 + 48), radius=3,
                         fill=SILVER + (255,))
-    d.text((x1 + 22, y1 + 2), title.upper(), font=_font(32), fill=TEXT)
-    sub_w = _tw(d, sub.upper(), _font(15))
-    d.text((x2 - sub_w, y1 + 20), sub.upper(), font=_font(15), fill=MUTED)
+    d.text((x1 + 22, y1), title.upper(), font=_font(30), fill=TEXT)
+    sub_txt = (sub or "").upper()
+    sub_w = _tw(d, sub_txt, _font(13))
+    d.text((x2 - sub_w, y1 + 24), sub_txt, font=_font(13), fill=MUTED)
     d.line((x1, y1 + 66, x2, y1 + 66), fill=STACK_HDR + (255,), width=2)
+    d.line((x1, y1 + 66, x1 + 180, y1 + 66), fill=SILVER_DIM + (255,), width=2)
 
 
 # ============================================================
@@ -1395,12 +1397,8 @@ def render_clan_top(
 # ============================================================
 def render_clan_howto(
     user_id: int, balance: int,
-    daily_limit: int = 2500,
-    min_contrib: int = 50,
-    inactivity_days: int = 30,
-    min_balance: int = 45,
 ) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "клан · правила")
+    img, d = _base_canvas(user_id, "КАК ЭТО РАБОТАЕТ")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -1416,24 +1414,9 @@ def render_clan_howto(
         img, d, (left_x1, body_y, left_x2, body_y + body_h),
         balance,
         extra_blocks=[
-            {
-                "label": "В копилку клана",
-                "value": "100%",
-                "icon": I_CHECK,
-                "color": GREEN,
-            },
-            {
-                "label": "Себе остаётся",
-                "value": "100%",
-                "icon": I_PERCENT,
-                "color": BLUE,
-            },
-            {
-                "label": "Дневной лимит",
-                "value": f"{_fmt(daily_limit)} DC",
-                "icon": I_GAUGE,
-                "color": GOLD,
-            },
+            {"label": "СЕЗОН", "value": "28 дней", "icon": I_CLOCK, "color": GOLD},
+            {"label": "ИТОГ", "value": "28.10 • 20:00 МСК", "icon": I_CAL, "color": BLUE},
+            {"label": "ЛИМИТ В ДЕНЬ", "value": "500 DC", "icon": I_WARN, "color": RED},
         ],
     )
 
@@ -1442,113 +1425,62 @@ def render_clan_howto(
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Как это работает",
-                     "сезон · 28 дней · выплата 28 числа")
+                     "КАК РАБОТАЕТ КЛАН",
+                     "вклады • квесты • награды за сезон")
 
-    items_y = body_y + 118
-    items_bottom = body_y + body_h - 22
-    n = 4
-    gap_item = 12
-    item_h = (items_bottom - items_y - gap_item * (n - 1)) // n
-    item_h = max(item_h, 130)
-
-    rules = [
+    cards = [
         {
-            "num": 1,
-            "title": "Как копится банк клана",
-            "text": (
-                "100% от любого заработка, квестов и прочего идёт в копилку клана. "
-                "Себе при этом всегда остаётся 100% заработанного. "
-                f"Дневной лимит вклада — {_fmt(daily_limit)} DC."
-            ),
+            "icon": I_USERS,
+            "title": "Вступление",
+            "text": "Участник с ролью покупателя получает клан автоматически. Баланс и распределение кланов можно посмотреть в панели.",
+            "color": PURPLE,
+            "bg": PURPLE_BG,
+        },
+        {
+            "icon": I_COIN,
+            "title": "Как пополнять банк",
+            "text": "Покупки, активность, отзывы, бусты, рулетка и квесты дают DC в копилку клана. Лимит ручного/обычного вклада — 500 DC в день.",
             "color": GREEN,
-            "icon": I_HAND,
+            "bg": GREEN_BG,
         },
         {
-            "num": 2,
-            "title": "Как делится пул в конце сезона",
-            "text": (
-                "Весь банк клана делится между всеми участниками. "
-                "Вес участника = время в клане × бонус. "
-                "Топ-3 по вкладу получают бонусы ×3.00 / ×2.00 / ×1.50."
-            ),
-            "color": SILVER,
             "icon": I_TROPHY,
-        },
-        {
-            "num": 3,
-            "title": "Квесты и задания",
-            "text": (
-                "Ежедневные — сброс в 00:00 МСК. "
-                "Недельные — сброс в понедельник в 00:00 МСК. "
-                "Разовые — на весь сезон. Награда идёт в копилку по тому же правилу."
-            ),
-            "color": BLUE,
-            "icon": I_STAR,
-        },
-        {
-            "num": 4,
-            "title": "Условия нахождения в клане",
-            "text": (
-                f"Баланс не меньше {min_balance} DC, есть роль покупателя, "
-                f"активность за последние {inactivity_days} дней. "
-                f"Провалил любое условие — исключение и вклад уходит из копилки."
-            ),
+            "title": "Награды сезона",
+            "text": "Сезон длится 28 дней. Топ-1: x7.00 • Топ-2: x5.00 • Топ-3: x3.00 • остальные: x1.50. Выплата — по итогу сезона.",
             "color": GOLD,
-            "icon": I_SHIELD,
+            "bg": GOLD_BG,
         },
     ]
 
-    for i, rule in enumerate(rules):
-        cy = items_y + i * (item_h + gap_item)
-        color = rule["color"]
-        light = _lighten(color, 0.35)
-        border = _lighten(color, 0.2)
+    cards_y = body_y + 112
+    gap_cards = 18
+    cards_h = body_h - 130
+    card_h = (cards_h - gap_cards * (len(cards) - 1)) // len(cards)
 
-        _gradient_box(img, (rx1, cy, rx2, cy + item_h),
-                      color, color, alpha=15, radius=14)
-        d.rounded_rectangle((rx1, cy, rx2, cy + item_h),
-                            radius=14, outline=border + (200,), width=3)
+    for i, card in enumerate(cards):
+        cy = cards_y + i * (card_h + gap_cards)
+        color = card["color"]
+        bg = card["bg"]
 
-        num_size = 52
-        nx = rx1 + 22
-        ny = cy + (item_h - num_size) // 2
+        _alpha_fill(img, (rx1, cy, rx2, cy + card_h), bg, alpha=235, radius=16)
+        d.rounded_rectangle((rx1, cy, rx2, cy + card_h), radius=16,
+                            outline=_lighten(color, 0.25) + (220,), width=2)
+        d.rounded_rectangle((rx1, cy, rx1 + 6, cy + card_h), radius=3, fill=color + (255,))
 
-        _gradient_box(img, (nx, ny, nx + num_size, ny + num_size),
-                      color, color, alpha=80, radius=14)
-        d.rounded_rectangle((nx, ny, nx + num_size, ny + num_size),
-                            radius=14, outline=light + (230,), width=2)
-        _draw_icon(d, nx + num_size // 2, ny + num_size // 2 + 1,
-                   rule["icon"], 24, light)
+        icon_size = 64
+        ib_x = rx1 + 24
+        ib_y = cy + 24
+        _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), color, alpha=55, radius=16)
+        d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), radius=16,
+                            outline=color + (180,), width=2)
+        _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, card["icon"], 28, color)
 
-        tx = nx + num_size + 22
-        tx_max = rx2 - 30 - tx
+        tx = ib_x + icon_size + 22
+        d.text((tx, cy + 24), card["title"], font=_font(30), fill=TEXT)
 
-        d.text((tx, cy + 22), rule["title"].upper(),
-               font=_font(19), fill=light)
+        lines = _wrap(d, card["text"], _font(16), rx2 - tx - 28, 3)
+        for li, line in enumerate(lines):
+            d.text((tx, cy + 72 + li * 30), line, font=_font(16), fill=TEXT_SOFT)
 
-        text_font = _font(15)
-        words = rule["text"].split()
-        lines = []
-        cur = ""
-        for w in words:
-            test = (cur + " " + w).strip()
-            if _tw(d, test, text_font) <= tx_max:
-                cur = test
-            else:
-                if cur:
-                    lines.append(cur)
-                cur = w
-        if cur:
-            lines.append(cur)
-
-        text_y = cy + 58
-        for j, line in enumerate(lines[:4]):
-            d.text((tx, text_y + j * 22), line, font=text_font, fill=TEXT_SOFT)
-
-    _draw_footer(d, "Правила действуют весь сезон", "стр. 6 / 6")
-
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG")
-    buf.seek(0)
-    return buf
+    _footer(d, "Diamond Shop  •  Clan League", "как это работает")
+    return _save(img)
