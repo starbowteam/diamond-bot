@@ -1276,17 +1276,7 @@ def _draw_top_row(img, d, x, y, w, h, rank: int, name: str, amount: int,
     d.text((tx, y + h // 2 - 18), name_shown, font=name_font,
            fill=SILVER_HI if is_me else TEXT)
 
-    if is_me:
-        you_str = "ТЫ"
-        you_font = _font(13)
-        yw = _tw(d, you_str, you_font)
-        yx = tx
-        yy = y + h // 2 + 12
-        _alpha_fill(img, (yx, yy, yx + yw + 20, yy + 24),
-                    SILVER, alpha=90, radius=8)
-        d.rounded_rectangle((yx, yy, yx + yw + 20, yy + 24),
-                            radius=8, outline=SILVER_HI + (200,), width=1)
-        d.text((yx + 10, yy + 5), you_str, font=you_font, fill=SILVER_HI)
+    # 'Ты' badge removed by request
 
     amt_str = f"{_fmt(amount)} DC"
     amt_font = _font(26)
@@ -1415,7 +1405,7 @@ def render_clan_howto(
         balance,
         extra_blocks=[
             {"label": "СЕЗОН", "value": "28 дней", "icon": I_CLOCK, "color": GOLD},
-            {"label": "ИТОГ", "value": "28.10 • 20:00 МСК", "icon": I_CAL, "color": BLUE},
+            {"label": "ИТОГ", "value": "28.10 • 20:00 МСК", "icon": I_CALENDAR, "color": BLUE},
             {"label": "ЛИМИТ В ДЕНЬ", "value": "500 DC", "icon": I_WARN, "color": RED},
         ],
     )
