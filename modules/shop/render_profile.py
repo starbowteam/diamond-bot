@@ -899,7 +899,7 @@ def render_about_coin(user_id: int, balance: int, total_spent: int) -> io.BytesI
         ("Отзывы",          "+15 DC за одобренный отзыв",               I_STAR,    GOLD),
         ("Ежедневный бонус","+3 DC каждый день с ролью «Клуб»",         I_GIFT,    PURPLE),
         ("Казино",          "Рулетка, блэкджек, монетка",               I_DICE,    GREEN),
-        ("Работа в магазине","Зарплата и аванс 15 и 29 числа",          I_BRIEFCASE, BLUE),
+        ("Работа в магазине","Зарплата и аванс 15 и 25 числа",          I_BRIEFCASE, BLUE),
     ]
 
     for i, (k, v, icon, color) in enumerate(cells):

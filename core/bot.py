@@ -85,14 +85,16 @@ def save_salary_state(state: dict):
     save_json(SALARY_STATE_FILE, state)
 
 SALARY_ROLES = {
-    1471844291595731016: {"advance": 1275, "salary": 2975},
-    1513935883475226796: {"advance": 935,  "salary": 2125},
-    1457964854441672806: {"advance": 638,  "salary": 1488},
+    1471844291595731016: {"advance": 1800, "salary": 3550},  # Селлерс
+    1513935883475226796: {"advance": 1500, "salary": 3130},  # Ассистент
+    1580435620055093278: {"advance": 1450, "salary": 2600},  # Селектор
+    1457964854441672806: {"advance": 1200, "salary": 2510},  # Адвертисер
 }
 
 SALARY_ROLE_ORDER = [
     1471844291595731016,
     1513935883475226796,
+    1580435620055093278,
     1457964854441672806,
 ]
 
@@ -120,10 +122,12 @@ async def process_salary(mode: str):
         amount = SALARY_ROLES[top_role_id][mode]
         if amount <= 0:
             continue
+        role = guild.get_role(top_role_id)
+        role_name = role.name if role else str(top_role_id)
         try:
             await add_dc(
                 member.id, amount,
-                f"{'Зарплата' if mode == 'salary' else 'Аванс'} по роли {top_role_id} (авто)",
+                f"{'Зарплата' if mode == 'salary' else 'Аванс'} · {role_name} (авто)",
                 notify=True, log=False
             )
             stats[top_role_id] += 1
@@ -158,7 +162,7 @@ async def process_salary(mode: str):
     await log_discord(
         title=f"💰 Авто-выдача {'зарплаты' if mode == 'salary' else 'аванса'}",
         description=(
-            f"> **Тип:** {'Зарплата (29 число)' if mode == 'salary' else 'Аванс (15 число)'}\n"
+            f"> **Тип:** {'Зарплата (25 число)' if mode == 'salary' else 'Аванс (15 число)'}\n"
             f"> **Сотрудников:** {awarded}\n"
             f"> **Всего выдано:** {total} DC\n"
             f"> **Ошибок:** {errors}\n"
@@ -175,7 +179,7 @@ async def try_pay_advance() -> bool:
     if state.get("advance") == month_key:
         return False
 
-    if now.day < 15 or now.day > 19:
+    if now.day < 15 or now.day >= 25:
         return False
 
     logger.info(f"💰 Авто-выдача аванса (month={month_key}, day={now.day})")
@@ -189,7 +193,7 @@ async def try_pay_salary() -> bool:
     state = load_salary_state()
     now = datetime.now(MSK)
 
-    if now.day >= 29:
+    if now.day >= 25:
         month_key = now.strftime("%Y-%m")
     elif now.day <= 3:
         prev = now.replace(day=1) - timedelta(days=1)
