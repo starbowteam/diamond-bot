@@ -758,12 +758,16 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         target_id = inter.author.id
         try:
             from clan.achievements import _grant_buyer_milestone_reward, ACHIEVEMENTS
-            # Тест именно бонусов порога (скидка+кейс+DM с кнопкой). DC достижения не начисляем повторно.
             ach_key = "buyer_diamond"
-            extra = await _grant_buyer_milestone_reward(target_id, ach_key, bot=inter.bot)
+            extra = await asyncio.wait_for(_grant_buyer_milestone_reward(target_id, ach_key, bot=inter.bot), timeout=20)
             ach = ACHIEVEMENTS.get(ach_key, {})
-            # Информационное DM о переходе
-            user = inter.bot.get_user(target_id) or await inter.bot.fetch_user(target_id)
+            user = inter.bot.get_user(target_id)
+            if user is None:
+                try:
+                    user = await asyncio.wait_for(inter.bot.fetch_user(target_id), timeout=10)
+                except Exception:
+                    user = None
+            sent_dm = False
             if user:
                 e = disnake.Embed(
                     title="🧪 Тест: награда за переход Gold → Diamond",
@@ -777,15 +781,18 @@ class ClanAdminSelect(disnake.ui.StringSelect):
                     color=0x2ecc71,
                 )
                 try:
-                    await user.send(embed=e)
+                    await asyncio.wait_for(user.send(embed=e), timeout=10)
+                    sent_dm = True
                 except Exception:
-                    # fallback: покажем в ответе панели
-                    await inter.edit_original_response(content="⚠️ Не смог отправить в ЛС (закрыты ЛС), но бонусы начислены.", embed=e)
+                    await inter.edit_original_response(content="⚠️ Не смог отправить в ЛС, но бонусы начислены.", embed=e)
                     return
-            await inter.edit_original_response(content=f"✅ Тестовая награда Gold→Diamond отправлена в ЛС <@{target_id}>. Бонусы: {', '.join(extra) if extra else '—'}")
+            await inter.edit_original_response(content=f"✅ Тест Gold→Diamond: бонусы {', '.join(extra) if extra else '—'}. " + (f"Отправлено в ЛС <@{target_id}>." if sent_dm else "ЛС не отправлено, но бонусы начислены."))
         except Exception as e:
             logger.exception(f"test_buyer_reward: {e}")
-            await inter.edit_original_response(content=f"❌ Ошибка теста: {str(e)[:200]}")
+            try:
+                await inter.edit_original_response(content=f"❌ Ошибка теста: {str(e)[:200]}")
+            except Exception:
+                pass
     async def _give_bonus(self, inter: disnake.MessageInteraction):
         try:
             cycle = get_current_cycle()
