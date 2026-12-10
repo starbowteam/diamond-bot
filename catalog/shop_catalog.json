@@ -5,22 +5,22 @@
     "items": {
       "2": {
         "name": "Скидка 2%",
-        "price": 170,
+        "price": 240,
         "description": "Скидка 2% на любой заказ"
       },
       "3": {
         "name": "Скидка 3%",
-        "price": 270,
+        "price": 380,
         "description": "Скидка 3% на любой заказ"
       },
       "4": {
         "name": "Скидка 4%",
-        "price": 360,
+        "price": 500,
         "description": "Скидка 4% на любой заказ"
       },
       "5": {
         "name": "Скидка 5%",
-        "price": 460,
+        "price": 650,
         "description": "Скидка 5% на любой заказ"
       },
       "5_gift_once": {
@@ -31,32 +31,32 @@
       },
       "7": {
         "name": "Скидка 7%",
-        "price": 600,
+        "price": 850,
         "description": "Скидка 7% на любой заказ"
       },
       "8": {
         "name": "Скидка 8%",
-        "price": 700,
+        "price": 980,
         "description": "Скидка 8% на любой заказ"
       },
       "9": {
         "name": "Скидка 9%",
-        "price": 800,
+        "price": 1120,
         "description": "Скидка 9% на любой заказ"
       },
       "10": {
         "name": "Скидка 10%",
-        "price": 900,
+        "price": 1260,
         "description": "Скидка 10% на любой заказ"
       },
       "15": {
         "name": "Скидка 15%",
-        "price": 1600,
+        "price": 2200,
         "description": "Скидка 15% на любой заказ"
       },
       "20": {
         "name": "Скидка 20%",
-        "price": 2500,
+        "price": 3500,
         "description": "Скидка 20% на любой заказ"
       }
     }
@@ -67,17 +67,17 @@
     "items": {
       "avatar": {
         "name": "Аватарка",
-        "price": 135,
+        "price": 190,
         "description": "Уникальная аватарка"
       },
       "banner": {
         "name": "Баннер",
-        "price": 270,
+        "price": 380,
         "description": "Баннер для профиля"
       },
       "character": {
         "name": "Персонаж в стилистике Diamond",
-        "price": 600,
+        "price": 850,
         "description": "Уникальный арт-персонаж в стилистике Даймонда"
       }
     }
@@ -88,73 +88,73 @@
     "items": {
       "role_active": {
         "name": "Роль «Активный»",
-        "price": 90,
+        "price": 130,
         "description": "Постоянная роль «Активный»",
         "role_id": 1533140263789395998
       },
       "role_helper": {
         "name": "Роль «Помощник»",
-        "price": 120,
+        "price": 170,
         "description": "Роль «Помощник» (навсегда)",
         "role_id": 1536948551265812551
       },
       "role_vip": {
         "name": "Роль «VIP»",
-        "price": 135,
+        "price": 190,
         "description": "VIP-роль на 30 дней",
         "role_id": 1533549996790513685
       },
       "role_mega": {
         "name": "Роль «Мега-активный»",
-        "price": 180,
+        "price": 250,
         "description": "Роль «Мега-активный»",
         "role_id": 1536948737514151976
       },
       "role_legend": {
         "name": "Роль «Легенда»",
-        "price": 210,
+        "price": 290,
         "description": "Легендарная роль",
         "role_id": 1535638212557541438
       },
       "role_newbie": {
         "name": "Роль «Новичок месяца»",
-        "price": 225,
+        "price": 320,
         "description": "Роль для новичков",
         "role_id": 1536948841394212934
       },
       "role_crystalized": {
         "name": "Роль «Кристализированный»",
-        "price": 120,
+        "price": 170,
         "description": "Особая роль от Diamond",
         "role_id": 1553243214750687322
       },
       "role_mega_buyer": {
         "name": "Роль «Мега-Скупщик»",
-        "price": 120,
+        "price": 170,
         "description": "Особая роль от Diamond",
         "role_id": 1553243179296366652
       },
       "role_reseller": {
         "name": "Роль «Перекуп»",
-        "price": 120,
+        "price": 170,
         "description": "Особая роль от Diamond",
         "role_id": 1553243215870558269
       },
       "role_cryptograph": {
         "name": "Роль «Криптограф»",
-        "price": 120,
+        "price": 170,
         "description": "Статусная роль «Криптограф»",
         "role_id": 1580120800868958238
       },
       "role_gambling_blood": {
         "name": "Роль «Азартная кровь»",
-        "price": 150,
+        "price": 210,
         "description": "Статусная роль «Азартная кровь»",
         "role_id": 1580121024761167983
       },
       "role_artificial": {
         "name": "Роль «Искусственный»",
-        "price": 150,
+        "price": 210,
         "description": "Статусная роль «Искусственный»",
         "role_id": 1580121020810006538
       }
@@ -166,18 +166,18 @@
     "items": {
       "role_dc_magnate": {
         "name": "Роль «DC-Магнат»",
-        "price": 500,
+        "price": 700,
         "description": "Роль для магнатов валюты",
         "role_id": 1555987193502236792
       },
       "custom_role": {
         "name": "Кастомная роль",
-        "price": 315,
+        "price": 440,
         "description": "Создание индивидуальной роли (выдача вручную)"
       },
       "custom_role_emoji": {
         "name": "Кастомная роль с эмодзи в списке",
-        "price": 390,
+        "price": 550,
         "description": "Создание индивидуальной роли и эмодзи к ней (выдача вручную)"
       }
     }
@@ -188,17 +188,17 @@
     "items": {
       "ads_everyone_forever": {
         "name": "Реклама @everyone (Навсегда)",
-        "price": 3200,
+        "price": 4300,
         "description": "Реклама с пингом @everyone на постоянной основе"
       },
       "ads_here_forever": {
         "name": "Реклама @here (Навсегда)",
-        "price": 1600,
+        "price": 2200,
         "description": "Реклама с пингом @here на постоянной основе"
       },
       "ads_noping_forever": {
         "name": "Реклама без пинга (Навсегда)",
-        "price": 800,
+        "price": 1100,
         "description": "Реклама без пингов на постоянной основе"
       }
     }
@@ -209,17 +209,17 @@
     "items": {
       "ads_everyone_24h": {
         "name": "Реклама @everyone (24ч)",
-        "price": 800,
+        "price": 1100,
         "description": "Реклама с пингом @everyone на 24 часа"
       },
       "ads_here_24h": {
         "name": "Реклама @here (24ч)",
-        "price": 600,
+        "price": 850,
         "description": "Реклама с пингом @here на 24 часа"
       },
       "ads_noping_24h": {
         "name": "Реклама без пинга (24ч)",
-        "price": 350,
+        "price": 500,
         "description": "Реклама без пингов на 24 часа"
       }
     }
@@ -230,17 +230,17 @@
     "items": {
       "ads_everyone_personal": {
         "name": "Личный канал @everyone (1 нед)",
-        "price": 2900,
+        "price": 3900,
         "description": "Личный канал с возможностью пинга @everyone на неделю"
       },
       "ads_here_personal": {
         "name": "Личный канал @here (1 нед)",
-        "price": 1600,
+        "price": 2200,
         "description": "Личный канал с возможностью пинга @here на неделю"
       },
       "ads_noping_personal": {
         "name": "Личный канал без пинга (1 нед)",
-        "price": 1200,
+        "price": 1700,
         "description": "Личный канал без возможности пингов на неделю"
       }
     }
@@ -251,37 +251,37 @@
     "items": {
       "mystery_100": {
         "name": "Тайный бокс I",
-        "price": 100,
+        "price": 150,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       },
       "mystery_200": {
         "name": "Тайный бокс II",
-        "price": 200,
+        "price": 300,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       },
       "mystery_400": {
         "name": "Тайный бокс III",
-        "price": 400,
+        "price": 600,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       },
       "mystery_500": {
         "name": "Тайный бокс IV",
-        "price": 500,
+        "price": 750,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       },
       "mystery_800": {
         "name": "Тайный бокс V",
-        "price": 800,
+        "price": 1200,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       },
       "mystery_1000": {
         "name": "Тайный бокс VI",
-        "price": 1000,
+        "price": 1500,
         "description": "Лутбокс: случайный товар. 1 покупка в день.",
         "lootbox": true
       }

@@ -11,7 +11,7 @@ from modules.dc import add_dc, remove_dc, get_user_balance, add_purchase
 
 CASES: List[dict] = [
     {
-        "num": 1, "key": "luck", "price": 100,
+        "num": 1, "key": "luck", "price": 150,
         "name": "Попробуй удачу", "icon": "fa-gift", "color": "blue",
         "desc": "Лёгкий вход. Много мелких призов и шанс на хороший куш.",
         "prizes": [
@@ -23,7 +23,7 @@ CASES: List[dict] = [
         ],
     },
     {
-        "num": 2, "key": "fast", "price": 300,
+        "num": 2, "key": "fast", "price": 450,
         "name": "Быстрый куш", "icon": "fa-coins", "color": "green",
         "desc": "Много средних DC, плюс редкий шанс на буст и роль.",
         "prizes": [
@@ -38,7 +38,7 @@ CASES: List[dict] = [
         ],
     },
     {
-        "num": 3, "key": "serious", "price": 500,
+        "num": 3, "key": "serious", "price": 750,
         "name": "Серьёзный куш", "icon": "fa-gem", "color": "gold",
         "desc": "Средний азарт. Ловит бусты, скидки и крупные суммы.",
         "prizes": [
@@ -53,7 +53,7 @@ CASES: List[dict] = [
         ],
     },
     {
-        "num": 4, "key": "royal", "price": 1000,
+        "num": 4, "key": "royal", "price": 1500,
         "name": "Королевский куш", "icon": "fa-crown", "color": "purple",
         "desc": "Для серьёзного шага. Роли, бусты и шанс вытащить 14 000 DC.",
         "prizes": [
@@ -69,7 +69,7 @@ CASES: List[dict] = [
         ],
     },
     {
-        "num": 5, "key": "mythic", "price": 2000,
+        "num": 5, "key": "mythic", "price": 3000,
         "name": "Мифический куш", "icon": "fa-trophy", "color": "red",
         "desc": "Максимум азарта. Крупные DC, дорогие роли и джекпот — 28 000 DC.",
         "prizes": [
