@@ -202,7 +202,7 @@ async def open_case_free(bot, user_id: int, case_num: int, reason: str = "Бес
         return {"ok": False, "error": "Не удалось определить приз"}
 
     try:
-        await _apply_case_prize(bot, user_id, prize)
+        await apply_prize(bot, user_id, prize)
     except Exception as e:
         logger.exception(f"open_case_free apply: {e}")
 

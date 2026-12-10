@@ -336,58 +336,8 @@ class FreeCaseOpenButton(disnake.ui.Button):
         self.case_name = case_name
 
     async def callback(self, inter: disnake.MessageInteraction):
-        if inter.author.id != self.reward_user_id:
-            return await inter.response.send_message("❌ Эта награда не твоя.", ephemeral=True)
-        await inter.response.defer()
-        try:
-            from clan.cases import open_case_free
-            from modules.dc import get_user_purchases, get_dc_cache, save_dc_cache, sync_dc_to_json
-
-            # списываем один токен кейса из инвентаря
-            data = get_dc_cache(inter.author.id)
-            purchases = data.get("purchases", [])
-            token_idx = None
-            for i, p in enumerate(purchases):
-                if (not p.get("used")) and p.get("type") == "case_tokens" and f"(#{self.case_num})" in str(p.get("value", "")):
-                    token_idx = i
-                    break
-            if token_idx is None:
-                self.disabled = True
-                try:
-                    await inter.message.edit(view=self.view)
-                except Exception:
-                    pass
-                return await inter.followup.send("Этот бесплатный кейс уже открыт/не найден в инвентаре.", ephemeral=True)
-
-            result = await open_case_free(inter.bot, inter.author.id, self.case_num, reason=f"Награда за достижение: {self.case_name}")
-            if not result.get("ok"):
-                return await inter.followup.send(f"❌ {result.get('error','Ошибка')}", ephemeral=True)
-
-            purchases[token_idx]["used"] = True
-            purchases[token_idx]["used_at"] = int(time.time())
-            data["purchases"] = purchases
-            save_dc_cache(inter.author.id, data)
-            sync_dc_to_json()
-
-            self.disabled = True
-            self.label = f"Открыто: {self.case_name}"
-            try:
-                await inter.message.edit(view=self.view)
-            except Exception:
-                pass
-
-            case = result.get("case", {})
-            desc = result.get("desc", "Приз")
-            embed = disnake.Embed(
-                title=f"🎉 Кейс открыт: {case.get('name', self.case_name)}",
-                description=f"**Выпало:** {desc}\n\nНаграда уже начислена.",
-                color=0x2ecc71,
-            )
-            await inter.followup.send(embed=embed)
-        except Exception as e:
-            logger.exception(f"FreeCaseOpenButton: {e}")
-            await inter.followup.send(f"❌ Ошибка: {str(e)[:180]}", ephemeral=True)
-
+        # Обработка в глобальном listener (core/bot.py), чтобы не было двойного ack.
+        return
 
 async def _send_achievement_dm(bot, user_id: int, ach_key: str, extra_lines=None):
     try:
