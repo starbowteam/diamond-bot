@@ -1320,20 +1320,15 @@ GIVEAWAY_FULL_ROLES = [1530823425764098058, 1530822331188903966, 112742860760679
 MSK = timezone(timedelta(hours=3))
 
 GIVEAWAY_TEMPLATES = {
-    "100":  {"prize": "100 DC",  "amount": 100,  "winners": 1, "description": "🎉 Быстрый розыгрыш 100 Diamond Coins! Небольшой приз — хороший шанс испытать удачу. Жми участвовать!"},
-    "150":  {"prize": "150 DC",  "amount": 150,  "winners": 1, "description": "🎉 Стандартный розыгрыш 150 DC для всех! Отличный стартовый приз на любые нужды магазина. Заходи и участвуй!"},
-    "350":  {"prize": "350 DC",  "amount": 350,  "winners": 1, "description": "🎉 Розыгрыш 350 DC — средний куш для настоящих ценителей! Хорошая сумма для любых покупок. Не упусти свой шанс!"},
-    "400":  {"prize": "400 DC",  "amount": 400,  "winners": 2, "description": "🎉 Розыгрыш 400 DC на двоих победителей! Двойной шанс сорвать куш. Участвуй — удача может улыбнуться именно тебе!"},
-    "450":  {"prize": "450 DC",  "amount": 450,  "winners": 2, "description": "🎉 Розыгрыш 450 DC на двоих победителей! Щедрый приз для любителей адреналина. Жми участвовать и не упусти свой шанс!"},
-    "600":  {"prize": "600 DC",  "amount": 600,  "winners": 3, "description": "🎉 Розыгрыш 600 DC на троих победителей! Тройной шанс на хороший куш. Собирайся с мыслями — и вперёд!"},
-    "700":  {"prize": "700 DC",  "amount": 700,  "winners": 3, "description": "🎉 Розыгрыш 700 DC на троих победителей! Большие призы для активных ребят. Удача любит смелых!"},
-    "1000": {"prize": "1000 DC", "amount": 1000, "winners": 5, "description": "👑 Большой розыгрыш 1000 DC на пятерых победителей! Крупный куш для настоящих везунчиков. Испытай судьбу — она может быть на твоей стороне!"},
-    "1400": {"prize": "1400 DC", "amount": 1400, "winners": 7, "description": "🔥 Розыгрыш 1400 DC на семерых победителей! Огромная сумма — и множество шансов. Не упусти свой момент!"},
-    "1800": {"prize": "1800 DC", "amount": 1800, "winners": 9, "description": "🔥 Розыгрыш 1800 DC на девятерых победителей! Щедрый куш для многих участников. Присоединяйся к борьбе за приз!"},
-    "2400": {"prize": "2400 DC", "amount": 2400, "winners": 12, "description": "💎 Розыгрыш 2400 DC на двенадцать победителей! Массовый праздник щедрости для всех. Присоединяйся — весело и прибыльно!"},
-    "3000": {"prize": "3000 DC", "amount": 3000, "winners": 15, "description": "💎 Розыгрыш 3000 DC на пятнадцать победителей! Большой призовой фонд для всех. Участвуй — и забери своё!"},
-    "3600": {"prize": "3600 DC", "amount": 3600, "winners": 18, "description": "👑 Огромный розыгрыш 3600 DC на восемнадцать победителей! Максимум призов и возможностей. Докажи, что ты достоин!"},
-    "4000": {"prize": "4000 DC", "amount": 4000, "winners": 20, "description": "👑 Мега-розыгрыш 4000 DC на двадцать победителей! Королевский куш и море победителей. Сражайся за свой шанс прямо сейчас!"},
+    "150_mini":    {"prize": "150 DC",  "amount": 150,  "winners": 1, "description": "🎉 Мини-розыгрыш 150 DC! Быстрый шанс забрать приз — один победитель."},
+    "250_solo":    {"prize": "250 DC",  "amount": 250,  "winners": 1, "description": "💠 Соло-розыгрыш 250 DC. Один участник заберёт весь банк."},
+    "300_duo":     {"prize": "300 DC",  "amount": 300,  "winners": 2, "description": "🎲 Двойной розыгрыш 300 DC на 2 победителей (по 150 DC)."},
+    "500_trio":    {"prize": "500 DC",  "amount": 500,  "winners": 2, "description": "🔥 Розыгрыш 500 DC на 2 победителей (по 250 DC)."},
+    "600_party":   {"prize": "600 DC",  "amount": 600,  "winners": 3, "description": "🎊 Пати-розыгрыш 600 DC на 3 победителей (по 200 DC)."},
+    "900_boost":   {"prize": "900 DC",  "amount": 900,  "winners": 3, "description": "⚡ Буст-розыгрыш 900 DC на 3 победителей (по 300 DC)."},
+    "1200_big":    {"prize": "1200 DC", "amount": 1200, "winners": 4, "description": "👑 Большой розыгрыш 1200 DC на 4 победителей (по 300 DC)."},
+    "1600_mega":   {"prize": "1600 DC", "amount": 1600, "winners": 5, "description": "💎 Мега-розыгрыш 1600 DC на 5 победителей (по 320 DC)."},
+    "2400_event":  {"prize": "2400 DC", "amount": 2400, "winners": 8, "description": "🏆 Ивент-розыгрыш 2400 DC на 8 победителей (по 300 DC)."},
 }
 
 def _ensure_col(table: str, column: str, ddl: str):
@@ -1733,20 +1728,15 @@ async def show_templates_panel(inter: disnake.MessageInteraction):
 class TemplateSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            disnake.SelectOption(label="100 DC · 1 победитель", description="Быстрый розыгрыш", value="100"),
-            disnake.SelectOption(label="150 DC · 1 победитель", description="Стандартный розыгрыш", value="150"),
-            disnake.SelectOption(label="350 DC · 1 победитель", description="Средний розыгрыш", value="350"),
-            disnake.SelectOption(label="400 DC · 2 победителя", description="Розыгрыш на двоих", value="400"),
-            disnake.SelectOption(label="450 DC · 2 победителя", description="Розыгрыш на двоих", value="450"),
-            disnake.SelectOption(label="600 DC · 3 победителя", description="Розыгрыш на троих", value="600"),
-            disnake.SelectOption(label="700 DC · 3 победителя", description="Розыгрыш на троих", value="700"),
-            disnake.SelectOption(label="1000 DC · 5 победителей", description="Большой розыгрыш", value="1000"),
-            disnake.SelectOption(label="1400 DC · 7 победителей", description="Средний розыгрыш", value="1400"),
-            disnake.SelectOption(label="1800 DC · 9 победителей", description="Расширенный розыгрыш", value="1800"),
-            disnake.SelectOption(label="2400 DC · 12 победителей", description="Массовый розыгрыш", value="2400"),
-            disnake.SelectOption(label="3000 DC · 15 победителей", description="Большой массовый розыгрыш", value="3000"),
-            disnake.SelectOption(label="3600 DC · 18 победителей", description="Огромный розыгрыш", value="3600"),
-            disnake.SelectOption(label="4000 DC · 20 победителей", description="Мега-розыгрыш", value="4000"),
+            disnake.SelectOption(label="150 DC • 1 победитель", description="Мини-розыгрыш", value="150_mini"),
+            disnake.SelectOption(label="250 DC • 1 победитель", description="Соло-розыгрыш", value="250_solo"),
+            disnake.SelectOption(label="300 DC • 2 победителя", description="Дуо (по 150 DC)", value="300_duo"),
+            disnake.SelectOption(label="500 DC • 2 победителя", description="Средний (по 250 DC)", value="500_trio"),
+            disnake.SelectOption(label="600 DC • 3 победителя", description="Пати (по 200 DC)", value="600_party"),
+            disnake.SelectOption(label="900 DC • 3 победителя", description="Буст (по 300 DC)", value="900_boost"),
+            disnake.SelectOption(label="1200 DC • 4 победителя", description="Большой (по 300 DC)", value="1200_big"),
+            disnake.SelectOption(label="1600 DC • 5 победителей", description="Мега (по 320 DC)", value="1600_mega"),
+            disnake.SelectOption(label="2400 DC • 8 победителей", description="Ивент (по 300 DC)", value="2400_event"),
         ]
         super().__init__(placeholder="Выберите шаблон розыгрыша...", min_values=1, max_values=1, options=options, custom_id="giveaway_template_select")
     async def callback(self, inter: disnake.MessageInteraction):
