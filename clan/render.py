@@ -227,6 +227,39 @@ def _ellipsis(d, text, font, max_w):
         t = t[:-1]
     return t + "…"
 
+def _wrap(d, text, font, max_w, max_lines=3):
+    words = str(text or "").split()
+    if not words:
+        return [""]
+    lines = []
+    cur = words[0]
+    for w in words[1:]:
+        test = cur + " " + w
+        if _tw(d, test, font) <= max_w:
+            cur = test
+        else:
+            lines.append(cur)
+            cur = w
+            if len(lines) >= max_lines - 1:
+                break
+    else:
+        lines.append(cur)
+        return lines[:max_lines]
+    # last line may need ellipsis
+    rest = cur
+    remaining = words[words.index(cur.split()[-1]) + 1:] if False else []
+    # rebuild remainder simply
+    # compute remainder from original
+    used = " ".join(lines).split()
+    rem_words = words[len(used):]
+    if rem_words:
+        last = " ".join(rem_words)
+        last = _ellipsis(d, last, font, max_w)
+        lines.append(last)
+    else:
+        lines.append(_ellipsis(d, cur, font, max_w))
+    return lines[:max_lines]
+
 
 def _fmt(n) -> str:
     try:
@@ -1473,5 +1506,8 @@ def render_clan_howto(
         for li, line in enumerate(lines):
             d.text((tx, cy + 72 + li * 30), line, font=_font(16), fill=TEXT_SOFT)
 
-    _footer(d, "Diamond Shop  •  Clan League", "как это работает")
-    return _save(img)
+    _draw_footer(d, "Diamond Shop  •  Clan League", "как это работает")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
