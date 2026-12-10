@@ -280,16 +280,21 @@ async def remove_purchase(user_id: int, purchase_index: int):
 
 async def add_message_dc(user_id: int):
     data = get_dc_cache(user_id)
-    data["messages_today"] = data.get("messages_today", 0) + 1
+    data["messages_today"] = int(data.get("messages_today", 0) or 0) + 1
+    data["messages_total"] = int(data.get("messages_total", 0) or 0) + 1
     data["last_active_ts"] = int(time.time())
     save_dc_cache(user_id, data)
+    return int(data.get("messages_total", 0) or 0)
 
 
 async def add_voice_dc(user_id: int, seconds: int):
     data = get_dc_cache(user_id)
-    data["voice_time_today"] = data.get("voice_time_today", 0) + seconds
+    sec = int(seconds or 0)
+    data["voice_time_today"] = int(data.get("voice_time_today", 0) or 0) + sec
+    data["voice_total_seconds"] = int(data.get("voice_total_seconds", 0) or 0) + sec
     data["last_active_ts"] = int(time.time())
     save_dc_cache(user_id, data)
+    return int(data.get("voice_total_seconds", 0) or 0)
 
 
 async def daily_activity_payout():
@@ -717,3 +722,30 @@ def get_dc_cache_all() -> dict:
 
 def setup_dc(bot):
     pass
+
+async def add_casino_game_stat(user_id: int, bet: int = 0, profit: int = 0):
+    """Фиксирует игру в казино для достижений (персистентно)."""
+    data = get_dc_cache(user_id)
+    data["casino_games_total"] = int(data.get("casino_games_total", 0) or 0) + 1
+    bet = int(bet or 0)
+    profit = int(profit or 0)
+    if bet > int(data.get("casino_best_bet", 0) or 0):
+        data["casino_best_bet"] = bet
+    if profit > int(data.get("casino_best_win", 0) or 0):
+        data["casino_best_win"] = profit
+    save_dc_cache(user_id, data)
+    return data
+
+
+async def add_shop_spent_stat(user_id: int, amount: int):
+    data = get_dc_cache(user_id)
+    data["shop_spent_total"] = int(data.get("shop_spent_total", 0) or 0) + max(0, int(amount or 0))
+    save_dc_cache(user_id, data)
+    return data["shop_spent_total"]
+
+
+async def add_gift_sent_stat(user_id: int, amount: int):
+    data = get_dc_cache(user_id)
+    data["gifts_sent_total"] = int(data.get("gifts_sent_total", 0) or 0) + max(0, int(amount or 0))
+    save_dc_cache(user_id, data)
+    return data["gifts_sent_total"]

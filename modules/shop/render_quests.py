@@ -218,7 +218,7 @@ def _base_canvas(user_id: int):
     d.text((brand_x + 4, hy + 46), "SHOP & ECOSYSTEM", font=_font(15), fill=MUTED)
 
     meta_r = CANVAS_W - M - PAD_X
-    lbl = "ТВОИ КВЕСТЫ"
+    lbl = "ИСПЫТАНИЯ"
     uid = f"UID · {user_id}"
     w1 = _tw(d, lbl, _font(15))
     w2 = _tw(d, uid, _font(24))
@@ -241,9 +241,9 @@ def render_quests(user_id: int, quests: List[Dict]) -> io.BytesIO:
     title_y = 130
     d.rounded_rectangle((PAD_X, title_y + 6, PAD_X + 6, title_y + 48),
                         radius=3, fill=SILVER + (255,))
-    d.text((PAD_X + 22, title_y), "КВЕСТЫ КЛУБА", font=_font(30), fill=TEXT)
+    d.text((PAD_X + 22, title_y), "ИСПЫТАНИЯ", font=_font(30), fill=TEXT)
     d.text((PAD_X + 22, title_y + 40),
-           "выполняй задания · получай dc в копилку",
+           "выполняй испытания · получай dc в копилку",
            font=_font(15), fill=MUTED)
 
     total_done = sum(1 for q in quests if q.get("completed"))
@@ -281,7 +281,7 @@ def render_quests(user_id: int, quests: List[Dict]) -> io.BytesIO:
     d.line((PAD_X, foot_y - 10, CANVAS_W - M - PAD_X, foot_y - 10),
            fill=STACK_HDR + (255,), width=2)
     d.text((PAD_X, foot_y),
-           "Квесты сбрасываются автоматически · daily 00:00 МСК · weekly пн 00:00 МСК",
+           "Испытания сбрасываются автоматически · daily 00:00 МСК · weekly пн 00:00 МСК",
            font=_font(13), fill=DIM)
 
     right_txt = "НАГРАДА ИДЁТ В КОПИЛКУ КЛАНА"

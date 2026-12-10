@@ -1099,10 +1099,10 @@ async def on_message(message: disnake.Message):
         from modules.dc import add_message_dc
         if len(message.content.strip()) >= CONFIG["MIN_MESSAGE_LENGTH"]:
             if message.channel.id != CONFIG["REVIEW_COUNT_CHANNEL"]:
-                await add_message_dc(message.author.id)
+                total_msgs = await add_message_dc(message.author.id)
                 try:
-                    from clan.achievements import unlock_achievement
-                    await unlock_achievement(message.author.id, "first_message", bot=bot, notify=False)
+                    from clan.achievements import check_and_unlock
+                    await check_and_unlock(message.author.id, "messages_total", value=int(total_msgs or 0), bot=bot)
                 except Exception:
                     pass
 
@@ -1259,7 +1259,12 @@ async def on_voice_state_update(member: disnake.Member, before: disnake.VoiceSta
             duration = int(time.time()) - join_time
             if duration > 60:
                 from modules.dc import add_voice_dc
-                await add_voice_dc(user_id, duration)
+                total_voice = await add_voice_dc(user_id, duration)
+                try:
+                    from clan.achievements import check_and_unlock
+                    await check_and_unlock(user_id, "voice_total_seconds", value=int(total_voice or 0), bot=bot)
+                except Exception:
+                    pass
                 try:
                     from clan.quests import on_voice_quest_hook
                     await on_voice_quest_hook(user_id, duration)

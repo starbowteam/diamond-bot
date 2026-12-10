@@ -711,11 +711,32 @@ def _cards_for_render(cards):
 async def _check_casino_achievements(user_id, bet=0, profit=0):
     try:
         from core.bot import bot
-        stats = load_roulette_stats()
-        await check_and_unlock(user_id, "casino_games", value=stats.get("rolls", 0), bot=bot)
-        if bet >= 1000: await check_and_unlock(user_id, "casino_bet", value=bet, bot=bot)
-        if profit >= 10000: await check_and_unlock(user_id, "casino_lucky", value=profit, bot=bot)
-    except Exception as e: logger.warning(f"casino ach: {e}")
+        from modules.dc import add_casino_game_stat, get_dc_cache, save_dc_cache
+        # Count a game only on "game started" calls (bet passed, no profit-only update).
+        count_game = bool(int(bet or 0) > 0 and int(profit or 0) == 0)
+        if count_game:
+            data = await add_casino_game_stat(user_id, bet=bet, profit=0)
+        else:
+            data = get_dc_cache(user_id)
+            changed = False
+            b = int(bet or 0)
+            pr = int(profit or 0)
+            if b > int(data.get("casino_best_bet", 0) or 0):
+                data["casino_best_bet"] = b; changed = True
+            if pr > int(data.get("casino_best_win", 0) or 0):
+                data["casino_best_win"] = pr; changed = True
+            if changed:
+                save_dc_cache(user_id, data)
+        total_games = int(data.get("casino_games_total", 0) or 0)
+        best_bet = int(data.get("casino_best_bet", 0) or 0)
+        best_win = int(data.get("casino_best_win", 0) or 0)
+        await check_and_unlock(user_id, "casino_games", value=total_games, bot=bot)
+        if best_bet > 0:
+            await check_and_unlock(user_id, "casino_bet", value=best_bet, bot=bot)
+        if best_win > 0:
+            await check_and_unlock(user_id, "casino_win", value=best_win, bot=bot)
+    except Exception as e:
+        logger.warning(f"casino ach: {e}")
 
 async def _roulette_play(inter, bet, reason="Ставка в рулетке монет"):
     user_id = inter.author.id
@@ -1992,30 +2013,89 @@ EMOJI_FWD_ACH  = PartialEmoji(name="rid1", id=1557225020265332816)
 
 async def _catchup_for_user(user_id: int):
     try:
-        dc = get_dc_cache(user_id); bal = dc.get("balance", 0) or 0
-        if bal > 0: await check_and_unlock(user_id, "balance", value=bal)
-        if dc.get("purchases"): await check_and_unlock(user_id, "first_purchase", value=1)
-    except Exception as e: logger.debug(f"catchup balance {user_id}: {e}")
+        dc = get_dc_cache(user_id)
+        bal = int(dc.get("balance", 0) or 0)
+        if bal > 0:
+            await check_and_unlock(user_id, "balance", value=bal)
+        if dc.get("purchases"):
+            await check_and_unlock(user_id, "first_purchase", value=1)
+
+        spent_total = int(dc.get("shop_spent_total", 0) or 0)
+        if spent_total <= 0:
+            for h in (dc.get("history", []) or []):
+                amt = int(h.get("amount", 0) or 0)
+                reason = str(h.get("reason", "") or "")
+                if amt < 0 and reason.startswith("Покупка"):
+                    spent_total += abs(amt)
+        if spent_total > 0:
+            await check_and_unlock(user_id, "shop_spent", value=spent_total)
+
+        messages_total = int(dc.get("messages_total", 0) or 0)
+        if messages_total <= 0 and int(dc.get("messages_today", 0) or 0) > 0:
+            messages_total = int(dc.get("messages_today", 0) or 0)
+        if messages_total > 0:
+            await check_and_unlock(user_id, "messages_total", value=messages_total)
+
+        voice_total = int(dc.get("voice_total_seconds", 0) or 0)
+        if voice_total <= 0 and int(dc.get("voice_time_today", 0) or 0) > 0:
+            voice_total = int(dc.get("voice_time_today", 0) or 0)
+        if voice_total > 0:
+            await check_and_unlock(user_id, "voice_total_seconds", value=voice_total)
+
+        casino_games = int(dc.get("casino_games_total", 0) or 0)
+        if casino_games > 0:
+            await check_and_unlock(user_id, "casino_games", value=casino_games)
+        best_bet = int(dc.get("casino_best_bet", 0) or 0)
+        if best_bet > 0:
+            await check_and_unlock(user_id, "casino_bet", value=best_bet)
+        best_win = int(dc.get("casino_best_win", 0) or 0)
+        if best_win > 0:
+            await check_and_unlock(user_id, "casino_win", value=best_win)
+    except Exception as e:
+        logger.debug(f"catchup dc {user_id}: {e}")
+
     try:
-        counts = load_json(FILES["review_counts"], {}); rc = int(counts.get(str(user_id), 0) or 0)
+        counts = load_json(FILES["review_counts"], {})
+        rc = int(counts.get(str(user_id), 0) or 0)
         if rc > 0:
             await check_and_unlock(user_id, "reviews", value=rc)
             await check_and_unlock(user_id, "buyer_count", value=rc)
-            await check_and_unlock(user_id, "first_review", value=1)
-    except Exception as e: logger.debug(f"catchup reviews {user_id}: {e}")
+    except Exception as e:
+        logger.debug(f"catchup reviews {user_id}: {e}")
+
     try:
-        from clan.core import get_user_clan, get_user_contribution
-        if get_user_clan(user_id): await check_and_unlock(user_id, "clan_deposit", value=get_user_contribution(user_id))
-    except Exception as e: logger.debug(f"catchup clan {user_id}: {e}")
-    try:
-        st = load_roulette_stats(); rolls = int(st.get("rolls", 0) or 0)
-        if rolls > 0: await check_and_unlock(user_id, "casino_games", value=rolls)
-    except Exception as e: logger.debug(f"catchup casino {user_id}: {e}")
+        from clan.core import get_user_clan, get_user_contribution, get_clan_top
+        uc = get_user_clan(user_id)
+        if uc:
+            await check_and_unlock(user_id, "clan_deposit", value=int(get_user_contribution(user_id) or 0))
+            top = get_clan_top(uc["id"], limit=1)
+            if top and int(top[0].get("user_id", 0)) == user_id:
+                await check_and_unlock(user_id, "clan_top1", value=1)
+    except Exception as e:
+        logger.debug(f"catchup clan {user_id}: {e}")
+
     try:
         row = cur.execute("SELECT COUNT(*) AS c FROM quest_progress WHERE user_id=? AND completed_at IS NOT NULL", (user_id,)).fetchone()
         qc = row["c"] if row else 0
-        if qc > 0: await check_and_unlock(user_id, "quests", value=qc)
-    except Exception as e: logger.debug(f"catchup quests {user_id}: {e}")
+        if qc > 0:
+            await check_and_unlock(user_id, "quests", value=qc)
+    except Exception as e:
+        logger.debug(f"catchup quests {user_id}: {e}")
+
+    try:
+        ms = cur.execute("SELECT closed_tickets, total_rating, ratings_count FROM manager_stats WHERE user_id=?", (user_id,)).fetchone()
+        if ms:
+            closed = int(ms["closed_tickets"] or 0)
+            ratings_count = int(ms["ratings_count"] or 0)
+            total_rating = int(ms["total_rating"] or 0)
+            avg = (total_rating / ratings_count) if ratings_count > 0 else 0.0
+            if closed > 0:
+                await check_and_unlock(user_id, "staff_tickets", value=closed)
+            if ratings_count > 0:
+                await check_and_unlock(user_id, "staff_ratings", value=ratings_count)
+                await check_and_unlock(user_id, "staff_rating_avg", value=0, avg=avg, count=ratings_count)
+    except Exception as e:
+        logger.debug(f"catchup staff {user_id}: {e}")
 
 async def render_category(inter: disnake.MessageInteraction, category_key: str):
     if category_key not in CATEGORY_ORDER: category_key = CATEGORY_ORDER[0]

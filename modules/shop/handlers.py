@@ -967,8 +967,10 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
     try:
         from clan.achievements import check_and_unlock
         from core.bot import bot
+        from modules.dc import add_shop_spent_stat
+        total_spent = await add_shop_spent_stat(user_id, price)
         await check_and_unlock(user_id, "first_purchase", bot=bot)
-        await check_and_unlock(user_id, "shop_spent", value=price, bot=bot)
+        await check_and_unlock(user_id, "shop_spent", value=int(total_spent or price), bot=bot)
     except Exception as e:
         logger.warning(f"shop buy ach: {e}")
 

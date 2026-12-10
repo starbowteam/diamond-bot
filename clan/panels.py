@@ -46,6 +46,11 @@ from clan.render import (
 
 P = "\u3164"
 
+# Длина label кнопки «Игромания» в панели игр (ровно 38 символов).
+# Менять здесь, если нужно подогнать ширину кнопки в Discord.
+GAMES_BTN_LABEL_LEN = 38
+GAMES_BTN_LABEL = "    Игромания".ljust(GAMES_BTN_LABEL_LEN, P)
+
 EMOJI_BANK   = PartialEmoji.from_str("<:1d1ds:1552730624572391584>")
 EMOJI_TOP    = PartialEmoji.from_str("<:d1edf:1552730601155596348>")
 EMOJI_HOWTO  = PartialEmoji.from_str("<:infor:1552730394795970621>")
@@ -55,7 +60,6 @@ EMOJI_SLOTS  = PartialEmoji.from_str("<:game1:1552732315606589460>")
 EMOJI_CASES  = PartialEmoji(name="S21", id=1552381035092648026)
 
 EMOJI_DEPOSITS = PartialEmoji.from_str("<:Otziv:1541808692314243172>")
-EMOJI_LAST     = PartialEmoji.from_str("<:warn:1552325395171381388>")
 EMOJI_TOTAL    = PartialEmoji.from_str("<:Politic:1539657020695650384>")
 
 EMOJI_ROULETTE  = "<:ropulet:1550563615675781282>"
@@ -368,41 +372,25 @@ class ClanSeasonView(View):
         await _send_clan_screen(inter, buf, f"clan_dep_{inter.author.id}.png")
 
     @disnake.ui.button(
-        label=f"{P}Последнее{P}",
+        label=f"{P}Испытания{P}",
         style=ButtonStyle.gray,
-        custom_id="clan_season:last",
-        emoji=EMOJI_LAST
+        custom_id="clan_season:quests",
+        emoji=EMOJI_QUESTS
     )
-    async def last(self, button, inter: disnake.MessageInteraction):
+    async def quests(self, button, inter: disnake.MessageInteraction):
         await on_panel_click_quest_hook(inter.author.id)
-        balance = await _get_balance(inter.author.id)
-        recent = get_recent_contributions_all(limit=8)
 
-        feed = []
-        for r in recent:
-            clan = get_clan(r["clan_id"])
-            reason = r.get("reason", "") or ""
-            tag = reason.split(":")[0][:16].upper() if reason else "ВКЛАД"
-            feed.append({
-                "user_id": r["user_id"], "user_name": _guild_name(inter, r["user_id"]),
-                "clan": clan, "amount": r["amount"], "reason": reason,
-                "time_str": _time_ago(r["ts"]), "tag": tag,
-            })
-
-        today_count = len(feed)
-        today_sum = sum(f["amount"] for f in feed)
-        daily_used = _get_daily_contributed(inter.author.id)
-
+        from clan.quests import build_quests_embeds
         try:
-            buf = render_clan_last(
-                inter.author.id, balance, feed, today_count=today_count,
-                today_sum=today_sum, daily_limit=DAILY_CLAN_LIMIT, daily_used=daily_used,
-            )
+            embeds, file = build_quests_embeds(inter.author.id)
         except Exception as e:
-            logger.exception(f"render_clan_last: {e}")
-            return await inter.response.send_message(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
+            logger.exception(f"build_quests_embeds: {e}")
+            return await inter.response.send_message(f"❌ Ошибка: `{str(e)[:200]}`", ephemeral=True)
 
-        await _send_clan_screen(inter, buf, f"clan_last_{inter.author.id}.png")
+        if file:
+            await inter.response.send_message(embeds=embeds, file=file, ephemeral=True)
+        else:
+            await inter.response.send_message(embeds=embeds, ephemeral=True)
 
     @disnake.ui.button(
         label=f"{P}Общий пул{P}",
@@ -443,28 +431,7 @@ class ClanGamesView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=f"{P}Квесты для копилки{P}",
-        style=ButtonStyle.gray,
-        custom_id="clan_games:quests",
-        emoji=EMOJI_QUESTS
-    )
-    async def quests(self, button, inter: disnake.MessageInteraction):
-        await on_panel_click_quest_hook(inter.author.id)
-
-        from clan.quests import build_quests_embeds
-        try:
-            embeds, file = build_quests_embeds(inter.author.id)
-        except Exception as e:
-            logger.exception(f"build_quests_embeds: {e}")
-            return await inter.response.send_message(f"❌ Ошибка: `{str(e)[:200]}`", ephemeral=True)
-
-        if file:
-            await inter.response.send_message(embeds=embeds, file=file, ephemeral=True)
-        else:
-            await inter.response.send_message(embeds=embeds, ephemeral=True)
-
-    @disnake.ui.button(
-        label="    Игромания".ljust(15, P),
+        label=GAMES_BTN_LABEL,
         style=ButtonStyle.gray,
         custom_id="clan_games:slots",
         emoji=EMOJI_SLOTS

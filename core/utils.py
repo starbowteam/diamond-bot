@@ -181,7 +181,14 @@ CREATE TABLE IF NOT EXISTS dc_cache (
     voice_time_today INTEGER DEFAULT 0,
     last_reset_date INTEGER DEFAULT 0,
     last_voice_dc   INTEGER DEFAULT 0,
-    last_active_ts  INTEGER DEFAULT 0
+    last_active_ts  INTEGER DEFAULT 0,
+    messages_total  INTEGER DEFAULT 0,
+    voice_total_seconds INTEGER DEFAULT 0,
+    casino_games_total INTEGER DEFAULT 0,
+    casino_best_win INTEGER DEFAULT 0,
+    casino_best_bet INTEGER DEFAULT 0,
+    shop_spent_total INTEGER DEFAULT 0,
+    gifts_sent_total INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS ticket_owners (
     channel_id INTEGER PRIMARY KEY,
@@ -361,6 +368,13 @@ def _ensure_column(table: str, column: str, ddl: str):
 
 
 _ensure_column("dc_cache", "last_active_ts", "last_active_ts INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "messages_total", "messages_total INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "voice_total_seconds", "voice_total_seconds INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "casino_games_total", "casino_games_total INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "casino_best_win", "casino_best_win INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "casino_best_bet", "casino_best_bet INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "shop_spent_total", "shop_spent_total INTEGER DEFAULT 0")
+_ensure_column("dc_cache", "gifts_sent_total", "gifts_sent_total INTEGER DEFAULT 0")
 _ensure_column("invites", "invite_code",   "invite_code TEXT DEFAULT NULL")
 _ensure_column("invites", "advertiser_id", "advertiser_id INTEGER DEFAULT NULL")
 _ensure_column("invites", "rewarded",      "rewarded INTEGER DEFAULT 0")
@@ -752,6 +766,15 @@ def init_dc_cache_from_json():
         ))
     db.commit()
 
+def _dc_row_int(row, key: str, default: int = 0) -> int:
+    try:
+        if key in row.keys():
+            return int(row[key] or 0)
+    except Exception:
+        pass
+    return default
+
+
 def get_dc_cache(user_id: int) -> dict:
     row = db.execute("SELECT * FROM dc_cache WHERE user_id = ?", (user_id,)).fetchone()
     if row:
@@ -765,7 +788,14 @@ def get_dc_cache(user_id: int) -> dict:
             "voice_time_today": row["voice_time_today"],
             "last_reset_date": row["last_reset_date"],
             "last_voice_dc": row["last_voice_dc"],
-            "last_active_ts": row["last_active_ts"] if "last_active_ts" in row.keys() else 0
+            "last_active_ts": _dc_row_int(row, "last_active_ts", 0),
+            "messages_total": _dc_row_int(row, "messages_total", 0),
+            "voice_total_seconds": _dc_row_int(row, "voice_total_seconds", 0),
+            "casino_games_total": _dc_row_int(row, "casino_games_total", 0),
+            "casino_best_win": _dc_row_int(row, "casino_best_win", 0),
+            "casino_best_bet": _dc_row_int(row, "casino_best_bet", 0),
+            "shop_spent_total": _dc_row_int(row, "shop_spent_total", 0),
+            "gifts_sent_total": _dc_row_int(row, "gifts_sent_total", 0),
         }
     return {
         "balance": 0,
@@ -777,23 +807,44 @@ def get_dc_cache(user_id: int) -> dict:
         "voice_time_today": 0,
         "last_reset_date": 0,
         "last_voice_dc": 0,
-        "last_active_ts": 0
+        "last_active_ts": 0,
+        "messages_total": 0,
+        "voice_total_seconds": 0,
+        "casino_games_total": 0,
+        "casino_best_win": 0,
+        "casino_best_bet": 0,
+        "shop_spent_total": 0,
+        "gifts_sent_total": 0,
     }
 
 def save_dc_cache(user_id: int, data: dict):
-    if "last_active_ts" not in data:
-        row = db.execute(
-            "SELECT last_active_ts FROM dc_cache WHERE user_id = ?", (user_id,)
-        ).fetchone()
-        data["last_active_ts"] = row["last_active_ts"] if row else 0
+    # Preserve existing counter fields when a partial dict is passed.
+    existing = None
+    numeric_defaults = {
+        "last_active_ts": 0,
+        "messages_total": 0,
+        "voice_total_seconds": 0,
+        "casino_games_total": 0,
+        "casino_best_win": 0,
+        "casino_best_bet": 0,
+        "shop_spent_total": 0,
+        "gifts_sent_total": 0,
+    }
+    for key, default in numeric_defaults.items():
+        if key not in data:
+            if existing is None:
+                existing = get_dc_cache(user_id)
+            data[key] = int(existing.get(key, default) or 0)
 
     cur.execute("""
         INSERT OR REPLACE INTO dc_cache (
             user_id, balance, purchases, history,
             last_review, last_bonus, messages_today,
             voice_time_today, last_reset_date, last_voice_dc,
-            last_active_ts
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            last_active_ts, messages_total, voice_total_seconds,
+            casino_games_total, casino_best_win, casino_best_bet,
+            shop_spent_total, gifts_sent_total
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         user_id,
         data.get("balance", 0),
@@ -805,7 +856,14 @@ def save_dc_cache(user_id: int, data: dict):
         data.get("voice_time_today", 0),
         data.get("last_reset_date", 0),
         data.get("last_voice_dc", 0),
-        data.get("last_active_ts", 0)
+        int(data.get("last_active_ts", 0) or 0),
+        int(data.get("messages_total", 0) or 0),
+        int(data.get("voice_total_seconds", 0) or 0),
+        int(data.get("casino_games_total", 0) or 0),
+        int(data.get("casino_best_win", 0) or 0),
+        int(data.get("casino_best_bet", 0) or 0),
+        int(data.get("shop_spent_total", 0) or 0),
+        int(data.get("gifts_sent_total", 0) or 0),
     ))
     db.commit()
 
