@@ -134,7 +134,7 @@ def get_achievements_in_category(cat_key: str) -> List[str]:
 # РАБОТА С БД
 # ============================================================
 def has_achievement(user_id: int, ach_key: str) -> bool:
-    row = cur.execute(
+    row = db.execute(
         "SELECT 1 FROM clan_achievements WHERE user_id=? AND ach_key=?",
         (user_id, ach_key)
     ).fetchone()
@@ -142,7 +142,7 @@ def has_achievement(user_id: int, ach_key: str) -> bool:
 
 
 def get_user_achievements(user_id: int) -> List[str]:
-    rows = cur.execute(
+    rows = db.execute(
         "SELECT ach_key FROM clan_achievements WHERE user_id=? ORDER BY unlocked_at DESC",
         (user_id,)
     ).fetchall()
@@ -185,12 +185,14 @@ async def unlock_achievement(user_id: int, ach_key: str,
     cycle = get_current_cycle()
     cycle_id = cycle["id"] if cycle else 0
 
-    cur.execute(
-        "INSERT INTO clan_achievements (user_id, ach_key, unlocked_at, season_id, rewarded) "
+    cur_res = db.execute(
+        "INSERT OR IGNORE INTO clan_achievements (user_id, ach_key, unlocked_at, season_id, rewarded) "
         "VALUES (?, ?, ?, ?, 0)",
         (user_id, ach_key, int(time.time()), cycle_id)
     )
     db.commit()
+    if getattr(cur_res, "rowcount", 0) == 0:
+        return False
 
     reward = int(ach.get("reward", 0) or 0)
     if reward > 0:
@@ -201,7 +203,7 @@ async def unlock_achievement(user_id: int, ach_key: str,
                 f"Достижение: {ach['name']}",
                 notify=False, log=False, to_clan_pool=False
             )
-            cur.execute(
+            db.execute(
                 "UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
                 (user_id, ach_key)
             )
@@ -497,7 +499,7 @@ async def recalculate_all_achievements(bot) -> Dict[str, int]:
                 await check_and_unlock(uid, "casino_win", value=best_win, bot=bot)
 
             # Испытания (квесты)
-            row = cur.execute(
+            row = db.execute(
                 "SELECT COUNT(*) AS c FROM quest_progress WHERE user_id=? AND completed_at IS NOT NULL",
                 (uid,)
             ).fetchone()
@@ -506,7 +508,7 @@ async def recalculate_all_achievements(bot) -> Dict[str, int]:
                 await check_and_unlock(uid, "quests", value=q_count, bot=bot)
 
             # Персонал
-            ms = cur.execute(
+            ms = db.execute(
                 "SELECT closed_tickets, total_rating, ratings_count FROM manager_stats WHERE user_id=?",
                 (uid,)
             ).fetchone()
@@ -527,20 +529,20 @@ async def recalculate_all_achievements(bot) -> Dict[str, int]:
             continue
 
     # Выдача DC за ранее полученные достижения
-    rows = cur.execute(
+    rows = db.execute(
         "SELECT user_id, ach_key FROM clan_achievements WHERE rewarded=0"
     ).fetchall()
 
     for r in rows:
         ach = ACHIEVEMENTS.get(r["ach_key"])
         if not ach:
-            cur.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
+            db.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
                         (r["user_id"], r["ach_key"]))
             db.commit()
             continue
         reward = int(ach.get("reward", 0) or 0)
         if reward <= 0:
-            cur.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
+            db.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
                         (r["user_id"], r["ach_key"]))
             db.commit()
             continue
@@ -551,7 +553,7 @@ async def recalculate_all_achievements(bot) -> Dict[str, int]:
                 f"Достижение: {ach['name']}",
                 notify=False, log=False, to_clan_pool=False
             )
-            cur.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
+            db.execute("UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
                         (r["user_id"], r["ach_key"]))
             db.commit()
             stats["dc_paid"] += reward
@@ -568,9 +570,9 @@ async def recalculate_all_achievements(bot) -> Dict[str, int]:
 def init_achievements():
     """Миграция БД: добавляем колонку rewarded, если её нет."""
     try:
-        cols = [r[1] for r in cur.execute("PRAGMA table_info(clan_achievements)").fetchall()]
+        cols = [r[1] for r in db.execute("PRAGMA table_info(clan_achievements)").fetchall()]
         if "rewarded" not in cols:
-            cur.execute("ALTER TABLE clan_achievements ADD COLUMN rewarded INTEGER DEFAULT 0")
+            db.execute("ALTER TABLE clan_achievements ADD COLUMN rewarded INTEGER DEFAULT 0")
             db.commit()
             logger.info("Миграция clan_achievements.rewarded добавлена")
     except Exception as e:
