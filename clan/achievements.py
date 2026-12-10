@@ -5,6 +5,7 @@
 """
 import time
 import asyncio
+import threading
 from datetime import datetime, timezone
 from typing import Optional, List, Dict
 
@@ -130,22 +131,26 @@ def get_achievements_in_category(cat_key: str) -> List[str]:
     return CATEGORY_KEYS.get(cat_key, [])
 
 
+_db_lock = threading.RLock()
+
 # ============================================================
 # РАБОТА С БД
 # ============================================================
 def has_achievement(user_id: int, ach_key: str) -> bool:
-    row = db.execute(
-        "SELECT 1 FROM clan_achievements WHERE user_id=? AND ach_key=?",
-        (user_id, ach_key)
-    ).fetchone()
+    with _db_lock:
+        row = db.execute(
+            "SELECT 1 FROM clan_achievements WHERE user_id=? AND ach_key=?",
+            (user_id, ach_key)
+        ).fetchone()
     return bool(row)
 
 
 def get_user_achievements(user_id: int) -> List[str]:
-    rows = db.execute(
-        "SELECT ach_key FROM clan_achievements WHERE user_id=? ORDER BY unlocked_at DESC",
-        (user_id,)
-    ).fetchall()
+    with _db_lock:
+        rows = db.execute(
+            "SELECT ach_key FROM clan_achievements WHERE user_id=? ORDER BY unlocked_at DESC",
+            (user_id,)
+        ).fetchall()
     return [r["ach_key"] for r in rows]
 
 
@@ -178,20 +183,21 @@ async def unlock_achievement(user_id: int, ach_key: str,
                              bot=None, notify: bool = True) -> bool:
     if ach_key not in ACHIEVEMENTS:
         return False
-    if has_achievement(user_id, ach_key):
-        return False
-
     ach = ACHIEVEMENTS[ach_key]
     cycle = get_current_cycle()
     cycle_id = cycle["id"] if cycle else 0
 
-    cur_res = db.execute(
-        "INSERT OR IGNORE INTO clan_achievements (user_id, ach_key, unlocked_at, season_id, rewarded) "
-        "VALUES (?, ?, ?, ?, 0)",
-        (user_id, ach_key, int(time.time()), cycle_id)
-    )
-    db.commit()
-    if getattr(cur_res, "rowcount", 0) == 0:
+    with _db_lock:
+        if has_achievement(user_id, ach_key):
+            return False
+        cur_res = db.execute(
+            "INSERT OR IGNORE INTO clan_achievements (user_id, ach_key, unlocked_at, season_id, rewarded) "
+            "VALUES (?, ?, ?, ?, 0)",
+            (user_id, ach_key, int(time.time()), cycle_id)
+        )
+        db.commit()
+        inserted = getattr(cur_res, "rowcount", 0) != 0
+    if not inserted:
         return False
 
     reward = int(ach.get("reward", 0) or 0)
@@ -203,11 +209,12 @@ async def unlock_achievement(user_id: int, ach_key: str,
                 f"Достижение: {ach['name']}",
                 notify=False, log=False, to_clan_pool=False
             )
-            db.execute(
-                "UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
-                (user_id, ach_key)
-            )
-            db.commit()
+            with _db_lock:
+                db.execute(
+                    "UPDATE clan_achievements SET rewarded=1 WHERE user_id=? AND ach_key=?",
+                    (user_id, ach_key)
+                )
+                db.commit()
             logger.info(f"Выдано {reward} DC за достижение «{ach['name']}» (user {user_id})")
         except Exception as e:
             logger.warning(f"achievement reward {user_id}: {e}")

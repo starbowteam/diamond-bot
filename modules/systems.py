@@ -1958,10 +1958,13 @@ def _draw_ach_card(img, d, x, y, w, h, ach, unlocked, cat_color):
         _dashed(d, (x, y, x + w, y + h), 16, (28, 28, 34), dash=8, gap=6, width=2)
         _draw_icon(d, x + w // 2, y + h // 2, I_ELLIPSIS, 26, (46, 46, 52))
 
-def generate_achievements_panel(user_id: int, active_key: str = "base") -> io.BytesIO:
+def generate_achievements_panel(user_id: int, active_key: str = "base", unlocked: set | None = None) -> io.BytesIO:
     if active_key not in CATEGORY_ORDER: active_key = CATEGORY_ORDER[0]
     cat = next((c for c in CATEGORIES if c["key"] == active_key), CATEGORIES[0])
-    cat_color = CATEGORY_COLORS.get(cat["color"], SILVER); unlocked = get_user_unlocked_set(user_id)
+    cat_color = CATEGORY_COLORS.get(cat["color"], SILVER)
+    if unlocked is None:
+        unlocked = set()
+    unlocked = set(unlocked)
     img, d = _ach_base_canvas(user_id)
     body_y = 138; body_h = CANVAS_H - PAD_Y - body_y; left_w = 448; gap = 30
     lx1 = PAD_X; lx2 = lx1 + left_w; rx1 = lx2 + gap; rx2 = CANVAS_W - PAD_X
@@ -2102,7 +2105,8 @@ async def render_category(inter: disnake.MessageInteraction, category_key: str):
     try: await _catchup_for_user(inter.author.id)
     except Exception as e: logger.warning(f"ach catchup: {e}")
     try:
-        buf = await asyncio.to_thread(generate_achievements_panel, inter.author.id, category_key)
+        unlocked = get_user_unlocked_set(inter.author.id)
+        buf = await asyncio.to_thread(generate_achievements_panel, inter.author.id, category_key, unlocked)
         fname = f"ach_{inter.author.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
         file = disnake.File(buf, filename=fname)
         embed = disnake.Embed(color=6776679); embed.set_image(url=f"attachment://{fname}")
