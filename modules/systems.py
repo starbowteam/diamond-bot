@@ -1329,6 +1329,14 @@ GIVEAWAY_TEMPLATES = {
     "1200_big":    {"prize": "1200 DC", "amount": 1200, "winners": 4, "description": "👑 Большой розыгрыш 1200 DC на 4 победителей (по 300 DC)."},
     "1600_mega":   {"prize": "1600 DC", "amount": 1600, "winners": 5, "description": "💎 Мега-розыгрыш 1600 DC на 5 победителей (по 320 DC)."},
     "2400_event":  {"prize": "2400 DC", "amount": 2400, "winners": 8, "description": "🏆 Ивент-розыгрыш 2400 DC на 8 победителей (по 300 DC)."},
+
+    "disc2_1": {"prize": "Скидка 2%", "amount": 2, "winners": 1, "description": "🎁 Розыгрыш скидки 2% — 1 победитель. Приз выдаётся автоматически после отзыва."},
+    "disc2_2": {"prize": "Скидка 2%", "amount": 2, "winners": 2, "description": "🎁 Розыгрыш скидки 2% — 2 победителя. Приз выдаётся автоматически после отзыва."},
+    "disc3_1": {"prize": "Скидка 3%", "amount": 3, "winners": 1, "description": "🎁 Розыгрыш скидки 3% — 1 победитель. Приз выдаётся автоматически после отзыва."},
+    "disc3_2": {"prize": "Скидка 3%", "amount": 3, "winners": 2, "description": "🎁 Розыгрыш скидки 3% — 2 победителя. Приз выдаётся автоматически после отзыва."},
+    "disc5_1": {"prize": "Скидка 5%", "amount": 5, "winners": 1, "description": "🎁 Розыгрыш скидки 5% — 1 победитель. Приз выдаётся автоматически после отзыва."},
+    "disc5_2": {"prize": "Скидка 5%", "amount": 5, "winners": 2, "description": "🎁 Розыгрыш скидки 5% — 2 победителя. Приз выдаётся автоматически после отзыва."},
+    "disc5_3": {"prize": "Скидка 5%", "amount": 5, "winners": 3, "description": "🎁 Розыгрыш скидки 5% — 3 победителя. Приз выдаётся автоматически после отзыва."},
 }
 
 def _ensure_col(table: str, column: str, ddl: str):
@@ -1392,26 +1400,22 @@ def is_giveaway_staff(member: disnake.Member) -> bool:
 
 def _parse_dc_amount(prize: str) -> int:
     if not prize: return 0
+    m = re.search(r"(\d+)\s*DC", prize, re.IGNORECASE)
+    if m: return int(m.group(1))
     m = re.search(r"(\d+)", prize)
-    if not m: return 0
-    try: return int(m.group(1))
-    except Exception: return 0
+    return int(m.group(1)) if m and "dc" in prize.lower() else 0
 
-async def log_discord_giveaway(title: str, description: str, color: int = 0x00ff00, fields: list = None):
-    if _bot is None: return
-    try:
-        channel = _bot.get_channel(LOG_CHANNEL_ID) or await _bot.fetch_channel(LOG_CHANNEL_ID)
-        if not channel: return
-        embed = disnake.Embed(title=title, description=description, color=color, timestamp=datetime.now(timezone.utc))
-        if fields:
-            for name, value, inline in fields: embed.add_field(name=name, value=value, inline=inline)
-        await channel.send(embed=embed)
-    except Exception as e: logger.warning(f"[giveaways.log] {e}")
+def _parse_discount_percent(prize: str) -> int:
+    if not prize: return 0
+    m = re.search(r"скидк[аи]\s*(\d+)\s*%", prize, re.IGNORECASE)
+    return int(m.group(1)) if m else 0
 
-IMG_BANNER_GW  = "https://cdn.discordapp.com/attachments/1527006158282555412/1556735389618798632/image.png?backend=b2&ex=6ac53e4f&is=6ac3eccf&hm=ed4085879047dc6da3c00fc5a55edf0fe24d334f55f7086339380e0364a0ee09&"
-IMG_STRIPE_GW  = "https://cdn.discordapp.com/attachments/1527006158282555412/1530795801268453447/pisk.png?ex=6a66e02f&is=6a658eaf&hm=79e41273327d2e1048ba42df62868cbb88f5b06b112ca864de2c7a02326523e9&"
-IMG_BANNER_FIN = "https://cdn.discordapp.com/attachments/1527006158282555412/1556735391875203082/image.png?backend=b2&ex=6ac53e50&is=6ac3ecd0&hm=b331ed1665f81621e08ee916aaabaf5bb78430e86de1d7a51c0ce7072ec175f9&"
-COLOR_GW = 6776679
+def _giveaway_prize_kind(prize: str) -> str:
+    if _parse_discount_percent(prize) > 0:
+        return "discount"
+    if _parse_dc_amount(prize) > 0:
+        return "dc"
+    return "manual"
 
 def build_giveaway_embeds(prize, description, winners_count, participants_count, end_dt):
     end_ts = int(end_dt.timestamp())
@@ -1534,10 +1538,18 @@ async def _queue_pending_payouts(gid: int, row, winners: List[int]) -> int:
     auto_payout = row["auto_payout"]
     if not auto_payout: return 0
     if not winners: cur.execute("UPDATE giveaways SET payout_done=1 WHERE giveaway_id=?", (gid,)); db.commit(); return 0
-    total_amount = _parse_dc_amount(row["prize"])
-    if total_amount <= 0: return 0
-    share = total_amount // len(winners)
-    if share <= 0: return 0
+    prize = row["prize"]
+    kind = _giveaway_prize_kind(prize)
+    if kind == "dc":
+        total_amount = _parse_dc_amount(prize)
+        if total_amount <= 0: return 0
+        share = total_amount // len(winners)
+        if share <= 0: return 0
+    elif kind == "discount":
+        share = _parse_discount_percent(prize)
+        if share <= 0: return 0
+    else:
+        return 0
     now = now_ts()
     for uid in winners:
         cur.execute("INSERT INTO giveaway_pending_payouts (giveaway_id, user_id, amount, dm_message_id, created_at, paid_at) VALUES (?, ?, ?, 0, ?, 0)", (gid, uid, share, now))
@@ -1566,22 +1578,34 @@ async def process_pending_payouts(bot, user_id: int) -> int:
     for r in rows:
         pid = r["id"]; gid = r["giveaway_id"]; amount = r["amount"]; dm_mid = r["dm_message_id"]
         try:
-            await add_dc(user_id, amount, f"Победа в розыгрыше #{gid} (после отзыва)", notify=False, log=False, to_clan_pool=True)
+                        # определяем тип приза
+            g_row = cur.execute("SELECT prize FROM giveaways WHERE giveaway_id=?", (gid,)).fetchone()
+            prize_name = (g_row["prize"] if g_row else "") or ""
+            kind = _giveaway_prize_kind(prize_name)
+
+            if kind == "discount":
+                from modules.dc import add_purchase
+                await add_purchase(user_id, "discounts", f"Скидка {amount}%", from_action=True)
+                reward_text = f"Скидка {amount}%"
+            else:
+                await add_dc(user_id, amount, f"Победа в розыгрыше #{gid} (после отзыва)", notify=False, log=False, to_clan_pool=True)
+                reward_text = f"+{amount} DC"
+
             cur.execute("UPDATE giveaway_pending_payouts SET paid_at=? WHERE id=?", (now_ts(), pid)); db.commit()
             total_paid += amount
             try:
                 user = bot.get_user(user_id) or await bot.fetch_user(user_id)
                 dm_channel = user.dm_channel or await user.create_dm()
-                new_embeds = _build_paid_winner_dm(gid=gid, amount=amount)
+                new_embeds = _build_paid_winner_dm(gid=gid, amount=amount, prize_name=prize_name)
                 edited = False
                 if dm_mid:
                     try: msg = await dm_channel.fetch_message(dm_mid); await msg.edit(embeds=new_embeds); edited = True
-                    except Exception as e: logger.warning(f"[giveaways] не отредактировать DM {dm_mid}: {e}")
+                    except Exception as e: logger.warning(f"[giveaways] не отредактировал DM {dm_mid}: {e}")
                 if not edited:
                     try: await dm_channel.send(embeds=new_embeds)
-                    except Exception as e: logger.warning(f"[giveaways] не отправить DM {user_id}: {e}")
+                    except Exception as e: logger.warning(f"[giveaways] не отправил DM {user_id}: {e}")
             except Exception as e: logger.warning(f"[giveaways] DM payout {user_id}: {e}")
-            await log_discord_giveaway(title="💎 Приз за розыгрыш выдан", description=f"> **Победитель:** <@{user_id}>\n> **Розыгрыш:** `#{gid}`\n> **Сумма:** `+{amount} DC`\n> **Условие:** отзыв написан", color=0x00ff88)
+            await log_discord_giveaway(title="💎 Приз за розыгрыш выдан", description=f"> **Победитель:** <@{user_id}>\n> **Розыгрыш:** `#{gid}`\n> **Приз:** `{reward_text}`\n> **Условие:** отзыв написан", color=0x00ff88)
         except Exception as e: logger.exception(f"[giveaways] process_pending_payouts id={pid}: {e}")
     return total_paid
 
@@ -1629,12 +1653,22 @@ def _build_manual_winner_dm(gid: int, prize: str) -> list:
 
 def _build_template_winner_dm(gid: int, prize: str, share: int) -> list:
     e1 = disnake.Embed(color=0xffaa00); e1.set_image(url=IMG_STRIPE_GW)
-    e2 = disnake.Embed(title="🏆 Ты выиграл в розыгрыше!", description=f"> **Приз:** {prize}\n> **Твоя доля:** `+{share} DC`\n> **ID розыгрыша:** `#{gid}`\n\n> ⏳ **Как забрать?**\n> Напиши **новый отзыв** в <#{REVIEW_CHANNEL_ID}> — и `{share} DC` автоматически упадут тебе на баланс.\n\n> ❗ Если ты уже писал отзыв раньше — нужно написать **ещё один** (кулдаун 2 минуты).\n\n> ✨ _После отзыва это сообщение обновится._", color=0xffaa00); e2.set_image(url=IMG_STRIPE_GW)
+    kind = _giveaway_prize_kind(prize)
+    if kind == "discount":
+        e2 = disnake.Embed(title="🏆 Ты выиграл в розыгрыше!", description=f"> **Приз:** {prize}\n> **Награда:** `Скидка {share}%`\n> **ID розыгрыша:** `#{gid}`\n\n> ⏳ **Как забрать?**\n> Напиши **новый отзыв** в <#{REVIEW_CHANNEL_ID}> — и скидка автоматически попадёт в твой инвентарь.\n\n> ❗ Если ты уже писал отзыв раньше — нужно написать **ещё один** (кулдаун 2 минуты).\n\n> ✨ _После отзыва это сообщение обновится._", color=0xffaa00)
+    else:
+        e2 = disnake.Embed(title="🏆 Ты выиграл в розыгрыше!", description=f"> **Приз:** {prize}\n> **Твоя доля:** `+{share} DC`\n> **ID розыгрыша:** `#{gid}`\n\n> ⏳ **Как забрать?**\n> Напиши **новый отзыв** в <#{REVIEW_CHANNEL_ID}> — и `{share} DC` автоматически упадут тебе на баланс.\n\n> ❗ Если ты уже писал отзыв раньше — нужно написать **ещё один** (кулдаун 2 минуты).\n\n> ✨ _После отзыва это сообщение обновится._", color=0xffaa00)
+    e2.set_image(url=IMG_STRIPE_GW)
     return [e1, e2]
 
-def _build_paid_winner_dm(gid: int, amount: int) -> list:
+def _build_paid_winner_dm(gid: int, amount: int, prize_name: str = "") -> list:
+    kind = _giveaway_prize_kind(prize_name)
     e1 = disnake.Embed(color=0x00ff88); e1.set_image(url=IMG_STRIPE_GW)
-    e2 = disnake.Embed(title="💎 Приз зачислен на баланс!", description=f"> **Сумма:** `+{amount} DC`\n> **ID розыгрыша:** `#{gid}`\n\n> ✨ DC уже у тебя на балансе. Спасибо за отзыв!", color=0x00ff88); e2.set_image(url=IMG_STRIPE_GW)
+    if kind == "discount":
+        e2 = disnake.Embed(title="💎 Приз выдан!", description=f"> **Приз:** `Скидка {amount}%`\n> **ID розыгрыша:** `#{gid}`\n\n> ✨ Скидка уже в инвентаре. Спасибо за отзыв!", color=0x00ff88)
+    else:
+        e2 = disnake.Embed(title="💎 Приз зачислен на баланс!", description=f"> **Сумма:** `+{amount} DC`\n> **ID розыгрыша:** `#{gid}`\n\n> ✨ DC уже у тебя на балансе. Спасибо за отзыв!", color=0x00ff88)
+    e2.set_image(url=IMG_STRIPE_GW)
     return [e1, e2]
 
 def _build_loser_dm(gid: int, prize: str) -> list:
@@ -1737,6 +1771,13 @@ class TemplateSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="1200 DC • 4 победителя", description="Большой (по 300 DC)", value="1200_big"),
             disnake.SelectOption(label="1600 DC • 5 победителей", description="Мега (по 320 DC)", value="1600_mega"),
             disnake.SelectOption(label="2400 DC • 8 победителей", description="Ивент (по 300 DC)", value="2400_event"),
+            disnake.SelectOption(label="Скидка 2% • 1 победитель", description="Автовыдача после отзыва", value="disc2_1"),
+            disnake.SelectOption(label="Скидка 2% • 2 победителя", description="Автовыдача после отзыва", value="disc2_2"),
+            disnake.SelectOption(label="Скидка 3% • 1 победитель", description="Автовыдача после отзыва", value="disc3_1"),
+            disnake.SelectOption(label="Скидка 3% • 2 победителя", description="Автовыдача после отзыва", value="disc3_2"),
+            disnake.SelectOption(label="Скидка 5% • 1 победитель", description="Автовыдача после отзыва", value="disc5_1"),
+            disnake.SelectOption(label="Скидка 5% • 2 победителя", description="Автовыдача после отзыва", value="disc5_2"),
+            disnake.SelectOption(label="Скидка 5% • 3 победителя", description="Автовыдача после отзыва", value="disc5_3"),
         ]
         super().__init__(placeholder="Выберите шаблон розыгрыша...", min_values=1, max_values=1, options=options, custom_id="giveaway_template_select")
     async def callback(self, inter: disnake.MessageInteraction):
