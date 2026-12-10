@@ -758,6 +758,14 @@ class SetMyReviewsModal(Modal):
             except Exception:
                 pass
 
+            # триггер ачивок покупателя
+            try:
+                from clan.achievements import check_and_unlock
+                await check_and_unlock(inter.author.id, "reviews", value=count, bot=inter.bot)
+                await check_and_unlock(inter.author.id, "buyer_count", value=count, bot=inter.bot)
+            except Exception:
+                pass
+
             await inter.edit_original_response(content=f"✅ Твоё количество отзывов установлено: **{count}**")
         except Exception as e:
             await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:180]}")

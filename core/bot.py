@@ -1179,6 +1179,7 @@ async def on_message(message: disnake.Message):
         try:
             from clan.achievements import check_and_unlock
             await check_and_unlock(user_id, "reviews", value=new_count, bot=bot)
+            await check_and_unlock(user_id, "buyer_count", value=new_count, bot=bot)
         except Exception as e:
             logger.warning(f"reviews ach: {e}")
 
