@@ -655,8 +655,8 @@ class ManualCandidateButton(disnake.ui.Button):
 class CandidateView(disnake.ui.View):
     def __init__(self, direction: str):
         super().__init__(timeout=300)
-        self.add_item(CandidateSelect(direction))
         self.add_item(ManualCandidateButton(direction))
+        self.add_item(CandidateSelect(direction))
 
 
 class DirectionView(disnake.ui.View):
@@ -668,27 +668,27 @@ class DirectionView(disnake.ui.View):
 class WorkPanelSelect(disnake.ui.Select):
     def __init__(self):
         super().__init__(
-            placeholder="Выберите раздел",
+            placeholder="Выбери раздел",
             min_values=1,
             max_values=1,
             options=[
                 SelectOption(
                     label="Подать заявку на работника",
-                    description="Заполнить данные кандидата",
+                    description="Отправить кандидата владельцу",
                     value="apply",
                     emoji="📝",
                 ),
                 SelectOption(
                     label="Зарплаты",
-                    description="Аванс и ЗП по ролям",
+                    description="Ставки и даты выплат по ролям",
                     value="salary",
                     emoji="💰",
                 ),
                 SelectOption(
                     label="Мои рефералы",
-                    description="Ссылка и статистика приглашённых",
+                    description="Ссылка и статистика приглашений",
                     value="ref",
-                    emoji="👥",
+                    emoji="🔗",
                 ),
             ],
             custom_id="hr_work_panel",
@@ -735,7 +735,7 @@ class WorkPanelSelect(disnake.ui.Select):
                 from core.referrals import ensure_user_ref_link, get_user_ref_stats
                 from bonus import render as brender
 
-                link = await ensure_user_ref_link(hr_bot, inter.author.id)
+                link = await ensure_user_ref_link(inter.client, inter.author.id)
                 if not link:
                     return await inter.followup.send(
                         "❌ Не удалось создать реф-ссылку. Попробуй позже.",

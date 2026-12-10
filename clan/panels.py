@@ -46,9 +46,9 @@ from clan.render import (
 
 P = "\u3164"
 
-# Длина label кнопки «Игромания» в панели игр (ровно 28 символов).
+# Длина label кнопки «Игромания» в панели игр (ровно 31 символов).
 # Менять здесь, если нужно подогнать ширину кнопки в Discord.
-GAMES_BTN_LABEL_LEN = 28
+GAMES_BTN_LABEL_LEN = 31
 GAMES_BTN_LABEL = "Игромания".center(GAMES_BTN_LABEL_LEN, P)
 
 EMOJI_BANK   = PartialEmoji.from_str("<:1d1ds:1552730624572391584>")
