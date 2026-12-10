@@ -703,6 +703,12 @@ class WorkPanelSelect(disnake.ui.Select):
                     value="ref",
                     emoji=disnake.PartialEmoji(name="wmore", id=1552330925684162580),
                 ),
+                SelectOption(
+                    label="Правила работников",
+                    description="Обязанности и правила для каждой роли",
+                    value="rules",
+                    emoji=disnake.PartialEmoji(name="questi", id=1544371841118773328),
+                ),
             ],
             custom_id="hr_work_panel",
         )
@@ -780,6 +786,24 @@ class WorkPanelSelect(disnake.ui.Select):
                 return await inter.followup.send(
                     "❌ Не удалось открыть реф-панель.", ephemeral=True
                 )
+
+        if value == "rules":
+            try:
+                from modules.hr_render import render_worker_rules
+                buf = render_worker_rules()
+                file = disnake.File(buf, filename="worker_rules.png")
+                e1 = disnake.Embed(color=EMBED_COLOR)
+                e1.set_image(url="attachment://worker_rules.png")
+                e2 = disnake.Embed(
+                    title="Правила работников",
+                    description="> Ознакомься с обязанностями и правилами своей роли.",
+                    color=EMBED_COLOR,
+                )
+                e2.set_image(url=IMG_STRIPE)
+                return await inter.response.send_message(embeds=[e1, e2], file=file, ephemeral=True)
+            except Exception as e:
+                logger.exception(f"HR: ошибка правил работников: {e}")
+                return await inter.response.send_message("❌ Не удалось открыть правила.", ephemeral=True)
 
 
 class WorkPanelView(disnake.ui.View):

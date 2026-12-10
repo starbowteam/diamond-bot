@@ -172,3 +172,104 @@ def render_salary_card() -> io.BytesIO:
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
     return buf
+
+
+def render_worker_rules() -> io.BytesIO:
+    W2, H2 = 1600, 1180
+    img = Image.new("RGBA", (W2, H2), BG + (255,))
+    d = ImageDraw.Draw(img)
+
+    d.rounded_rectangle((12, 12, W2 - 12, H2 - 12), radius=R,
+                        fill=CARD_TOP + (255,), outline=CARD_BRD + (255,), width=3)
+
+    # header
+    logo = 64
+    d.rounded_rectangle((PAD, PAD, PAD + logo, PAD + logo), radius=16,
+                        fill=(58, 58, 64, 255))
+    _draw_icon(d, PAD + logo // 2, PAD + logo // 2 + 1, I_BRIEFCASE, 30, SILVER_HI)
+    d.text((PAD + logo + 20, PAD + 2), "ПРАВИЛА РАБОТНИКОВ", font=_font(36), fill=TEXT)
+    d.text((PAD + logo + 24, PAD + 48), "обязанности и стандарты по ролям", font=_font(14), fill=MUTED)
+    meta = "DIAMOND SHOP"
+    mw = _tw(d, meta, _font(20))
+    d.text((W2 - PAD - mw, PAD + 14), meta, font=_font(20), fill=SILVER)
+
+    y = PAD + logo + 28
+    d.line((PAD, y, W2 - PAD, y), fill=STACK_HDR + (255,), width=2)
+    y += 24
+
+    PALE_PINK = (244, 182, 210)
+    blocks = [
+        {
+            "title": "Селлерс",
+            "accent": SILVER,
+            "lines": [
+                "Отвечают за продажи и работу с клиентами после консультанта (ИИ-бота).",
+                "Общайтесь уважительно, спокойно и по делу.",
+                "Пишите грамотно, понятно и аккуратно оформляйте предложения.",
+                "Без давления, грубости, токсичности и лишних споров.",
+                "Соблюдайте правила магазина и внутренние инструкции.",
+            ],
+        },
+        {
+            "title": "Ассистент",
+            "accent": PALE_PINK,
+            "lines": [
+                "Следит за рабочими группами: от селлеров до селекторов и адверсеров.",
+                "Контролирует чат и помогает поддерживать порядок на сервере.",
+                "Следит, чтобы общение было спокойным, корректным и без конфликтов.",
+                "При проблеме фиксирует ситуацию и передаёт её старшему персоналу.",
+            ],
+        },
+        {
+            "title": "Селектор",
+            "accent": PURPLE,
+            "lines": [
+                "Набирает людей на работу и отбирает адекватных кандидатов.",
+                "Подробно и честно заполняет заявку: кто кандидат и почему подходит.",
+                "Работает регулярно, отвечает за качество подбора.",
+                "Не принимает сомнительные/конфликтные кандидатуры без причины.",
+            ],
+        },
+        {
+            "title": "Адвертисер",
+            "accent": BLUE,
+            "lines": [
+                "Занимается рекламой и приглашениями в проект.",
+                "Не спамит и не отправляет рекламу в докс/запрещённые места.",
+                "Соблюдает адекватность, правила площадок и репутацию Diamond Shop.",
+                "Работает по качеству, а не по количеству мусорных приглашений.",
+            ],
+        },
+    ]
+
+    card_h = 220
+    gap = 16
+    x1, x2 = PAD, W2 - PAD
+    for block in blocks:
+        accent = block["accent"]
+        d.rounded_rectangle((x1, y, x2, y + card_h), radius=16,
+                            fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
+        d.rounded_rectangle((x1 + 2, y + 18, x1 + 8, y + card_h - 18), radius=3, fill=accent + (255,))
+
+        icon_box = 48
+        ix = x1 + 28
+        iy = y + 24
+        _alpha_fill(img, (ix, iy, ix + icon_box, iy + icon_box), accent, alpha=45, radius=12)
+        _draw_icon(d, ix + icon_box // 2, iy + icon_box // 2 + 1, I_USER, 22, accent)
+        d.text((ix + icon_box + 16, y + 30), block["title"].upper(), font=_font(24), fill=TEXT)
+
+        ty = y + 84
+        for line in block["lines"]:
+            for wrapped in _wrap(d, f"• {line}", _font(16), x2 - x1 - 90, 2):
+                d.text((x1 + 38, ty), wrapped, font=_font(16), fill=TEXT_SOFT)
+                ty += 28
+        y += card_h + gap
+
+    footer = "Общее правило: уважение, адекватность, ответственность и польза для Diamond Shop."
+    d.line((PAD, H2 - 74, W2 - PAD, H2 - 74), fill=STACK_HDR + (255,), width=2)
+    d.text((PAD, H2 - 54), footer, font=_font(14), fill=MUTED)
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    buf.seek(0)
+    return buf
