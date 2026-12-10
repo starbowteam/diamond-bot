@@ -1414,6 +1414,13 @@ def _parse_discount_percent(prize: str) -> int:
     m = re.search(r"скидк[аи]\s*(\d+)\s*%", prize, re.IGNORECASE)
     return int(m.group(1)) if m else 0
 
+
+async def log_discord_giveaway(title: str, description: str, color: int = 6776679):
+    try:
+        from core.utils import log_discord
+        await log_discord(title=title, description=description, color=color)
+    except Exception:
+        pass
 def _giveaway_prize_kind(prize: str) -> str:
     if _parse_discount_percent(prize) > 0:
         return "discount"
