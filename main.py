@@ -4,7 +4,7 @@
 Единая точка входа. Запускает три бота в одном процессе:
   · Основной (BOT_TOKEN)
   · Consultant (AI_MANAGER_TOKEN)
-  · HR / Рабочее (HHRU_TOKEN)
+  · HR / Рабочее (HOKEN)
 """
 import os
 import sys
@@ -66,12 +66,12 @@ async def start_all():
 
     # 3. HR-бот «Рабочее» (заявки на работников)
     try:
-        from modules.hr_bot import hr_bot, HHRU_TOKEN
-        if hr_bot and HHRU_TOKEN:
-            tasks.append(hr_bot.start(HHRU_TOKEN))
+        from modules.hr_bot import hr_bot, HOKEN
+        if hr_bot and HOKEN:
+            tasks.append(hr_bot.start(HOKEN))
             print("⏳ Запуск HR-бота...")
         else:
-            print("⚠️ HHRU_TOKEN не установлен — HR-бот не запущен")
+            print("⚠️ HOKEN не установлен — HR-бот не запущен")
     except ImportError as e:
         logger.error(f"Ошибка импорта HR-бота: {e}")
 

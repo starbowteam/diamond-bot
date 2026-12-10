@@ -34,7 +34,8 @@ from modules.hr_render import render_salary_card
 # ============================================================
 # КОНФИГУРАЦИЯ
 # ============================================================
-HHRU_TOKEN = (os.getenv("HHRU_TOKEN") or "").strip()
+HOKEN = (os.getenv("HOKEN") or "").strip()
+HHRU_TOKEN = HOKEN  # backward compat
 
 HR_CHANNEL_ID = 1580441626910924902
 HR_OWNER_ID = 796293832751972352
@@ -913,17 +914,18 @@ class ManualCandidateModal(Modal):
 # ============================================================
 # ПАНЕЛЬ
 # ============================================================
-async def post_work_panel():
-    channel = hr_bot.get_channel(HR_CHANNEL_ID)
+async def post_work_panel(bot=None):
+    bot = bot or hr_bot
+    channel = bot.get_channel(HR_CHANNEL_ID)
     if channel is None:
         try:
-            channel = await hr_bot.fetch_channel(HR_CHANNEL_ID)
+            channel = await bot.fetch_channel(HR_CHANNEL_ID)
         except Exception as e:
             logger.warning(f"HR: канал {HR_CHANNEL_ID} не найден: {e}")
             return
 
     async for msg in channel.history(limit=100):
-        if msg.author != hr_bot.user:
+        if msg.author.id != getattr(bot.user, "id", None):
             continue
         is_panel = False
         for row in msg.components:
@@ -954,15 +956,11 @@ async def on_ready():
     logger.info(f"HR-бот запущен как {hr_bot.user} (id={getattr(hr_bot.user, 'id', 0)})")
 
     if not _views_ready:
-        hr_bot.add_view(WorkPanelView())
         hr_bot.add_view(DecisionView())
         _views_ready = True
 
-    if _panel_posted:
-        return
+    # Панель «Рабочее» публикуется основным ботом. HR-бот только обрабатывает DM-решения.
     try:
         _reset_stuck_apps()
-        await post_work_panel()
-        _panel_posted = True
     except Exception as e:
-        logger.exception(f"HR: ошибка публикации панели: {e}")
+        logger.exception(f"HR: ошибка инициализации: {e}")

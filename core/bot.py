@@ -594,6 +594,12 @@ async def on_ready():
         bot.add_view(DCView())
         bot.add_view(AdminView())
         bot.add_view(DealDMView())
+        try:
+            from modules.hr_bot import WorkPanelView as HRWorkPanelView, post_work_panel as send_hr_work_panel
+            bot.add_view(HRWorkPanelView())
+            bot.loop.create_task(send_hr_work_panel(bot))
+        except Exception as e:
+            logger.warning(f"HR panel init: {e}")
 
         bot.loop.create_task(send_tarology_panel())
         bot.loop.create_task(send_ticket_panel())
