@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Единая точка входа. Запускает ДВА бота в одном процессе:
+Единая точка входа. Запускает три бота в одном процессе:
   · Основной (BOT_TOKEN)
   · Consultant (AI_MANAGER_TOKEN)
+  · HR / Рабочее (HHRU_TOKEN)
 """
 import os
 import sys
@@ -62,6 +63,17 @@ async def start_all():
             print("⚠️ AI_MANAGER_TOKEN или DIAMOND_API не установлен — Consultant не запущен")
     except ImportError as e:
         logger.error(f"Ошибка импорта Consultant: {e}")
+
+    # 3. HR-бот «Рабочее» (заявки на работников)
+    try:
+        from modules.hr_bot import hr_bot, HHRU_TOKEN
+        if hr_bot and HHRU_TOKEN:
+            tasks.append(hr_bot.start(HHRU_TOKEN))
+            print("⏳ Запуск HR-бота...")
+        else:
+            print("⚠️ HHRU_TOKEN не установлен — HR-бот не запущен")
+    except ImportError as e:
+        logger.error(f"Ошибка импорта HR-бота: {e}")
 
     if not tasks:
         print("❌ Нет активных ботов для запуска.")

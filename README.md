@@ -54,7 +54,7 @@
 <a href="#about">Что это</a><br>
 <a href="#metrics">Цифры проекта</a><br>
 <a href="#architecture">Архитектура</a><br>
-<a href="#two-bots">Два бота</a><br>
+<a href="#two-bots">Три бота</a><br>
 <a href="#structure">Структура репозитория</a>
 
 </td>
@@ -173,6 +173,7 @@ flowchart TB
 
   MAIN --> B1
   MAIN --> B2
+  MAIN --> B3
 
   subgraph B1["🤖 Основной бот · BOT_TOKEN"]
     direction TB
@@ -188,8 +189,16 @@ flowchart TB
     AIM --- LLM
   end
 
+  subgraph B3["💼 HR / Рабочее · HHRU_TOKEN"]
+    direction TB
+    HR["modules/hr_bot.py<br/>панель · заявки · одобрение · роли · рефералы"]
+    HRR["modules/hr_render.py<br/>Pillow-карточка зарплат"]
+    HR --- HRR
+  end
+
   B1 --> DB[(💾 SQLite<br/>data/diamond.db)]
   B2 --> DB
+  B3 --> DB
 
   B1 --> CAT[(📚 catalog/*.json<br/>menu_* · shop_catalog)]
   B2 --> CAT
@@ -197,30 +206,32 @@ flowchart TB
 
   B1 --> RENDER["🎨 Pillow-рендеры<br/>профили · кейсы · счета · панели"]
   B2 --> RENDER
+  B3 --> RENDER
 
   B1 -.-> TG["📨 modules/tg_bot.py<br/>Telegram-оповещения · аналитика"]
   B1 -.-> LOG["📜 log_discord · LOG_CHANNEL_ID"]
   B2 -.-> LOG
+  B3 -.-> LOG
 ```
 
 <a id="two-bots"></a>
 
-### Два бота — один процесс
+### Три бота — один процесс
 
 <div align="center">
 
 <table>
 <thead>
-<tr><th></th><th>🤖 Основной бот</th><th>🧠 Consultant</th></tr>
+<tr><th></th><th>🤖 Основной бот</th><th>🧠 Consultant</th><th>💼 HR / Рабочее</th></tr>
 </thead>
 <tbody>
-<tr><td><b>Токен</b></td><td><code>BOT_TOKEN</code></td><td><code>AI_MANAGER_TOKEN</code></td></tr>
-<tr><td><b>Точка</b></td><td><code>core/bot.py · bot</code></td><td><code>modules/consultant.py · bot</code></td></tr>
-<tr><td><b>Что делает</b></td><td>Панели, тикеты, DC-магазин, экономика, кланы, казино, розыгрыши, отзывы, роли, логи</td><td>Диалог в тикете, выставление счёта, приём чеков, эскалация, дожим, аналитика</td></tr>
-<tr><td><b>Слэш-команды</b></td><td><code>/say</code>, <code>/dc_file</code></td><td>—</td></tr>
-<tr><td><b>Категории тикетов</b></td><td>реальные деньги · Diamond Coins</td><td>реальные деньги · вопросы · (не paid/coins)</td></tr>
-<tr><td><b>Включение</b></td><td>обязательно</td><td>опционально: нужны <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code></td></tr>
-<tr><td><b>Запуск</b></td><td colspan="2" align="center"><code>tasks.append(main_bot.start(BOT_TOKEN))</code> + <code>asyncio.gather(..., return_exceptions=True)</code></td></tr>
+<tr><td><b>Токен</b></td><td><code>BOT_TOKEN</code></td><td><code>AI_MANAGER_TOKEN</code></td><td><code>HHRU_TOKEN</code></td></tr>
+<tr><td><b>Точка</b></td><td><code>core/bot.py · bot</code></td><td><code>modules/consultant.py · bot</code></td><td><code>modules/hr_bot.py · hr_bot</code></td></tr>
+<tr><td><b>Что делает</b></td><td>Панели, тикеты, DC-магазин, экономика, кланы, казино, розыгрыши, отзывы, роли, логи</td><td>Диалог в тикете, выставление счёта, приём чеков, эскалация, дожим, аналитика</td><td>Панель «Рабочее»: заявки на работников, направления, одобрение владельцем, роли и префиксы, зарплаты, рефералы адвертисеров</td></tr>
+<tr><td><b>Слэш-команды</b></td><td><code>/say</code>, <code>/dc_file</code></td><td>—</td><td>—</td></tr>
+<tr><td><b>Категории тикетов</b></td><td>реальные деньги · Diamond Coins</td><td>реальные деньги · вопросы · (не paid/coins)</td><td>—</td></tr>
+<tr><td><b>Включение</b></td><td>обязательно</td><td>опционально: нужны <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code></td><td>опционально: нужен <code>HHRU_TOKEN</code></td></tr>
+<tr><td><b>Запуск</b></td><td colspan="3" align="center"><code>tasks.append(main_bot.start(BOT_TOKEN))</code> + <code>asyncio.gather(..., return_exceptions=True)</code></td></tr>
 </tbody>
 </table>
 
@@ -244,6 +255,7 @@ flowchart TB
 | `daily_activity_payout_task` | сутки | выплаты за активность |
 | `process_ticket_updates_task` | период | обновление эмбедов тикетов |
 | `abandoned_carts_task` | период | дожим брошенных корзин |
+| `ref_reward_task` | 15 мин | реф-награды адвертисерам за приглашённых |
 
 </details>
 
@@ -269,17 +281,21 @@ flowchart TB
 
 ```
 diamond-bot/
-├── main.py                  # единая точка входа: два бота в одном процессе
+├── main.py                  # единая точка входа: три бота в одном процессе
 ├── requirements.txt         # disnake · Pillow · aiohttp · requests · PyMuPDF
 ├── run.sh                   # скрипт запуска
 │
 ├── core/
 │   ├── bot.py               # события, persistent views, фоновые задачи, on_ready
 │   ├── utils.py             # CONFIG, SQLite, схема БД, роли, логирование
+│   ├── salary.py            # единый источник зарплат и дат выплат
+│   ├── referrals.py         # реферальные ссылки, статистика и награды
 │   └── catalog.py           # автозаказ: autoorder_catalog.json → таблица + auto_init
 │
 ├── modules/
 │   ├── consultant.py        # 🧠 второй бот: диалог, счета, чеки, дожим, OCR
+│   ├── hr_bot.py            # 💼 третий бот: панель «Рабочее», заявки, одобрение
+│   ├── hr_render.py         # Pillow-карточка зарплат и авансов
 │   ├── system_discounts.py  # глобальные скидки + панель «Системные скидки»
 │   ├── commands_tickets.py  # тикеты, политика, кнопки оплаты
 │   ├── commands_staff.py    # панели персонала, зарплата, каталог
@@ -293,7 +309,7 @@ diamond-bot/
 │   └── shop/                # DC-Shop: views · handlers · render · state
 │
 ├── clan/                    # кланы: ядро, квесты, достижения, панели, кейсы, 28-дневный цикл
-├── bonus/                   # акция дня, рефералы, кейсы, ежедневный подарок
+├── bonus/                   # акция дня
 ├── actions/                 # runtime-действия/ресурсы (наполняются ботом)
 ├── add/                     # шрифты, фоны, иконки, баннеры
 ├── catalog/                 # источники витрины (menu_*.json + shop_catalog.json)
@@ -727,7 +743,7 @@ flowchart LR
 </div>
 
 Типы призов: `dc` · `role` (`days` или навсегда) · `boost` (`boost_messages_x2`, `boost_all_x2`, `boost_review_x2`) · `discount` (`5` / `7`).
-Pillow-рендер анимации кейса. Также есть **акция дня** в бонус-панели.
+Pillow-рендер анимации кейса. Также есть **акция дня** — анонс приходит в ЛС клубным.
 
 ---
 
@@ -877,6 +893,19 @@ Title `Экономика Сервера`. Description `Начисление п�
 </details>
 
 <details>
+<summary><b>Панель «Рабочее» (`modules/hr_bot.py`)</b></summary>
+
+<br>
+
+- **Подать заявку на работника** — только Селектор: направление → кандидат (выбор из участников или ручной ввод) → описание → заявка владельцу в ЛС.
+- **Направления:** Адвертисер · Селектор · Ассистент · Селлерс.
+- **Одобрение** выдаёт роль и ставит префикс ника: `AD |` · `SC |` · `AS |` · `SL |`.
+- **Зарплаты** — Pillow-карточка: аванс 15 числа, зарплата 25 числа.
+- **Мои рефералы** — только Адвертисер: персональная ссылка + статистика.
+
+</details>
+
+<details>
 <summary><b>Тикеты и скидки (`modules/commands_tickets.py`)</b></summary>
 
 <br>
@@ -895,7 +924,7 @@ Title `Экономика Сервера`. Description `Начисление п�
 
 <br>
 
-- **Бонус:** акция дня · ежедневный подарок + серия · рефералы · кейсы.
+- **Бонус:** акция дня · кейсы. Ежедневный подарок — в панели профиля, рефералы — в «Рабочем».
 - **Кланы:** выбор клана, копилка, квесты, достижения, панель, сезон 28 дней.
 - **BuyAll:** товары вне каталога → интернет-варианты → Telegram продавцу → ручной счёт.
 
@@ -977,6 +1006,9 @@ AI_MANAGER_TOKEN=
 DIAMOND_API=
 AI_MANAGER_BASE_URL=https://api.zveno.ai/v1
 
+# ─── HR-бот «Рабочее» (опционально) ───────────
+HHRU_TOKEN=
+
 # пулы моделей (comma-separated; пусто = дефолт из scripts/models.py)
 DIALOG_MODELS=deepseek/deepseek-v4.1-flash-1017
 OCR_MODELS=google/gemini-3-flash-preview
@@ -1003,6 +1035,7 @@ python main.py
 📦 Каталог Автозаказа: 28 товаров
 ⏳ Запуск основного бота...
 ⏳ Запуск Consultant...        # если заданы AI_MANAGER_TOKEN + DIAMOND_API
+⏳ Запуск HR-бота...           # если задан HHRU_TOKEN
 ✅ Все боты отправлены на подключение. Ожидание событий...
 ```
 
@@ -1022,6 +1055,7 @@ python main.py
 |---|---|---|---|
 | `BOT_TOKEN` | ✅ | — | токен основного Discord-бота |
 | `AI_MANAGER_TOKEN` | ▫️ | — | токен второго бота (Consultant) |
+| `HHRU_TOKEN` | ▫️ | — | токен HR-бота «Рабочее» (заявки на работников) |
 | `DIAMOND_API` | ▫️ | — | ключ LLM (OpenAI-compatible API) |
 | `AI_MANAGER_API_KEY` | ▫️ | — | старое имя ключа LLM, поддерживается |
 | `AI_MANAGER_BASE_URL` | ▫️ | `https://api.zveno.ai/v1` | base URL `…/v1` |
@@ -1150,7 +1184,7 @@ python scripts/shop_analytics.py --months 6 --out report.html
 
 <details>
 <summary><b>Это два отдельных бота?</b></summary>
-<br>Нет. Один процесс, два <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны два токена. Consultant запускается только если заданы <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code>.
+<br>Нет. Один процесс, три <code>commands.Bot</code>, <code>asyncio.gather</code>. Нужны три токена: <code>BOT_TOKEN</code>, опционально <code>AI_MANAGER_TOKEN</code> + <code>DIAMOND_API</code> для Consultant и опционально <code>HHRU_TOKEN</code> для HR-бота «Рабочее».
 </details>
 
 <details>

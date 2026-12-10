@@ -8,6 +8,12 @@ import disnake
 from disnake.ext import commands, tasks
 from disnake import PartialEmoji, ButtonStyle
 
+from core.salary import (
+    SALARY_ROLES,
+    SALARY_ROLE_ORDER,
+    SALARY_ADVANCE_DAY,
+    SALARY_PAYDAY,
+)
 from core.utils import (
     CONFIG, FILES, logger, db, cur,
     load_json, save_json, now_ts,
@@ -84,20 +90,6 @@ def load_salary_state() -> dict:
 def save_salary_state(state: dict):
     save_json(SALARY_STATE_FILE, state)
 
-SALARY_ROLES = {
-    1471844291595731016: {"advance": 1800, "salary": 3550},  # Селлерс
-    1513935883475226796: {"advance": 1500, "salary": 3130},  # Ассистент
-    1580435620055093278: {"advance": 1450, "salary": 2600},  # Селектор
-    1457964854441672806: {"advance": 1200, "salary": 2510},  # Адвертисер
-}
-
-SALARY_ROLE_ORDER = [
-    1471844291595731016,
-    1513935883475226796,
-    1580435620055093278,
-    1457964854441672806,
-]
-
 async def process_salary(mode: str):
     guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
     if not guild:
@@ -157,12 +149,17 @@ async def process_salary(mode: str):
             role_name = role.name if role else str(role_id)
             result_lines.append(f"**{role_name}** – {stats[role_id]} чел.")
     result_text = "\n".join(result_lines) if result_lines else "Никто не получил."
+    pay_type = (
+        f"Зарплата ({SALARY_PAYDAY} число)"
+        if mode == "salary"
+        else f"Аванс ({SALARY_ADVANCE_DAY} число)"
+    )
 
     logger.info(f"Авто-выдача {mode}: {awarded} чел., {total} DC, ошибок: {errors}")
     await log_discord(
         title=f"💰 Авто-выдача {'зарплаты' if mode == 'salary' else 'аванса'}",
         description=(
-            f"> **Тип:** {'Зарплата (25 число)' if mode == 'salary' else 'Аванс (15 число)'}\n"
+            f"> **Тип:** {pay_type}\n"
             f"> **Сотрудников:** {awarded}\n"
             f"> **Всего выдано:** {total} DC\n"
             f"> **Ошибок:** {errors}\n"
@@ -179,7 +176,7 @@ async def try_pay_advance() -> bool:
     if state.get("advance") == month_key:
         return False
 
-    if now.day < 15 or now.day >= 25:
+    if now.day < SALARY_ADVANCE_DAY or now.day >= SALARY_PAYDAY:
         return False
 
     logger.info(f"💰 Авто-выдача аванса (month={month_key}, day={now.day})")
@@ -193,7 +190,7 @@ async def try_pay_salary() -> bool:
     state = load_salary_state()
     now = datetime.now(MSK)
 
-    if now.day >= 25:
+    if now.day >= SALARY_PAYDAY:
         month_key = now.strftime("%Y-%m")
     elif now.day <= 3:
         prev = now.replace(day=1) - timedelta(days=1)
@@ -679,40 +676,14 @@ async def on_ready():
 
         try:
             from bonus import init_bonus
-            from bonus.views import BonusPanelView, build_panel_embeds as build_bonus_embeds
-            from bonus.core import BONUS_CHANNEL_ID
+            from core.referrals import init_referral_tables, start_referral_tasks
 
             init_bonus(bot)
-            bot.add_view(BonusPanelView())
-
-            async def _post_bonus_panel():
-                await asyncio.sleep(10)
-                try:
-                    ch = bot.get_channel(BONUS_CHANNEL_ID)
-                    if not ch:
-                        try:
-                            ch = await bot.fetch_channel(BONUS_CHANNEL_ID)
-                        except Exception as e:
-                            logger.warning(f"bonus panel fetch: {e}")
-                            return
-                    if not ch:
-                        return
-                    async for m in ch.history(limit=30):
-                        if m.author == bot.user and m.components:
-                            try:
-                                await m.delete()
-                            except Exception:
-                                pass
-                            break
-                    await ch.send(embeds=build_bonus_embeds(), view=BonusPanelView())
-                    logger.info(f"🎁 Бонус-панель отправлена в {ch.name}")
-                except Exception as e:
-                    logger.exception(f"_post_bonus_panel: {e}")
-
-            bot.loop.create_task(_post_bonus_panel())
-            logger.info("🎁 Бонус-панель инициализирована (Рефералы + Адвайтеры)")
+            init_referral_tables()
+            start_referral_tasks(bot)
+            logger.info("🎁 Бонусы: акция дня + рефералы в «Рабочем»")
         except Exception as e:
-            logger.exception(f"init bonus: {e}")
+            logger.exception(f"init bonus/referrals: {e}")
 
         if not review_counter_task.is_running():
             review_counter_task.start()
@@ -794,13 +765,13 @@ async def on_member_join(member: disnake.Member):
                         f"> • **Голос** — 3 DC в час\n"
                         f"> • **Отзывы** — от 20 до 100 DC в зависимости от роли покупателя\n"
                         f"> • **Ежедневный бонус** — +10 DC с ролью «Клуб» (нужна активность за день)\n"
-                        f"> • **Ежедневный подарок** — от 40 до 100 DC каждый день, забирай в бонус-панели\n"
+                        f"> • **Ежедневный подарок** — от 40 до 100 DC каждый день, забирай в панели профиля\n"
                         f"> • **Казино** — испытай удачу в рулетке, блэкджеке и монетке\n\n"
                         f"**🛒 Где потратить?**\n"
                         f"> Загляни в <#1462136361711829053>, нажми кнопку **Каталог** "
                         f"и выбери валюту **Diamond Coin**.\n\n"
                         f"**🎁 Забирай ежедневный подарок!**\n"
-                        f"> В бонус-панели <#1557590012667891774> выбери пункт "
+                        f"> В панели профиля <#1540018373503483934> выбери пункт "
                         f"**«Ежедневный подарок»** — каждый день получай от **40 до 100 DC**. "
                         f"Кулдаун — ровно 24 часа с момента получения.\n\n"
                         f"> Удачи и приятных покупок!"
@@ -853,7 +824,7 @@ async def on_member_join(member: disnake.Member):
 
     ref_user_id = None
     try:
-        from bonus.core import get_user_by_ref_code
+        from core.referrals import get_user_by_ref_code
         ref_user_id = get_user_by_ref_code(used_invite.code)
     except Exception as e:
         logger.warning(f"get_user_by_ref_code on join: {e}")
