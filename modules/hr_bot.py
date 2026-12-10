@@ -437,7 +437,20 @@ async def _approve(inter: disnake.MessageInteraction):
             current[app_id]["status"] = "pending"
             _save_apps(current)
 
-    guild = hr_bot.get_guild(int(CONFIG["GUILD_ID"]))
+    guild_id = int(CONFIG.get("GUILD_ID", 0) or 0)
+    bot = getattr(inter, "client", None)
+    guild = None
+    for b in (bot, hr_bot):
+        if b is None:
+            continue
+        guild = b.get_guild(guild_id)
+        if guild:
+            break
+    if guild is None and bot is not None:
+        try:
+            guild = await bot.fetch_guild(guild_id)
+        except Exception:
+            guild = None
     if guild is None:
         _back_to_pending()
         return await inter.followup.send("❌ Сервер не найден.", ephemeral=True)
@@ -752,11 +765,13 @@ class WorkPanelSelect(disnake.ui.Select):
                 file = disnake.File(buf, filename="refs.png")
                 e1 = disnake.Embed(color=EMBED_COLOR)
                 e1.set_image(url="attachment://refs.png")
+                ref_url = link.get("invite_url", "")
                 e2 = disnake.Embed(
                     title="Твоя реферальная ссылка",
-                    description=f"Ссылка (вечная, для отслеживания приглашений):\n{link.get('invite_url', '')}",
+                    description=f"Ссылка (вечная, для отслеживания приглашений):\n```\n{ref_url}\n```",
                     color=EMBED_COLOR,
                 )
+                e2.set_image(url=IMG_STRIPE)
                 return await inter.followup.send(
                     embeds=[e1, e2], file=file, ephemeral=True
                 )
