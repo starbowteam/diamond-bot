@@ -551,9 +551,9 @@ class ProfilePanelSelect(disnake.ui.StringSelect):
                          description="Карточка профиля другого пользователя.",
                          emoji="<:wmore:1552330925684162580>",
                          value="other_profile"),
-            SelectOption(label="・Ежедневный подарок",
+            SelectOption(label="Ежедневный подарок",
                          description="Забрать подарок в DC",
-                         emoji="🎁",
+                         emoji=PartialEmoji(name="S21", id=1552381035092648026),
                          value="daily_gift"),
         ]
         super().__init__(
