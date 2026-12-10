@@ -913,7 +913,7 @@ async def on_member_update(before: disnake.Member, after: disnake.Member):
                 logger.warning(f"clan auto-assign on role: {e}")
 
             try:
-                from clan.achievements import check_and_unlock
+                from clan.achievements import check_and_unlock, ensure_buyer_milestone_rewards
                 role_ids = CONFIG["ROLE_IDS"]
                 role_map = {
                     role_ids["bronze"]: "bronze",
@@ -926,6 +926,8 @@ async def on_member_update(before: disnake.Member, after: disnake.Member):
                 for r in added:
                     if r.id in role_map:
                         await check_and_unlock(after.id, "role", role_key=role_map[r.id], bot=bot)
+                # self-heal: если ачивка роли уже была, но бонусы порога не выданы — выдадим (без дублей)
+                await ensure_buyer_milestone_rewards(after.id, bot=bot, notify_dm=True)
             except Exception as e:
                 logger.warning(f"role ach: {e}")
 

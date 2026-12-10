@@ -250,31 +250,44 @@ BUYER_MILESTONE_REWARDS = {
 }
 
 
-async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None) -> List[str]:
-    """Выдаёт бонусы за порог покупателя (только при первом получении достижения)."""
+async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None, notify_dm: bool = True) -> List[str]:
+    """Выдаёт бонусы за порог покупателя (без дублей; только если ещё не выдано)."""
     reward = BUYER_MILESTONE_REWARDS.get(ach_key)
     if not reward:
         return []
 
     lines: List[str] = []
     try:
-        from modules.dc import add_purchase
+        from modules.dc import add_purchase, get_dc_cache
+
+        dc_data = get_dc_cache(user_id)
+        existing = dc_data.get("purchases", []) or []
 
         discount = int(reward.get("discount") or 0)
         if discount > 0:
-            await add_purchase(user_id, "discounts", f"Скидка {discount}%", from_action=True)
-            lines.append(f"скидка {discount}% (в инвентаре)")
+            disc_name = f"Скидка {discount}%"
+            has_disc = any(str(p.get("type")) == "discounts" and str(p.get("value")) == disc_name for p in existing)
+            if not has_disc:
+                await add_purchase(user_id, "discounts", disc_name, from_action=True)
+                lines.append(f"скидка {discount}% (в инвентаре)")
 
         case_num = reward.get("case_num")
+        case_name = reward.get("case_name") or (f"Кейс #{case_num}" if case_num else None)
         if case_num:
-            case_name = reward.get("case_name") or f"Кейс #{case_num}"
-            await add_purchase(user_id, "case_tokens", f"Бесплатный кейс: {case_name} (#{case_num})", from_action=True)
-            lines.append(f"бесплатный кейс: {case_name}")
+            token_name = f"Бесплатный кейс: {case_name} (#{case_num})"
+            has_case = any(str(p.get("type")) == "case_tokens" and str(p.get("value","")) == token_name for p in existing)
+            granted_case = False
+            if not has_case:
+                await add_purchase(user_id, "case_tokens", token_name, from_action=True)
+                lines.append(f"бесплатный кейс: {case_name}")
+                granted_case = True
 
-            # DM с кнопкой открытия кейса (удобнее в ЛС)
-            if bot:
+            # DM с кнопкой открытия кейса только когда кейс реально выдан сейчас
+            if bot and notify_dm and granted_case:
                 try:
-                    user = bot.get_user(user_id) or await bot.fetch_user(user_id)
+                    user = bot.get_user(user_id)
+                    if user is None:
+                        user = await bot.fetch_user(user_id)
                     if user:
                         e1 = disnake.Embed(
                             title="🎁 Награда за достижение",
@@ -293,6 +306,18 @@ async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None) ->
         logger.warning(f"_grant_buyer_milestone_reward {user_id}/{ach_key}: {e}")
 
     return lines
+
+
+async def ensure_buyer_milestone_rewards(user_id: int, bot=None, notify_dm: bool = False) -> List[str]:
+    """Self-heal: если ачивка покупателя уже есть, но бонус не выдавался - выдаёт (без дублей)."""
+    out: List[str] = []
+    unlocked = get_user_unlocked_set(user_id)
+    for ach_key in ("buyer_silver", "buyer_gold", "buyer_diamond", "buyer_crystalis", "buyer_pka"):
+        if ach_key in unlocked:
+            got = await _grant_buyer_milestone_reward(user_id, ach_key, bot=bot, notify_dm=notify_dm)
+            if got:
+                out.extend([f"{ach_key}: {x}" for x in got])
+    return out
 
 
 class FreeCaseOpenButton(disnake.ui.Button):
