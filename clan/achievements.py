@@ -289,13 +289,18 @@ async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None, no
                     if user is None:
                         user = await bot.fetch_user(user_id)
                     if user:
+                        disc = int(reward.get("discount") or 0)
+                        bonus_lines = []
+                        if disc > 0:
+                            bonus_lines.append(f"скидка **{disc}%** (в инвентаре)")
+                        bonus_lines.append(f"бесплатный кейс **{case_name}**")
                         e1 = disnake.Embed(
                             title="🎁 Награда за достижение получена",
                             description=(
                                 f"Поздравляем! Ты получил бонус за новый порог.\n\n"
                                 f"> **Достижение:** {ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key)}\n"
-                                f"> **Бонус:** бесплатный кейс **{case_name}**\n"
-                                f"> **Где:** кейс уже в инвентаре, открыть можно здесь в ЛС\n\n"
+                                f"> **Бонусы:** " + ", ".join(bonus_lines) + "\n"
+                                f"> **Кейс:** уже в инвентаре, можно открыть кнопкой ниже\n\n"
                                 f"Награда за порог выдаётся один раз."
                             ),
                             color=disnake.Color.light_grey(),
