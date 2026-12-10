@@ -79,6 +79,13 @@ def _table(img, d, y):
     _right_text(d, x2 - 30, y + 14, "ИТОГО", head_font, MUTED)
 
     row_y = y + header_h + gap
+    PALE_PINK = (244, 182, 210)
+    role_accents = {
+        1471844291595731016: SILVER,    # Селлерс
+        1513935883475226796: PALE_PINK, # Ассистент
+        1580435620055093278: PURPLE,    # Селектор
+        1457964854441672806: BLUE,      # Адвертисер
+    }
     for i, role_id in enumerate(SALARY_ROLE_ORDER):
         info = SALARY_ROLES[role_id]
         cy = row_y + i * (row_h + gap)
@@ -87,7 +94,7 @@ def _table(img, d, y):
                             fill=INNER_BG + (255,),
                             outline=INNER_BRD + (255,), width=2)
 
-        accent = [SILVER, BLUE, PURPLE, GREEN][i % 4]
+        accent = role_accents.get(role_id, SILVER)
         d.rounded_rectangle((x1 + 2, cy + 18, x1 + 8, cy + row_h - 18), radius=3,
                             fill=accent + (255,))
 
