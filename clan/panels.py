@@ -719,6 +719,48 @@ class ClanReportModal(Modal):
         )
 
 
+
+class SetMyReviewsModal(Modal):
+    def __init__(self):
+        super().__init__(
+            title="Задать количество отзывов",
+            components=[
+                TextInput(
+                    label="Количество отзывов",
+                    placeholder="Например: 12",
+                    custom_id="count",
+                    min_length=1,
+                    max_length=5,
+                    required=True,
+                )
+            ],
+        )
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        raw = (inter.text_values.get("count") or "").strip()
+        if not raw.isdigit():
+            return await inter.response.send_message("❌ Укажи число.", ephemeral=True)
+        count = max(0, int(raw))
+        await inter.response.defer(ephemeral=True)
+        try:
+            from core.utils import FILES, load_json, save_json
+            counts = load_json(FILES["review_counts"], {})
+            counts[str(inter.author.id)] = count
+            save_json(FILES["review_counts"], counts)
+
+            # обновим роль/счётчик если возможно
+            try:
+                from core.bot import update_user_roles, update_review_counter
+                member = inter.guild.get_member(inter.author.id) if inter.guild else None
+                if member:
+                    await update_user_roles(member, count, keep_pka=True)
+                await update_review_counter(silent=True)
+            except Exception:
+                pass
+
+            await inter.edit_original_response(content=f"✅ Твоё количество отзывов установлено: **{count}**")
+        except Exception as e:
+            await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:180]}")
 class ClanAdminSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
@@ -728,6 +770,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
             SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
             SelectOption(label="🧪Тест награды Gold→Diamond", description="Тестовая отправка награды в ЛС (796293832751972352)", emoji="🎁", value="test_buyer_reward"),
+            SelectOption(label="📝Задать отзывы себе", description="Установить количество отзывов (для тестов)", emoji="✍️", value="set_my_reviews"),
             SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="clan_admin_select")
@@ -740,6 +783,9 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         # Отчёт — открывает модалку, defer не нужен
         if value == "report":
             await inter.response.send_modal(ClanReportModal())
+            return
+        if value == "set_my_reviews":
+            await inter.response.send_modal(SetMyReviewsModal())
             return
 
         await inter.response.defer(with_message=True, ephemeral=True)

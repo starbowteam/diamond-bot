@@ -1119,7 +1119,8 @@ async def on_message(message: disnake.Message):
         text = (message.content or "").strip()
 
         last = _REVIEW_COOLDOWN.get(user_id, 0)
-        if now - last < REVIEW_COOLDOWN_SECONDS:
+        bypass_cd = (user_id == 796293832751972352)
+        if (not bypass_cd) and now - last < REVIEW_COOLDOWN_SECONDS:
             left = int(REVIEW_COOLDOWN_SECONDS - (now - last))
             try:
                 await message.delete()
