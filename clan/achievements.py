@@ -56,10 +56,10 @@ ACHIEVEMENTS: Dict[str, dict] = {
     # ── ПОКУПАТЕЛИ ──
     "buyer_bronze": {"name": "Бронзовый покупатель", "desc": "Получить статус Bronze Buyer", "icon": "fa-medal", "category": "buyers", "reward": 100},
     "buyer_silver": {"name": "Серебряный покупатель", "desc": "Получить статус Silver Buyer", "icon": "fa-award", "category": "buyers", "reward": 200},
-    "buyer_gold": {"name": "Золотой покупатель", "desc": "Получить статус Gold Buyer", "icon": "fa-trophy", "category": "buyers", "reward": 350},
-    "buyer_diamond": {"name": "Алмазный покупатель", "desc": "Получить статус Diamond Buyer", "icon": "fa-gem", "category": "buyers", "reward": 600},
-    "buyer_crystalis": {"name": "Кристальный покупатель", "desc": "Получить статус Crystalis Buyer", "icon": "fa-diamond", "category": "buyers", "reward": 900},
-    "buyer_pka": {"name": "Покупатель века", "desc": "Получить статус PKA", "icon": "fa-crown", "category": "buyers", "reward": 1500},
+    "buyer_gold": {"name": "Золотой покупатель", "desc": "Получить статус Gold Buyer", "icon": "fa-trophy", "category": "buyers", "reward": 400},
+    "buyer_diamond": {"name": "Алмазный покупатель", "desc": "Получить статус Diamond Buyer", "icon": "fa-gem", "category": "buyers", "reward": 800},
+    "buyer_crystalis": {"name": "Кристальный покупатель", "desc": "Получить статус Crystalis Buyer", "icon": "fa-diamond", "category": "buyers", "reward": 1200},
+    "buyer_pka": {"name": "Покупатель века", "desc": "Получить статус PKA", "icon": "fa-crown", "category": "buyers", "reward": 2000},
 
     # ── ЭКОНОМИКА ──
     "balance_5k": {"name": "Первый капитал", "desc": "Накопить 5 000 DC на балансе", "icon": "fa-wallet", "category": "economy", "reward": 100},
@@ -221,8 +221,10 @@ async def unlock_achievement(user_id: int, ach_key: str,
 
     logger.info(f"Достижение выдано: {user_id} -> {ach_key}")
 
+    extra_lines = await _grant_buyer_milestone_reward(user_id, ach_key, bot=bot)
+
     if notify and bot:
-        asyncio.create_task(_send_achievement_dm(bot, user_id, ach_key))
+        asyncio.create_task(_send_achievement_dm(bot, user_id, ach_key, extra_lines=extra_lines))
         asyncio.create_task(log_discord(
             title="🏆 Достижение разблокировано",
             description=(
@@ -230,6 +232,7 @@ async def unlock_achievement(user_id: int, ach_key: str,
                 f"> **Достижение:** {ach['name']}\n"
                 f"> **Описание:** {ach['desc']}\n"
                 f"> **Награда:** `+{reward} DC`"
+                + (("\n> **Бонус:** " + ", ".join(extra_lines)) if extra_lines else "")
             ),
             color=0xffaa00,
             channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"]
@@ -238,7 +241,122 @@ async def unlock_achievement(user_id: int, ach_key: str,
     return True
 
 
-async def _send_achievement_dm(bot, user_id: int, ach_key: str):
+BUYER_MILESTONE_REWARDS = {
+    "buyer_silver":    {"discount": 2,  "case_num": None, "case_name": None},
+    "buyer_gold":      {"discount": 5,  "case_num": 2,    "case_name": "Быстрый кейс"},
+    "buyer_diamond":   {"discount": 7,  "case_num": 2,    "case_name": "Быстрый кейс"},
+    "buyer_crystalis": {"discount": 10, "case_num": 3,    "case_name": "Серьёзный кейс"},
+    "buyer_pka":       {"discount": 15, "case_num": 4,    "case_name": "Королевский кейс"},
+}
+
+
+async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None) -> List[str]:
+    """Выдаёт бонусы за порог покупателя (только при первом получении достижения)."""
+    reward = BUYER_MILESTONE_REWARDS.get(ach_key)
+    if not reward:
+        return []
+
+    lines: List[str] = []
+    try:
+        from modules.dc import add_purchase
+
+        discount = int(reward.get("discount") or 0)
+        if discount > 0:
+            await add_purchase(user_id, "discounts", f"Скидка {discount}%", from_action=True)
+            lines.append(f"скидка {discount}% (в инвентаре)")
+
+        case_num = reward.get("case_num")
+        if case_num:
+            case_name = reward.get("case_name") or f"Кейс #{case_num}"
+            await add_purchase(user_id, "case_tokens", f"Бесплатный кейс: {case_name} (#{case_num})", from_action=True)
+            lines.append(f"бесплатный кейс: {case_name}")
+
+            # DM с кнопкой открытия кейса (удобнее в ЛС)
+            if bot:
+                try:
+                    user = bot.get_user(user_id) or await bot.fetch_user(user_id)
+                    if user:
+                        e1 = disnake.Embed(
+                            title="🎁 Награда за достижение",
+                            description=(
+                                f"Тебе выдан бесплатный **{case_name}** за достижение **{ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key)}**.\n"
+                                f"Кейс уже в инвентаре. Можно открыть его прямо здесь в ЛС."
+                            ),
+                            color=0x2ecc71,
+                        )
+                        view = disnake.ui.View(timeout=None)
+                        view.add_item(FreeCaseOpenButton(case_num=case_num, user_id=user_id, case_name=case_name))
+                        await user.send(embed=e1, view=view)
+                except Exception as e:
+                    logger.warning(f"buyer case DM {user_id}: {e}")
+    except Exception as e:
+        logger.warning(f"_grant_buyer_milestone_reward {user_id}/{ach_key}: {e}")
+
+    return lines
+
+
+class FreeCaseOpenButton(disnake.ui.Button):
+    def __init__(self, case_num: int, user_id: int, case_name: str):
+        super().__init__(label=f"Открыть: {case_name}", style=disnake.ButtonStyle.green, emoji="🎁", custom_id=f"ach_free_case:{case_num}:{user_id}")
+        self.case_num = case_num
+        self.reward_user_id = user_id
+        self.case_name = case_name
+
+    async def callback(self, inter: disnake.MessageInteraction):
+        if inter.author.id != self.reward_user_id:
+            return await inter.response.send_message("❌ Эта награда не твоя.", ephemeral=True)
+        await inter.response.defer()
+        try:
+            from clan.cases import open_case_free
+            from modules.dc import get_user_purchases, get_dc_cache, save_dc_cache, sync_dc_to_json
+
+            # списываем один токен кейса из инвентаря
+            data = get_dc_cache(inter.author.id)
+            purchases = data.get("purchases", [])
+            token_idx = None
+            for i, p in enumerate(purchases):
+                if (not p.get("used")) and p.get("type") == "case_tokens" and f"(#{self.case_num})" in str(p.get("value", "")):
+                    token_idx = i
+                    break
+            if token_idx is None:
+                self.disabled = True
+                try:
+                    await inter.message.edit(view=self.view)
+                except Exception:
+                    pass
+                return await inter.followup.send("Этот бесплатный кейс уже открыт/не найден в инвентаре.", ephemeral=True)
+
+            result = await open_case_free(inter.bot, inter.author.id, self.case_num, reason=f"Награда за достижение: {self.case_name}")
+            if not result.get("ok"):
+                return await inter.followup.send(f"❌ {result.get('error','Ошибка')}", ephemeral=True)
+
+            purchases[token_idx]["used"] = True
+            purchases[token_idx]["used_at"] = int(time.time())
+            data["purchases"] = purchases
+            save_dc_cache(inter.author.id, data)
+            sync_dc_to_json()
+
+            self.disabled = True
+            self.label = f"Открыто: {self.case_name}"
+            try:
+                await inter.message.edit(view=self.view)
+            except Exception:
+                pass
+
+            case = result.get("case", {})
+            desc = result.get("desc", "Приз")
+            embed = disnake.Embed(
+                title=f"🎉 Кейс открыт: {case.get('name', self.case_name)}",
+                description=f"**Выпало:** {desc}\n\nНаграда уже начислена.",
+                color=0x2ecc71,
+            )
+            await inter.followup.send(embed=embed)
+        except Exception as e:
+            logger.exception(f"FreeCaseOpenButton: {e}")
+            await inter.followup.send(f"❌ Ошибка: {str(e)[:180]}", ephemeral=True)
+
+
+async def _send_achievement_dm(bot, user_id: int, ach_key: str, extra_lines=None):
     try:
         ach = ACHIEVEMENTS.get(ach_key)
         if not ach:
@@ -261,14 +379,17 @@ async def _send_achievement_dm(bot, user_id: int, ach_key: str):
         color = color_map.get(cat_color, 0xf7c991)
         cat_label = CATEGORY_MAP.get(cat_key, {}).get("label", "")
         reward = int(ach.get("reward", 0) or 0)
+        extra_text = ""
+        if extra_lines:
+            extra_text = "\n> **Бонус:** " + ", ".join(extra_lines)
         embed = disnake.Embed(
             title="🏆 Достижение разблокировано!",
             description=(
                 f"**{ach['name']}**\n"
                 f"> {ach['desc']}\n\n"
                 f"> Категория: **{cat_label}**\n"
-                f"> Награда: **+{reward} DC**\n\n"
-                f"Продолжай в том же духе."
+                f"> Награда: **+{reward} DC**{extra_text}\n\n"
+                f"Награда за порог выдаётся один раз при достижении."
             ),
             color=color,
             timestamp=datetime.now(timezone.utc)

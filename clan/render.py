@@ -146,6 +146,7 @@ I_CROWN      = 0xf521
 I_TROPHY     = 0xf091
 I_MEDAL      = 0xf5a2
 I_COINS      = 0xf51e
+I_WARN       = 0xf071
 I_USERS      = 0xf0c0
 I_USER       = 0xf007
 I_HAND       = 0xf4c0
@@ -1427,7 +1428,7 @@ def render_clan_howto(
             "bg": PURPLE_BG,
         },
         {
-            "icon": I_COIN,
+            "icon": I_COINS,
             "title": "Как пополнять банк",
             "text": "Покупки, активность, отзывы, бусты, рулетка и квесты дают DC в копилку клана. Лимит ручного/обычного вклада — 500 DC в день.",
             "color": GREEN,

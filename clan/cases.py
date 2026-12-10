@@ -192,6 +192,37 @@ async def apply_prize(bot, user_id: int, prize: dict) -> str:
 
     return "Приз"
 
+async def open_case_free(bot, user_id: int, case_num: int, reason: str = "Бесплатное открытие кейса") -> dict:
+    case = CASES_BY_NUM.get(case_num)
+    if not case:
+        return {"ok": False, "error": "Кейс не найден"}
+
+    prize = _roll_case(case_num)
+    if not prize:
+        return {"ok": False, "error": "Не удалось определить приз"}
+
+    try:
+        await _apply_case_prize(bot, user_id, prize)
+    except Exception as e:
+        logger.exception(f"open_case_free apply: {e}")
+
+    desc = _prize_desc(prize)
+    cur.execute(
+        "INSERT INTO bonus_case_opens (user_id, case_num, price, prize_type, prize_value, prize_desc, opened_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, case_num, 0, prize.get("type", ""), json.dumps(prize, ensure_ascii=False), desc, int(time.time()))
+    )
+    db.commit()
+
+    await log_discord(
+        title="🎁 Бесплатный кейс открыт",
+        description=f"> **Юзер:** <@{user_id}>\n> **Кейс:** {case['name']}\n> **Причина:** {reason}\n> **Выпало:** {desc}",
+        color=0x2ecc71,
+        channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"]
+    )
+    return {"ok": True, "prize": prize, "desc": desc, "case": case}
+
+
 async def open_case(bot, user_id: int, case_num: int) -> dict:
     case = CASES_BY_NUM.get(case_num)
     if not case: return {"ok": False, "error": "Кейс не найден"}

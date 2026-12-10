@@ -1298,3 +1298,65 @@ async def restart_all_tasks():
             except Exception as e:
                 logger.warning(f"restart task {task}: {e}")
     return len(tasks_to_restart)
+
+
+@bot.listen("on_button_click")
+async def _handle_ach_free_case(inter: disnake.MessageInteraction):
+    cid = (inter.component.custom_id or "") if inter.component else ""
+    if not cid.startswith("ach_free_case:"):
+        return
+    try:
+        _, case_num_s, user_id_s = cid.split(":", 2)
+        case_num = int(case_num_s)
+        owner_id = int(user_id_s)
+    except Exception:
+        return
+    if inter.author.id != owner_id:
+        return await inter.response.send_message("❌ Эта награда не твоя.", ephemeral=True)
+    await inter.response.defer()
+    try:
+        from clan.cases import open_case_free
+        from modules.dc import get_dc_cache, save_dc_cache, sync_dc_to_json
+        data = get_dc_cache(inter.author.id)
+        purchases = data.get("purchases", [])
+        token_idx = None
+        for i, p in enumerate(purchases):
+            if (not p.get("used")) and p.get("type") == "case_tokens" and f"(#{case_num})" in str(p.get("value", "")):
+                token_idx = i
+                break
+        if token_idx is None:
+            try:
+                await inter.message.edit(view=None)
+            except Exception:
+                pass
+            return await inter.followup.send("Этот бесплатный кейс уже открыт/не найден в инвентаре.", ephemeral=True)
+
+        result = await open_case_free(inter.bot, inter.author.id, case_num, reason="Награда за достижение (free case)")
+        if not result.get("ok"):
+            return await inter.followup.send(f"❌ {result.get('error','Ошибка')}", ephemeral=True)
+
+        purchases[token_idx]["used"] = True
+        purchases[token_idx]["used_at"] = int(time.time())
+        data["purchases"] = purchases
+        save_dc_cache(inter.author.id, data)
+        sync_dc_to_json()
+
+        try:
+            await inter.message.edit(view=None)
+        except Exception:
+            pass
+
+        case = result.get("case", {})
+        desc = result.get("desc", "Приз")
+        embed = disnake.Embed(
+            title=f"🎉 Кейс открыт: {case.get('name', f'#{case_num}')}",
+            description=f"**Выпало:** {desc}\n\nНаграда уже начислена.",
+            color=0x2ecc71,
+        )
+        await inter.followup.send(embed=embed)
+    except Exception as e:
+        logger.exception(f"_handle_ach_free_case: {e}")
+        try:
+            await inter.followup.send(f"❌ Ошибка: {str(e)[:180]}", ephemeral=True)
+        except Exception:
+            pass

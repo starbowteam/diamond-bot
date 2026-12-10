@@ -722,12 +722,13 @@ class ClanReportModal(Modal):
 class ClanAdminSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            SelectOption(label="・Обновление кланов", description="Роли + чистка + распределение", emoji="🔄", value="update_clans"),
-            SelectOption(label="・Пересобрать кланы", description="Снять всех и раскидать заново", emoji="🎲", value="rebuild_clans"),
-            SelectOption(label="・Пересчитать достижения", description="Выдать всем недостающие ачивки и DC за них", emoji="🏆", value="recalc_ach"),
-            SelectOption(label="・Бонус всем кланам", description="+100 DC в копилку", emoji="🎁", value="give_bonus"),
-            SelectOption(label="・Отчёт по клану в ЛС", description="Полная статистика + плюсы и минусы", emoji="📊", value="report"),
-            SelectOption(label="・Обновить панели", description="Пересобрать эмбеды", emoji="🖼", value="refresh"),
+            SelectOption(label="🔄Обновить кланы", description="Роли + чистка + перераспределение", emoji="👥", value="update_clans"),
+            SelectOption(label="🔥Пересобрать кланы", description="Снять роли у всех и исключить игроков", emoji="⚠️", value="rebuild_clans"),
+            SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
+            SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
+            SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
+            SelectOption(label="🧪Тест награды Gold→Diamond", description="Тестовая отправка награды в ЛС (796293832751972352)", emoji="🎁", value="test_buyer_reward"),
+            SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="clan_admin_select")
 
@@ -751,6 +752,35 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             await update_clan_pool_embed(inter.bot)
             await inter.edit_original_response(content="✅ Панели обновлены.")
 
+
+    async def _test_buyer_reward(self, inter: disnake.MessageInteraction):
+        """Тестовая отправка награды за переход Gold -> Diamond в ЛС (796293832751972352)."""
+        target_id = 796293832751972352
+        try:
+            from clan.achievements import _grant_buyer_milestone_reward, ACHIEVEMENTS
+            # Тест именно бонусов порога (скидка+кейс+DM с кнопкой). DC достижения не начисляем повторно.
+            ach_key = "buyer_diamond"
+            extra = await _grant_buyer_milestone_reward(target_id, ach_key, bot=inter.bot)
+            ach = ACHIEVEMENTS.get(ach_key, {})
+            # Информационное DM о переходе
+            user = inter.bot.get_user(target_id) or await inter.bot.fetch_user(target_id)
+            if user:
+                e = disnake.Embed(
+                    title="🧪 Тест: награда за переход Gold → Diamond",
+                    description=(
+                        f"**Порог:** {ach.get('name','Diamond Buyer')}\n"
+                        f"> Скидка: **7%** (выдана в инвентарь, одноразово при переходе порога)\n"
+                        f"> Кейс: **Быстрый кейс** (выдан в инвентарь, кнопка открытия в ЛС)\n"
+                        f"> Награда: **+{ach.get('reward',800)} DC** (в реальном достижении выдаётся один раз при переступлении порога)\n\n"
+                        f"Это тестовая отправка."
+                    ),
+                    color=0x2ecc71,
+                )
+                await user.send(embed=e)
+            await inter.edit_original_response(content=f"✅ Тестовая награда Gold→Diamond отправлена в ЛС <@{target_id}>. Бонусы: {', '.join(extra) if extra else '—'}")
+        except Exception as e:
+            logger.exception(f"test_buyer_reward: {e}")
+            await inter.edit_original_response(content=f"❌ Ошибка теста: {str(e)[:200]}")
     async def _give_bonus(self, inter: disnake.MessageInteraction):
         try:
             cycle = get_current_cycle()
