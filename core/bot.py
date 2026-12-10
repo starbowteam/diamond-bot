@@ -1353,9 +1353,15 @@ async def _handle_ach_free_case(inter: disnake.MessageInteraction):
         case = result.get("case", {})
         desc = result.get("desc", "Приз")
         embed = disnake.Embed(
-            title=f"🎉 Кейс открыт: {case.get('name', f'#{case_num}')}",
-            description=f"**Выпало:** {desc}\n\nНаграда уже начислена.",
-            color=0x2ecc71,
+            title="🎁 Кейс открыт",
+            description=(
+                f"Поздравляем! Ты открыл бесплатный кейс.\n\n"
+                f"> **Кейс:** {case.get('name', f'#{case_num}')}\n"
+                f"> **Приз:** {desc}\n"
+                f"> **Статус:** награда начислена автоматически\n\n"
+                f"Приз уже зачислен/выдан на аккаунт."
+            ),
+            color=disnake.Color.light_grey(),
         )
         await inter.followup.send(embed=embed)
     except Exception as e:

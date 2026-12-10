@@ -290,12 +290,15 @@ async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None, no
                         user = await bot.fetch_user(user_id)
                     if user:
                         e1 = disnake.Embed(
-                            title="🎁 Награда за достижение",
+                            title="🎁 Награда за достижение получена",
                             description=(
-                                f"Тебе выдан бесплатный **{case_name}** за достижение **{ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key)}**.\n"
-                                f"Кейс уже в инвентаре. Можно открыть его прямо здесь в ЛС."
+                                f"Поздравляем! Ты получил бонус за новый порог.\n\n"
+                                f"> **Достижение:** {ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key)}\n"
+                                f"> **Бонус:** бесплатный кейс **{case_name}**\n"
+                                f"> **Где:** кейс уже в инвентаре, открыть можно здесь в ЛС\n\n"
+                                f"Награда за порог выдаётся один раз."
                             ),
-                            color=0x2ecc71,
+                            color=disnake.Color.light_grey(),
                         )
                         view = disnake.ui.View(timeout=None)
                         view.add_item(FreeCaseOpenButton(case_num=case_num, user_id=user_id, case_name=case_name))
@@ -410,13 +413,14 @@ async def _send_achievement_dm(bot, user_id: int, ach_key: str, extra_lines=None
         embed = disnake.Embed(
             title="🏆 Достижение разблокировано!",
             description=(
+                f"Поздравляем! Получено новое достижение.\n\n"
                 f"**{ach['name']}**\n"
-                f"> {ach['desc']}\n\n"
+                f"> {ach['desc']}\n"
                 f"> Категория: **{cat_label}**\n"
                 f"> Награда: **+{reward} DC**{extra_text}\n\n"
                 f"Награда за порог выдаётся один раз при достижении."
             ),
-            color=color,
+            color=disnake.Color.light_grey(),
             timestamp=datetime.now(timezone.utc)
         )
         embed.set_footer(text="Все достижения — в профиле")

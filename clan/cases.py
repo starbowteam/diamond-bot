@@ -206,7 +206,7 @@ async def open_case_free(bot, user_id: int, case_num: int, reason: str = "Бес
     except Exception as e:
         logger.exception(f"open_case_free apply: {e}")
 
-    desc = _prize_desc(prize)
+    desc = _prize_description(prize)
     cur.execute(
         "INSERT INTO bonus_case_opens (user_id, case_num, price, prize_type, prize_value, prize_desc, opened_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
