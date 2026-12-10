@@ -754,8 +754,8 @@ class ClanAdminSelect(disnake.ui.StringSelect):
 
 
     async def _test_buyer_reward(self, inter: disnake.MessageInteraction):
-        """Тестовая отправка награды за переход Gold -> Diamond в ЛС (796293832751972352)."""
-        target_id = 796293832751972352
+        """Тестовая отправка награды за переход Gold -> Diamond в ЛС."""
+        target_id = inter.author.id
         try:
             from clan.achievements import _grant_buyer_milestone_reward, ACHIEVEMENTS
             # Тест именно бонусов порога (скидка+кейс+DM с кнопкой). DC достижения не начисляем повторно.
@@ -776,7 +776,12 @@ class ClanAdminSelect(disnake.ui.StringSelect):
                     ),
                     color=0x2ecc71,
                 )
-                await user.send(embed=e)
+                try:
+                    await user.send(embed=e)
+                except Exception:
+                    # fallback: покажем в ответе панели
+                    await inter.edit_original_response(content="⚠️ Не смог отправить в ЛС (закрыты ЛС), но бонусы начислены.", embed=e)
+                    return
             await inter.edit_original_response(content=f"✅ Тестовая награда Gold→Diamond отправлена в ЛС <@{target_id}>. Бонусы: {', '.join(extra) if extra else '—'}")
         except Exception as e:
             logger.exception(f"test_buyer_reward: {e}")
