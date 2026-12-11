@@ -876,8 +876,11 @@ def _draw_left_panel_rating(img, d, box, top_icon, top_label, top_value, blocks)
                 blk["color"], blk["icon"], blk["label"], blk["value"],
             )
 
-def render_policy(user_id: int) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "политика магазина", "действует с 26.07.26")
+def render_policy(user_id: int, kind: str = "real") -> io.BytesIO:
+    kind = "dc" if str(kind).lower() == "dc" else "real"
+    title = "Политика DC-заказов" if kind == "dc" else "Политика заказов"
+    subtitle = "Diamond Coins / внутренняя валюта" if kind == "dc" else "Реальные деньги / услуги"
+    img, d = _base_canvas(user_id, title, "Актуально")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -889,52 +892,67 @@ def render_policy(user_id: int) -> io.BytesIO:
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
+    left_blocks = [
+        {"color": BLUE,  "icon": I_CLOCK,   "label": "Срок обработки", "value": "до 2 дней"},
+        {"color": RED,   "icon": I_ROTATE,  "label": "Возврат",        "value": "50% от суммы"},
+        {"color": GREEN, "icon": I_SHIELD,  "label": "Гарантия",      "value": "100% выдача"},
+        {"color": GOLD,  "icon": I_PERCENT, "label": "Скидки",         "value": "по сумме заказа"},
+    ]
+    if kind == "dc":
+        left_blocks = [
+            {"color": BLUE,  "icon": I_CLOCK,   "label": "Обработка", "value": "обычно быстро"},
+            {"color": RED,   "icon": I_ROTATE,  "label": "Возврат",   "value": "50% от суммы"},
+            {"color": GREEN, "icon": I_SHIELD,  "label": "Выдача",    "value": "после проверки"},
+            {"color": GOLD,  "icon": I_PERCENT, "label": "Скидки/бонусы", "value": "по правилам DC"},
+        ]
+
     _draw_left_panel_rating(
         img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        top_icon=I_RECEIPT, top_label="Документ", top_value="Политика",
-        blocks=[
-            {"color": BLUE,  "icon": I_CLOCK,   "label": "Срок обработки", "value": "до 2 дней"},
-            {"color": RED,   "icon": I_ROTATE,  "label": "Возврат",        "value": "50% от суммы"},
-            {"color": GREEN, "icon": I_SHIELD,  "label": "Гарантия",       "value": "100% выдача"},
-            {"color": GOLD,  "icon": I_PERCENT,"label": "Скидки",         "value": "не суммируются"},
-        ],
+        top_icon=I_RECEIPT, top_label="Документ", top_value=title,
+        blocks=left_blocks,
     )
 
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
-    _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Политика покупки", "читай внимательно")
+    _draw_right_head(d, rx1, body_y + 22, rx2, title, subtitle)
 
     items_y = body_y + 118
     items_bottom = body_y + body_h - 22 - 60
     gap_item = 12
     col_gap = 24
 
-    rules = [
-        {"color": BLUE,  "icon": I_CLOCK,  "title": "Сроки обработки заказа",
-         "text": "Максимальный срок — 2 рабочих дня с момента подтверждения оплаты. "
-                 "В большинстве случаев товар выдаётся в течение 3 часов. "
-                 "Часовой пояс продавца — МСК+5 (UTC+8)."},
-        {"color": RED,   "icon": I_ROTATE, "title": "Возврат средств",
-         "text": "Если вы отказываетесь после оплаты — возврат 50% от суммы. "
-                 "50% удерживаются для покрытия комиссий платёжных систем и обработки."},
-        {"color": GOLD,  "icon": I_BAN,    "title": "Стоп-лист",
-         "text": "Массовые пинги персонала, продавца или продавцов, "
-                 "а также агрессивное поведение переводят тикет в «стоп-лист». "
-                 "Такие заказы обрабатываются в последнюю очередь."},
-        {"color": GREEN, "icon": I_CHECK,  "title": "Подтверждение оплаты",
-         "text": "Для подтверждения необходимо прикрепить чек оплаты и указать, "
-                 "куда перевод был сделан. После проверки продавец подтвердит оплату — "
-                 "и продавец начнёт работу."},
-        {"color": GOLD,  "icon": I_PERCENT,"title": "Скидки",
-         "text": "Скидки не суммируются. Если действует акция и есть личная скидка, "
-                 "выбираете один вариант. Клиент всегда прав при выборе своей скидки, если она есть."},
-        {"color": SILVER,"icon": I_XMARK,  "title": "Отмена заказа",
-         "text": "Неоплаченный счёт можно отменить. Оплаченный заказ оформляется "
-                 "по правилам возврата; история оплаты и заказа сохраняется."},
-    ]
+    if kind == "dc":
+        rules = [
+            {"color": BLUE, "icon": I_CLOCK, "title": "Как проходит DC-заказ",
+             "text": "Тикет по Diamond Coins обрабатывается продавцом. Укажи товар/действие и сумму/количество. ИИ-консультант может помочь с вопросами, но финальное выполнение — за продавцом."},
+            {"color": GOLD, "icon": I_PERCENT, "title": "Скидки и баланс",
+             "text": "Скидки/бонусы применяются по правилам сервера. Перед подтверждением проверь итоговую цену и свой баланс DC. Ошибочно выбранный товар — сообщи сразу в тикете."},
+            {"color": GREEN, "icon": I_CHECK, "title": "Выдача и подтверждение",
+             "text": "После оплаты/списания DC продавец проверяет заявку и выдаёт товар/услугу. Не закрывай тикет, пока не получил результат. Если нужна проверка — приложи детали/скрин."},
+            {"color": RED, "icon": I_ROTATE, "title": "Возврат средств",
+             "text": "Если ты отказываешься после покупки — возврат 50% от суммы. 50% удерживается за резервацию/обработку. При нашей ошибке вопрос решается индивидуально в пользу клиента."},
+            {"color": GOLD, "icon": I_BAN, "title": "Адекватность и стоп-флуд",
+             "text": "Общайся по делу и уважительно. Флуд, спам, оскорбления, давление, попытки обмана или обхода правил приводят к стоп-статусу и отказу в обслуживании по тикету."},
+            {"color": SILVER, "icon": I_XMARK, "title": "Отмена заказа",
+             "text": "Заказ можно отменить до фактической выдачи/обработки. После выполнения возврат/замена возможны только по правилам выше. Если есть вопрос — напиши в тикете, не создавай лишний спам."},
+        ]
+    else:
+        rules = [
+            {"color": BLUE, "icon": I_CLOCK, "title": "Сроки обработки",
+             "text": "Максимальный срок — 2 рабочих дня с момента подтверждения оплаты. Обычно быстрее. Сроки по МСК/согласованные. Если заказ срочный — предупреди заранее в тикете."},
+            {"color": GREEN, "icon": I_CHECK, "title": "Как оформляется заказ",
+             "text": "ИИ-консультант помогает собрать детали заказа и ответить на вопросы. Финальное выполнение заказа делает продавец. После оплаты прикрепи чек/подтверждение и жди выдачи."},
+            {"color": RED, "icon": I_ROTATE, "title": "Возврат средств",
+             "text": "Если ты отказываешься после покупки — возврат 50% от суммы. 50% удерживается за резерв/обработку. Если проблема по нашей стороне — решаем индивидуально и честно."},
+            {"color": GOLD, "icon": I_PERCENT, "title": "Скидки и условия",
+             "text": "Скидки не суммируются. Если есть системная и личная скидка, применяется одна (наиболее подходящая по правилам). Итоговую цену и состав заказа подтверждай до оплаты."},
+            {"color": GOLD, "icon": I_BAN, "title": "Адекватность и стоп-флуд",
+             "text": "Просим общаться адекватно и по делу. Флуд, оскорбления, давление на персонал, попытки обмана/слива, вредные или незаконные запросы — тикет закрывается со стоп-статусом."},
+            {"color": SILVER, "icon": I_XMARK, "title": "Отмена и корректировки",
+             "text": "Заказ можно отменить до выполнения. После выполнения — по правилам возврата выше. Для быстрых изменений пиши в том же тикете: товар, сумма, реквизиты/детали, что нужно исправить."},
+        ]
 
     n_per_col = (len(rules) + 1) // 2
     n_cols = 2
@@ -956,17 +974,115 @@ def render_policy(user_id: int) -> io.BytesIO:
                         radius=11, outline=GOLD + (150,), width=2)
     _draw_icon(d, rx1 + 24, hint_y + hint_h // 2, I_INFO, 18, GOLD)
     d.text((rx1 + 48, hint_y + hint_h // 2 - 9),
-           "Незнание политики не освобождает от ответственности. Действует с 26.07.26",
+           "Соблюдай политику и общайся адекватно — так тикет решится быстрее.",
            font=_font(14), fill=TEXT_SOFT)
 
-    _draw_footer(d, f"Политика магазина · данные на {_now_msk_str()} МСК", "политика · v1.0")
+    _draw_footer(d, f"Политика • {_now_msk_str()} МСК", "v2.0")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
     return buf
 
-async def show_policy(inter: disnake.MessageInteraction):
+def render_question_guide(user_id: int) -> io.BytesIO:
+    img, d = _base_canvas(user_id, "Как задать вопрос", "Гайд")
+    body_y = 140
+    body_h = CANVAS_H - M - PAD_Y - body_y - 26
+    left_w = 460
+    gap = 30
+    left_x1 = PAD_X
+    left_x2 = left_x1 + left_w
+    right_x1 = left_x2 + gap
+    right_x2 = CANVAS_W - M - PAD_X
+
+    _draw_left_panel_rating(
+        img, d, (left_x1, body_y, left_x2, body_y + body_h),
+        top_icon=I_INFO, top_label="Подсказка", top_value="Вопрос",
+        blocks=[
+            {"color": BLUE,  "icon": I_CHECK,  "label": "Стиль", "value": "Коротко и ясно"},
+            {"color": GREEN, "icon": I_SHIELD, "label": "Контекст", "value": "Суть + ожидание"},
+            {"color": GOLD,  "icon": I_CLOCK,  "label": "Ответ", "value": "От персонала"},
+        ],
+    )
+
+    _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
+    rx1 = right_x1 + 30
+    rx2 = right_x2 - 30
+    _draw_right_head(d, rx1, body_y + 22, rx2, "Как правильно задать вопрос", "Чётко • коротко • по делу")
+
+    items_y = body_y + 118
+    items_bottom = body_y + body_h - 22 - 60
+    gap_item = 12
+    col_gap = 24
+
+    rules = [
+        {"color": BLUE, "icon": I_CHECK, "title": "Определи цель",
+         "text": "Пойми, какая информация тебе нужна. Один вопрос — одна цель. Так быстрее получишь точный ответ."},
+        {"color": GREEN, "icon": I_INFO, "title": "Говори просто",
+         "text": "Пиши без лишних слов и сложных конструкций. Коротко опиши суть проблемы или вопроса."},
+        {"color": GOLD, "icon": I_BAN, "title": "Без наводок",
+         "text": "Не подталкивай к нужному тебе ответу. Просто спроси — и получишь честный и полезный ответ."},
+        {"color": PURPLE, "icon": I_CLOCK, "title": "Открытый вопрос",
+         "text": "Начинай со слов «что», «как», «почему», «когда» и т.д., чтобы получить развёрнутый ответ."},
+        {"color": SILVER, "icon": I_RECEIPT, "title": "Добавь контекст",
+         "text": "Если вопрос по заказу/проблеме: что случилось, что уже пробовал, какой результат ожидал. Это ускорит решение."},
+        {"color": GREEN, "icon": I_SHIELD, "title": "Что указать",
+         "text": "Суть вопроса, важные детали (ID/сумма/время/скрин если есть) и желаемый результат. Без флуда и лишних тегов."},
+    ]
+
+    n_per_col = (len(rules) + 1) // 2
+    n_cols = 2
+    item_h = (items_bottom - items_y - gap_item * (n_per_col - 1)) // n_per_col
+    col_w = (rx2 - rx1 - col_gap * (n_cols - 1)) // n_cols
+
+    for i, rule in enumerate(rules):
+        col = i // n_per_col
+        row = i % n_per_col
+        cx = rx1 + col * (col_w + col_gap)
+        cy = items_y + row * (item_h + gap_item)
+        _draw_policy_block(img, d, cx, cy, col_w, item_h,
+                           rule["color"], rule["icon"], rule["title"], rule["text"])
+
+    hint_h = 48
+    hint_y = items_bottom + 12
+    _alpha_fill(img, (rx1, hint_y, rx2, hint_y + hint_h), BLUE, alpha=22, radius=11)
+    d.rounded_rectangle((rx1, hint_y, rx2, hint_y + hint_h), radius=11, outline=BLUE + (150,), width=2)
+    _draw_icon(d, rx1 + 24, hint_y + hint_h // 2, I_INFO, 18, BLUE)
+    d.text((rx1 + 48, hint_y + hint_h // 2 - 9), "Чем понятнее вопрос — тем быстрее и точнее ответ.", font=_font(14), fill=TEXT_SOFT)
+    _draw_footer(d, f"Гайд по вопросам • {_now_msk_str()} МСК", "v1.0")
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    buf.seek(0)
+    return buf
+
+
+async def show_question_guide(inter: disnake.MessageInteraction):
+    if not inter.response.is_done():
+        try:
+            await inter.response.defer(ephemeral=True)
+        except Exception:
+            pass
+    try:
+        buf = await asyncio.to_thread(render_question_guide, inter.author.id)
+        fname = f"question_guide_{inter.author.id}.png"
+        file = disnake.File(buf, filename=fname)
+        embed = disnake.Embed(color=6776679)
+        embed.set_image(url=f"attachment://{fname}")
+        await inter.followup.send(embed=embed, file=file, ephemeral=True)
+    except Exception as e:
+        logger.exception(f"show_question_guide: {e}")
+        try:
+            msg = f"❌ Ошибка рендера: `{str(e)[:200]}`"
+            if inter.response.is_done():
+                await inter.followup.send(msg, ephemeral=True)
+            else:
+                await inter.response.send_message(msg, ephemeral=True)
+        except Exception:
+            pass
+
+
+async def show_policy(inter: disnake.MessageInteraction, kind: str = "real"):
     if not inter.response.is_done():
         try:
             await inter.response.defer(ephemeral=True)
@@ -974,8 +1090,8 @@ async def show_policy(inter: disnake.MessageInteraction):
             pass
 
     try:
-        buf = await asyncio.to_thread(render_policy, inter.author.id)
-        fname = f"policy_{inter.author.id}.png"
+        buf = await asyncio.to_thread(render_policy, inter.author.id, kind)
+        fname = f"policy_{kind}_{inter.author.id}.png"
         file = disnake.File(buf, filename=fname)
         embed = disnake.Embed(color=6776679)
         embed.set_image(url=f"attachment://{fname}")
@@ -983,9 +1099,10 @@ async def show_policy(inter: disnake.MessageInteraction):
     except Exception as e:
         logger.exception(f"show_policy: {e}")
         try:
+            msg = f"❌ Ошибка рендера: `{str(e)[:200]}`"
             if inter.response.is_done():
-                await inter.followup.send(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
+                await inter.followup.send(msg, ephemeral=True)
             else:
-                await inter.response.send_message(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
+                await inter.response.send_message(msg, ephemeral=True)
         except Exception:
             pass

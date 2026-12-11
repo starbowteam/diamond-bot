@@ -732,12 +732,9 @@ class QuestionTicketView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(label="ㅤКак правильно задать вопрос?ㅤ", style=disnake.ButtonStyle.gray, custom_id="question:howto", emoji=PartialEmoji(name="pravil", id=1544388874497687622), row=0)
-    async def howto(self, button: Button, inter: disnake.MessageInteraction):
-        embed1 = disnake.Embed(color=6776679)
-        embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1568105863682465915/image.png?ex=6aee9be3&is=6aed4a63&hm=aadbca44ed60deab2a17324238c1735c985214a7a10270b3344d4bfd6033dca4&")
-        embed2 = disnake.Embed(title="Как правильно задать вопрос?", description="> Чтобы правильно задать вопрос, нужно сформулировать его чётко, кратко и без скрытых подсказок, указав суть проблемы и ожидаемый результат.\n\n> Основные правила сильного вопроса\n\n`Определите цель: `Поймите, какая информация вам нужна.\n`Говорите просто: `Избегайте сложных терминов и длинных конструкций.\n`Избегайте наводок:` Не подталкивайте собеседника к нужному вам ответу.\n`Используйте открытые вопросы:` Начинайте со слов «что», «как» и тд. чтобы получить развёрнутый ответ.\n`Добавляйте контекст:` Если это технический вопрос или обращение на форум, опишите проблему, что вы уже сделали и какой результат ожидали.", color=6776679)
-        embed2.set_image(url=_IMG_STRIPE)
-        await inter.response.send_message(embeds=[embed1, embed2])
+    async def howto(self, button, inter: disnake.MessageInteraction):
+        from modules.tickets import show_question_guide
+        await show_question_guide(inter)
         await log_discord(title="📖 Просмотр инструкции по вопросам", description=f"> **Канал:** {inter.channel.mention}\n> **Пользователь:** {inter.author.mention}", color=0x00aaff, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
     @disnake.ui.button(label="ㅤㅤЗакрытьㅤㅤ", style=disnake.ButtonStyle.gray, custom_id="question:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
@@ -824,7 +821,7 @@ class TicketView(View):
         await inter.response.send_modal(TicketPayPriceModal())
 
     async def policy_callback(self, inter: disnake.MessageInteraction):
-        await show_policy(inter)
+        await show_policy(inter, kind="real")
 
 class TicketPaidView(View):
     def __init__(self):
@@ -846,7 +843,7 @@ class CoinsTicketButtons(View):
 
     @disnake.ui.button(label="ㅤПолитика выполнения заказаㅤ", style=disnake.ButtonStyle.gray, custom_id="coins_ticket:policy", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
     async def policy(self, button, inter: disnake.MessageInteraction):
-        await show_policy(inter)
+        await show_policy(inter, kind="dc")
 
     @disnake.ui.button(label="ㅤㅤЗакрытьㅤㅤ", style=disnake.ButtonStyle.gray, custom_id="coins_ticket:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
     async def close(self, button, inter: disnake.MessageInteraction):
