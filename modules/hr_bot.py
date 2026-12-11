@@ -69,7 +69,7 @@ DIRECTION_ORDER = ["advertiser", "selector", "assistant", "seller"]
 NICK_PREFIX = {
     "advertiser": "AD",
     "selector": "SC",
-    "assistant": "AS",
+    "assistant": "WT",
     "seller": "SL",
 }
 
@@ -169,7 +169,7 @@ def _is_fire_manager(member) -> bool:
         return False
 
 def _strip_prefix(name: str) -> str:
-    return re.sub(r"^(AD|AS|SC|SL)\s*\|\s*", "", name or "", flags=re.IGNORECASE).strip()
+    return re.sub(r"^(AD|AS|SC|SL|WT)\s*\|\s*", "", name or "", flags=re.IGNORECASE).strip()
 
 
 def _prefixed_nick(display_name: str, direction: str) -> str:
