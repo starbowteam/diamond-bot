@@ -3008,15 +3008,26 @@ def _cancel_pending_close(channel_id: int):
         task.cancel()
 
 
+def _is_cancel_close_request(text: str) -> bool:
+    t = (text or "").lower().strip()
+    return any(x in t for x in ["не закрывай", "не надо закрывать", "отмена", "передумал", "погоди", "подожди", "стоп", "не закрывай тикет"])
+
+
+def _is_close_now_request(text: str) -> bool:
+    t = (text or "").lower().strip()
+    return any(x in t for x in ["закрой сейчас", "закрывай сейчас", "сразу закрывай", "да закрывай", "да, закрывай", "закрой уже"])
+
+
 async def _close_ticket_later(channel, author, seconds: int = 60):
-    """Закрывает тикет через минуту, чтобы клиент успел передумать."""
+    """Закрывает тикет через задержку, чтобы клиент успел передумать."""
+    ch_id = getattr(channel, "id", 0)
     try:
         await asyncio.sleep(seconds)
     except asyncio.CancelledError:
         return
-    _CLOSE_TASKS.pop(getattr(channel, "id", 0), None)
+    _CLOSE_TASKS.pop(ch_id, None)
     try:
-        await _process_close_ticket(channel, author, reason="клиент попросил закрыть тикет")
+        await _process_close_ticket(channel, author, reason="Клиент попросил закрыть тикет")
     except Exception as e:
         ai_logger.warning(f"close_ticket_later: {e}")
 
@@ -3059,7 +3070,20 @@ async def _process_close_ticket(channel, author=None, reason: str = "клиен�
     except Exception as e:
         ai_logger.warning(f"close_ticket log: {e}")
 
-    await channel.delete(reason=reason[:500] if reason else "ticket closed")
+    _cancel_pending_close(getattr(channel, "id", 0))
+    try:
+        await channel.delete(reason=reason[:500] if reason else "ticket closed")
+    except Exception as e:
+        ai_logger.warning(f"close_ticket delete failed: {e}")
+        try:
+            ch = channel
+            try:
+                ch = await channel.guild.fetch_channel(channel.id)
+            except Exception:
+                pass
+            await ch.delete(reason=reason[:500] if reason else "ticket closed")
+        except Exception as e2:
+            ai_logger.error(f"close_ticket delete retry failed: {e2}")
 
 
 async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = False):
@@ -3070,27 +3094,45 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
     if lock.locked(): return
 
     async with lock:
+        # отмена отложенного закрытия
+        if channel.id in _CLOSE_TASKS and _is_cancel_close_request(user_text):
+            _cancel_pending_close(channel.id)
+            try:
+                await channel.send("Ок, не закрываю тикет. Если что-то нужно — напиши.")
+            except Exception:
+                pass
+            return
+
         if _is_close_ticket_request(user_text):
             if channel.id in _CLOSE_TASKS:
+                if _is_close_now_request(user_text) or user_text.strip().lower() in {"да", "ок", "окей", "закрывай", "закрой", "давай"}:
+                    _cancel_pending_close(channel.id)
+                    await _process_close_ticket(channel, author, reason="Клиент подтвердил закрытие тикета")
+                    return
                 try:
-                    await channel.send("Уже закрываю, подожди минуту.")
+                    await channel.send("Тикет уже будет закрыт через минуту. Если передумал — напиши: «не закрывай».")
                 except Exception:
                     pass
-            else:
-                try:
-                    await channel.send(
-                        "Ожидай, закрою тикет через минуту. "
-                        "Если ещё что-то нужно — напиши, отменю закрытие."
-                    )
-                except Exception:
-                    pass
-                _CLOSE_TASKS[channel.id] = asyncio.create_task(
-                    _close_ticket_later(channel, author)
-                )
+                return
+
+            if _is_close_now_request(user_text):
+                await _process_close_ticket(channel, author, reason="Клиент попросил закрыть тикет сразу")
+                return
+
+            try:
+                await channel.send("Хорошо, закрою тикет через минуту. Если передумал — напиши «не закрывай».")
+            except Exception:
+                pass
+            _CLOSE_TASKS[channel.id] = asyncio.create_task(_close_ticket_later(channel, author, seconds=60))
             return
+
+        # Любое другое сообщение отменяет отложенное закрытие
         if channel.id in _CLOSE_TASKS:
-            # Клиент продолжил писать — закрытие отменяем.
             _cancel_pending_close(channel.id)
+            try:
+                await channel.send("Понял, закрытие отменил. Продолжаем.")
+            except Exception:
+                pass
 
         if _is_paid_category(channel) or _is_coins_category(channel): return
 
