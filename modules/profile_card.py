@@ -589,7 +589,7 @@ def generate_profile_card(
 
     brand_x = hx + logo_size + 18
     d.text((brand_x, hy + 4), "DIAMOND", font=_font(26), fill=TEXT)
-    d.text((brand_x + 2, hy + 38), "SHOP & ECOSYSTEM", font=_font(11), fill=MUTED)
+    d.text((brand_x + 2, hy + 38), "PROFILE • V2", font=_font(11), fill=MUTED)
 
     meta_r = W - PAD_X
     lbl = "ПРОФИЛЬ ПОКУПАТЕЛЯ"
@@ -729,7 +729,7 @@ def generate_profile_card(
     # ── Прогресс в клане ──
     cp_title_y = stats_y + stat_h + 18
     _draw_icon(d, rp_x1 + 6, cp_title_y + 7, I_SHIELD, 12, SILVER)
-    d.text((rp_x1 + 20, cp_title_y), "ПРОГРЕСС В КЛАНЕ", font=_font(10), fill=MUTED)
+    d.text((rp_x1 + 20, cp_title_y), "КЛАН И ВКЛАД", font=_font(10), fill=MUTED)
 
     cp_y = cp_title_y + 28
     cp_h = 78
@@ -767,7 +767,7 @@ def generate_profile_card(
     cell_w = (rp_x2 - rp_x1) // 3
     cp_items = [
         ("МЕСТО В КЛАНЕ", f"#{my_rank}" if my_rank else "—", SILVER),
-        ("ВКЛАД ЗА СЕЗОН", f"{my_contrib} DC", GREEN),
+        ("ВКЛАД В КЛАН", f"{my_contrib} DC", GREEN),
         ("ДО ТОП-3", f"{to_top3} DC" if to_top3 else "—", BLUE),
     ]
 
