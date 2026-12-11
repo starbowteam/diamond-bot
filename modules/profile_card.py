@@ -680,12 +680,11 @@ def generate_profile_card(
     row_y = name_y + 96
     for i, (label, value, color, icon_code) in enumerate(rows):
         y = row_y + i * (row_h + 14)
-        d.rounded_rectangle((row_x, y, row_x + row_w, y + row_h), radius=16, fill=INNER_BG + (235,), outline=INNER_BRD + (255,), width=1)
-        d.rounded_rectangle((row_x, y, row_x + 4, y + row_h), radius=4, fill=color + (255,))
+        d.rounded_rectangle((row_x, y, row_x + row_w, y + row_h), radius=16, fill=INNER_BG + (235,), outline=color + (180,), width=2)
         _draw_icon(d, row_x + 30, y + row_h // 2, icon_code, 20, color)
         d.text((row_x + 58, y + 14), label, font=_font(10), fill=MUTED)
         vv = _ellipsis(d, str(value), _font(22), row_w - 90)
-        d.text((row_x + 58, y + 34), vv, font=_font(22), fill=TEXT if (value and value != "Нет рабочей роли" and value != "Нет клана") else (TEXT if i != 2 else (TEXT if clan else DIM)))
+        d.text((row_x + 58, y + 34), vv, font=_font(22), fill=TEXT)
 
     # RIGHT: 3 stats + 3 last operations (6 items)
     d.text((right_x1 + 28, right_y1 + 26), "СТАТИСТИКА", font=_font(12), fill=MUTED)
@@ -709,11 +708,11 @@ def generate_profile_card(
     ops_y = ops_title_y + 48
     ops_bottom = right_y2 - 28
     ops_gap = 12
-    ops = list((history or [])[-3:])
-    while len(ops) < 3:
+    ops = list((history or [])[-4:])
+    while len(ops) < 4:
         ops.insert(0, None)
-    op_h = min(120, (ops_bottom - ops_y - ops_gap * 2) // 3)
-    for i, op in enumerate(ops[-3:]):
+    op_h = min(100, (ops_bottom - ops_y - ops_gap * 3) // 4)
+    for i, op in enumerate(ops[-4:]):
         oy = ops_y + i * (op_h + ops_gap)
         _draw_operation_row(d, right_x1 + 28, oy, right_x2 - right_x1 - 56, op_h, op)
 
