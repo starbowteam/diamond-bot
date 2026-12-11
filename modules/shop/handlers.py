@@ -210,6 +210,7 @@ def _get_items_for_category(cat_key: str, member: Optional[disnake.Member] = Non
             "fa": shop_render.CATEGORY_FA.get(cat_key, shop_render.I_CUBE),
             "role_id": role_id,
             "owned": owned,
+            "emoji": it.get("emoji"),
         })
     result.sort(key=lambda x: x["price"])
     return result

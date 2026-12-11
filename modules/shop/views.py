@@ -64,13 +64,25 @@ class UniversalShopSelect(Select):
         elif state == "products":
             for it in ctx.get("items", [])[:20]:
                 emoji = CATEGORY_EMOJI.get(ctx["cat_key"])
+                em = it.get("emoji")
+                if isinstance(em, dict) and em.get("id"):
+                    try:
+                        emoji = PartialEmoji(name=em.get("name"), id=int(em["id"]))
+                    except Exception:
+                        pass
+                elif isinstance(em, str) and em.startswith("<") and em.endswith(">"):
+                    try:
+                        parts = em.strip("<>").split(":")
+                        if len(parts) == 3:
+                            emoji = PartialEmoji(name=parts[1], id=int(parts[2]), animated=parts[0] == "a")
+                    except Exception:
+                        pass
                 if it.get("owned"):
-                    options.append(SelectOption(label=f"{it['name']} (Куплено)", value=f"item:{it['key']}", emoji=emoji))
+                    options.append(SelectOption(label=f"{it['name']} (куплено)", value=f"item:{it['key']}", emoji=emoji))
                 else:
                     desc = f"{it['price']} DC | {it.get('description', '')[:50]}"
                     options.append(SelectOption(label=it['name'], description=desc, value=f"item:{it['key']}", emoji=emoji))
-            
-            # Пагинация через селект
+
             page = ctx.get("page", 0)
             total_pages = ctx.get("total_pages", 1)
             if page < total_pages - 1:

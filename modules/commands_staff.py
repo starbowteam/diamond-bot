@@ -126,11 +126,37 @@ class _SetMyReviewsModal(disnake.ui.Modal):
             await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
 
 
+class ResetLootboxLimitModal(disnake.ui.Modal):
+    def __init__(self):
+        components = [disnake.ui.TextInput(label="ID пользователя (пусто = ты)", custom_id="uid", placeholder="Например: 123456789012345678", required=False, max_length=30)]
+        super().__init__(title="Сброс лимита лутбоксов", components=components, custom_id="svc_reset_lootbox_limit")
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        if not inter.author.guild_permissions.administrator:
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        raw = (inter.text_values.get("uid") or "").strip()
+        target_id = inter.author.id
+        if raw:
+            try:
+                target_id = int(raw)
+            except Exception:
+                return await inter.response.send_message("❌ Некорректный ID.", ephemeral=True)
+        await inter.response.defer(ephemeral=True)
+        try:
+            from core.utils import db, cur
+            cur.execute("DELETE FROM active_items WHERE user_id=? AND item_key LIKE 'lootbox_day:%'", (int(target_id),))
+            db.commit()
+            await inter.edit_original_response(content=f"✅ Лимит лутбоксов сброшен для <@{target_id}> (`{target_id}`).")
+        except Exception as e:
+            await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
+
+
 class ServiceActionsSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или ID)", emoji="🎁", value="reset_daily_gift"),
+            disnake.SelectOption(label="Сброс лимита лутбоксов", description="Сбросить 24ч лимит покупки лутбоксов (себе или ID)", emoji="📦", value="reset_lootbox_limit"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
@@ -176,6 +202,9 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
 
         if value == "reset_daily_gift":
             return await inter.response.send_modal(ResetDailyGiftModal())
+
+        if value == "reset_lootbox_limit":
+            return await inter.response.send_modal(ResetLootboxLimitModal())
 
         if value == "refund_all_purchases":
             from clan.panels import _RefundAllConfirmView
