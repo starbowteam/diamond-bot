@@ -746,8 +746,26 @@ async def _fire_member_by_id(inter, target_id: int):
         logger.warning(f"HR fire nick reset {member.id}: {e}")
 
     roles_text = ", ".join(removed_roles) if removed_roles else "рабочие роли не найдены/не сняты"
+    dm_sent = False
+    try:
+        dm_embed = disnake.Embed(
+            title="Уведомление о увольнении",
+            description=(
+                f"Привет, {member.mention}.\n\n"
+                f"Ты был(а) снят(а) с рабочей должности в **Diamond Shop**.\n"
+                f"> **Сняты роли:** {roles_text}\n"
+                f"> **Ник:** {'сброшен к базовому' if nick_changed else 'без изменений'}\n\n"
+                f"Если считаешь, что это ошибка — свяжись с руководством."
+            ),
+            color=RED,
+        )
+        await member.send(embed=dm_embed)
+        dm_sent = True
+    except Exception:
+        dm_sent = False
+
     await inter.followup.send(
-        f"✅ Сотрудник {member.mention} уволен.\n• Сняты роли: {roles_text}\n• Ник: {'сброшен к базовому' if nick_changed else 'без изменений/не удалось'}",
+        f"✅ Сотрудник {member.mention} уволен.\n• Сняты роли: {roles_text}\n• Ник: {'сброшен к базовому' if nick_changed else 'без изменений/не удалось'}\n• ЛС сотруднику: {'отправлено' if dm_sent else 'не удалось отправить'}",
         ephemeral=True,
     )
 class FireSelect(disnake.ui.StringSelect):
