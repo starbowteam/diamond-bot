@@ -64,16 +64,20 @@ async def start_all():
     except ImportError as e:
         logger.error(f"Ошибка импорта Consultant: {e}")
 
-    # 3. HR-бот «Рабочее» (заявки на работников)
+        # 3. HR-бот «Рабочее» (заявки на работников)
     try:
         from modules.hr_bot import hr_bot, HOKEN
-        if hr_bot and HOKEN:
-            tasks.append(hr_bot.start(HOKEN))
-            print("⏳ Запуск HR-бота...")
+        hr_token = (HOKEN or os.getenv("HR_TOKEN", "").strip() or os.getenv("DISCORD_HR_TOKEN", "").strip())
+        if hr_bot and hr_token:
+            tasks.append(hr_bot.start(hr_token))
+            logger.info("▶ Запуск HR-бота (HOKEN найден)...")
+            print("▶ Запуск HR-бота...")
         else:
+            logger.warning("⚠️ HR токен не найден (HOKEN/HR_TOKEN/DISCORD_HR_TOKEN) — HR-бот не запущен")
             print("⚠️ HOKEN не установлен — HR-бот не запущен")
-    except ImportError as e:
-        logger.error(f"Ошибка импорта HR-бота: {e}")
+    except Exception as e:
+        logger.error(f"Ошибка запуска HR-бота: {e}")
+        print(f"⚠️ Ошибка запуска HR-бота: {e}")
 
     if not tasks:
         print("❌ Нет активных ботов для запуска.")
