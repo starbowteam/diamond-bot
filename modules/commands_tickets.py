@@ -755,7 +755,7 @@ class TicketPayPriceModal(disnake.ui.Modal):
     def __init__(self):
         components = [
             disnake.ui.TextInput(
-                label="Тикет по BuyAll! Что по цене?",
+                label="Введите сумму для оплаты:",
                 placeholder="Например: 350",
                 custom_id="price",
                 style=disnake.TextInputStyle.short,
@@ -764,7 +764,7 @@ class TicketPayPriceModal(disnake.ui.Modal):
                 required=True,
             )
         ]
-        super().__init__(title="Оплата / чек", custom_id="ticket_pay_price_modal", components=components)
+        super().__init__(title="Выставление счета", custom_id="ticket_pay_price_modal", components=components)
 
     async def callback(self, inter: disnake.ModalInteraction):
         if inter.author.id not in OWNER_IDS and not any(getattr(r, "id", None) == SELLER_ROLE for r in getattr(inter.author, "roles", [])):
