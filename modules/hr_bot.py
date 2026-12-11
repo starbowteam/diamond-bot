@@ -81,7 +81,7 @@ BLUE = 0x5e6ad2
 # БОТ
 # ============================================================
 intents = disnake.Intents.default()
-intents.members = True
+intents.members = False
 intents.guilds = True
 
 hr_bot = commands.Bot(
