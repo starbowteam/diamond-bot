@@ -410,17 +410,27 @@ async def _log_decision(app: dict, *, approved: bool, actor, reason: str = ""):
 # ОДОБРЕНИЕ / ОТКАЗ
 # ============================================================
 async def _approve(inter: disnake.MessageInteraction):
-    app_id, app = _find_pending_app(inter.message.id)
-    if app_id is None:
-        return await inter.response.send_message(
-            "❌ Заявка не найдена или уже обработана.", ephemeral=True
-        )
-    if not _is_owner(inter.author):
-        return await inter.response.send_message(
-            "⛔ Решение принимает только владелец.", ephemeral=True
-        )
-
-    await inter.response.defer()
+    try:
+        app_id, app = _find_pending_app(getattr(inter.message, "id", 0))
+        if app_id is None:
+            if not inter.response.is_done():
+                return await inter.response.send_message("❌ Заявка не найдена или уже обработана.", ephemeral=True)
+            return await inter.followup.send("❌ Заявка не найдена или уже обработана.", ephemeral=True)
+        if not _is_owner(inter.author):
+            if not inter.response.is_done():
+                return await inter.response.send_message("❌ Решение принимает только владелец.", ephemeral=True)
+            return await inter.followup.send("❌ Решение принимает только владелец.", ephemeral=True)
+        await inter.response.defer(ephemeral=True)
+    except Exception as e:
+        logger.exception(f"HR approve precheck error: {e}")
+        try:
+            if not inter.response.is_done():
+                await inter.response.send_message(f"❌ Ошибка: {str(e)[:180]}", ephemeral=True)
+            else:
+                await inter.followup.send(f"❌ Ошибка: {str(e)[:180]}", ephemeral=True)
+        except Exception:
+            pass
+        return
 
     apps = _load_apps()
     app = apps.get(app_id)
@@ -1004,6 +1014,14 @@ _views_ready = False
 async def on_ready():
     global _panel_posted, _views_ready
     logger.info(f"HR-бот запущен как {hr_bot.user} (id={getattr(hr_bot.user, 'id', 0)})")
+    try:
+        await hr_bot.change_presence(
+            status=disnake.Status.online,
+            activity=disnake.Activity(type=disnake.ActivityType.watching, name="Рассматриваю заявки на работу"),
+        )
+        logger.info("HR-бот статус установлен: Рассматриваю заявки на работу")
+    except Exception as e:
+        logger.warning(f"HR presence error: {e}")
 
     if not _views_ready:
         hr_bot.add_view(DecisionView())
