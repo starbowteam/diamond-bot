@@ -868,7 +868,6 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
             SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
             SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
-            SelectOption(label="⚠️Вернуть всем товары (крит.)", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="🧨", value="refund_all_purchases"),
             SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="clan_admin_select")
@@ -889,8 +888,6 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         elif value == "rebuild_clans": await self._confirm_rebuild(inter)
         elif value == "recalc_ach": await self._recalc_ach(inter)
         elif value == "give_bonus": await self._give_bonus(inter)
-        elif value == "refund_all_purchases":
-            await self._confirm_refund_all(inter)
         elif value == "refresh":
             await update_clan_pool_embed(inter.bot)
             await inter.edit_original_response(content="✅ Панели обновлены.")

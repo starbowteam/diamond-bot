@@ -129,10 +129,9 @@ class _SetMyReviewsModal(disnake.ui.Modal):
 class ServiceActionsSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            disnake.SelectOption(label="Перезапуск акции дня", description="Глобальная рассылка акции дня всем (реальный путь)", emoji="🔄", value="deal_restart"),
+            disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или ID)", emoji="🎁", value="reset_daily_gift"),
-            disnake.SelectOption(label="Тест награды", description="Тестовая отправка награды покупателя в ЛС", emoji="🧪", value="test_buyer_reward"),
-            disnake.SelectOption(label="Задать отзывы себе", description="Установить количество отзывов (для тестов)", emoji="📝", value="set_my_reviews"),
+            disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
 
@@ -145,10 +144,18 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             from modules.systems import refresh_daily_deal
             from bonus.core import build_deal_dm_embed
             from bonus.views import DealDMView
-            from bonus.core import CLUB_ROLE_ID
+            from bonus.core import CLUB_ROLE_ID, current_deal_slot
+            from core.utils import db, cur
             deal = refresh_daily_deal(force=True)
             if not deal:
                 return await inter.response.send_message("❌ Акция дня не настроена.", ephemeral=True)
+            # сброс покупок акции (текущий слот), чтобы не ловили "уже купил" после перезапуска
+            try:
+                slot = current_deal_slot()
+                cur.execute("DELETE FROM deal_purchases WHERE slot=?", (int(slot),))
+                db.commit()
+            except Exception:
+                pass
             await inter.response.defer(ephemeral=True)
             guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
             if not guild:
@@ -165,37 +172,19 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                     fail += 1
                 await asyncio.sleep(0.7)
             logger.info(f"deal_restart global: ok={ok} fail={fail} by={inter.author.id}")
-            return await inter.edit_original_response(content=f"✅ Перезапуск акции дня выполнен (глобальная рассылка). Отправлено: {ok}, ошибок: {fail}.")
+            return await inter.edit_original_response(content=f"✅ Перезапуск акции выполнен: покупки слота сброшены, рассылка отправлена. Успешно: {ok}, ошибок: {fail}.")
 
         if value == "reset_daily_gift":
             return await inter.response.send_modal(ResetDailyGiftModal())
 
-        if value == "test_buyer_reward":
-            await inter.response.defer(ephemeral=True)
-            try:
-                from clan_levels import emit_purchase_milestones_for_member
-                gid = int(CONFIG.get("GUILD_ID", 0) or 0)
-                guild = inter.bot.get_guild(gid) if gid else inter.guild
-                member = guild.get_member(796293832751972352) if guild else None
-                if not member:
-                    try:
-                        member = await inter.bot.fetch_user(796293832751972352)
-                    except Exception:
-                        member = None
-                if not member:
-                    return await inter.edit_original_response(content="❌ Пользователь 796293832751972352 не найден.")
-                res = await emit_purchase_milestones_for_member(member, 4)
-                from clan_levels import purchase_milestones
-                ms = purchase_milestones()
-                await inter.edit_original_response(content=f"✅ Тест награды выполнен. Результат: `{res}`. Порогов: {len(ms)}")
-            except Exception as e:
-                logger.exception(f"test_buyer_reward: {e}")
-                await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:300]}")
-            return
-
-        if value == "set_my_reviews":
-            return await inter.response.send_modal(_SetMyReviewsModal())
-
+        if value == "refund_all_purchases":
+            from clan.panels import _RefundAllConfirmView
+            view = _RefundAllConfirmView()
+            return await inter.response.send_message(
+                "⚠️ **КРИТИЧЕСКОЕ ДЕЙСТВИЕ**\nЭто очистит **неиспользованные покупки (инвентарь DC)** у всех пользователей и вернёт стоимость на баланс.\nПродолжить?",
+                view=view,
+                ephemeral=True,
+            )
 
 class ServiceActionsView(disnake.ui.View):
     def __init__(self):
