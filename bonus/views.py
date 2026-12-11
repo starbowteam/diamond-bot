@@ -46,7 +46,7 @@ class DealView(View):
 
         slot = bcore.current_deal_slot()
         if bcore.has_bought_deal(inter.author.id, slot):
-            return await inter.followup.send("в›” РўС‹ СѓР¶Рµ РєСѓРїРёР» Р°РєС†РёРѕРЅРЅС‹Р№ С‚РѕРІР°СЂ РІ СЌС‚РѕР№ Р°РєС†РёРё. Р”РѕР¶РґРёСЃСЊ СЃР»РµРґСѓСЋС‰РµРіРѕ РѕР±РЅРѕРІР»РµРЅРёСЏ.", ephemeral=True)
+            return await inter.followup.send("❌ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
 
         item = self.deal.get("item_data", {})
         cat_key = self.deal.get("cat_key", "")
@@ -61,21 +61,21 @@ class DealView(View):
         if role_id and member is not None:
             try:
                 if member.get_role(int(role_id)):
-                    return await inter.followup.send(f"в›” Р РѕР»СЊ В«{name}В» СѓР¶Рµ Сѓ С‚РµР±СЏ РЅР° Р°РєРєР°СѓРЅС‚Рµ.", ephemeral=True)
+                    return await inter.followup.send(f"❌ Роль <{name}> у тебя уже есть.", ephemeral=True)
             except Exception:
                 pass
 
         balance = await get_user_balance(inter.author.id)
         if balance < price:
-            return await inter.followup.send(f"вќЊ РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ DC. РќСѓР¶РЅРѕ {price}, Сѓ С‚РµР±СЏ {balance}.", ephemeral=True)
+            return await inter.followup.send(f"❌ Недостаточно DC. Нужно: {price}, у тебя: {balance}.", ephemeral=True)
 
         if not bcore.try_mark_deal_bought(inter.author.id, slot, item_key):
-            return await inter.followup.send("в›” РўС‹ СѓР¶Рµ РєСѓРїРёР» Р°РєС†РёРѕРЅРЅС‹Р№ С‚РѕРІР°СЂ РІ СЌС‚РѕР№ Р°РєС†РёРё. Р”РѕР¶РґРёСЃСЊ СЃР»РµРґСѓСЋС‰РµРіРѕ РѕР±РЅРѕРІР»РµРЅРёСЏ.", ephemeral=True)
+            return await inter.followup.send("❌ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
 
         ok = await remove_dc(inter.author.id, price, f"РђРєС†РёСЏ РґРЅСЏ: {name}")
         if not ok:
             bcore.unmark_deal_bought(inter.author.id, slot)
-            return await inter.followup.send("вќЊ РћС€РёР±РєР° СЃРїРёСЃР°РЅРёСЏ", ephemeral=True)
+            return await inter.followup.send("❌ Ошибка списания DC.", ephemeral=True)
 
         kind = "inventory"
         role_name = ""
