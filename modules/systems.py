@@ -975,7 +975,7 @@ async def _coinflip_play(inter, bet, reason="Ставка в монетке"):
     if not inter.response.is_done(): await inter.response.defer(ephemeral=True)
     if not await remove_dc(user_id, bet, reason): return await inter.edit_original_response(content="❌ Не удалось списать DC.")
     await _check_casino_achievements(user_id, bet=bet)
-    await _check_pet_xp(user_id, "coinflip")
+    # pet xp hook removed/optional
     try: await _send_game_screen(inter, render_coinflip_choice(user_id, balance, bet), f"coin_choice_{user_id}.png", view=CoinflipChoiceView(bet))
     except Exception as e: logger.exception(f"render_coinflip_choice: {e}")
 
