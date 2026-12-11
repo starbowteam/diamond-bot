@@ -225,6 +225,329 @@ def _filter_history_purchases(history: list) -> list:
     return result
 
 
+async def open_shop(inter: disnake.MessageInteraction):
+    user_id = inter.author.id
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    categories = _get_categories_list()
+    total_items = sum(c["count"] for c in categories)
+
+    buf = shop_render.render_categories(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        categories=categories,
+        total_items=total_items,
+    )
+    view = ShopUniversalView("categories", {"categories": categories})
+    await _send_screen(inter, buf=buf, view=view)
+
+
+# ============================================================
+# НАВИГАЦИЯ
+# ============================================================
+async def goto_categories(inter: disnake.MessageInteraction):
+    user_id = inter.author.id
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    categories = _get_categories_list()
+    total_items = sum(c["count"] for c in categories)
+
+    buf = shop_render.render_categories(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        categories=categories,
+        total_items=total_items,
+    )
+    view = ShopUniversalView("categories", {"categories": categories})
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: int = 0):
+    user_id = inter.author.id
+    member = _resolve_member(inter)
+
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    catalog = load_shop_catalog()
+    cat = catalog.get(cat_key)
+    if not cat:
+        return await inter.response.send_message("Категория не найдена.", ephemeral=True)
+    
+    cat_label = _strip_emoji(_LABEL_OVERRIDES.get(cat_key, cat.get("label", cat_key)))
+    purchased_names = set()
+    try:
+        all_p = await get_user_purchases(user_id, only_unused=False)
+        purchased_names = {str(pp.get("value")) for pp in all_p if str(pp.get("type")) == cat_key}
+    except Exception:
+        purchased_names = set()
+    all_items = _get_items_for_category(cat_key, member, purchased_names=purchased_names)
+
+    owned_count = sum(1 for it in all_items if it.get("owned"))
+    available_count = len(all_items) - owned_count
+
+    total_pages = max(1, (len(all_items) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = max(0, min(page, total_pages - 1))
+    start = page * PAGE_SIZE
+    end = start + PAGE_SIZE
+    page_items = all_items[start:end]
+
+    buf = shop_render.render_products(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        category_key=cat_key,
+        category_label=cat_label,
+        items=page_items,
+        page=page,
+        total_pages=total_pages,
+        owned_count=owned_count,
+        available_count=available_count,
+        is_roles_category=cat_key.startswith("roles"),
+    )
+    ctx = {
+        "cat_key": cat_key,
+        "items": page_items,
+        "page": page,
+        "total_pages": total_pages
+    }
+    view = ShopUniversalView("products", ctx)
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key: str):
+    user_id = inter.author.id
+    member = _resolve_member(inter)
+
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    catalog = load_shop_catalog()
+    cat = catalog.get(cat_key, {})
+    item = cat.get("items", {}).get(item_key)
+    if not item:
+        return await inter.response.send_message("Товар не найден.", ephemeral=True)
+
+    cat_label = _strip_emoji(_LABEL_OVERRIDES.get(cat_key, cat.get("label", cat_key)))
+    name = _strip_emoji(item.get("name", item_key))
+    desc = item.get("description", "") or _default_item_description(cat_key, name)
+
+    role_id = item.get("role_id")
+    owned = False
+    if role_id and member:
+        try:
+            owned = member.get_role(int(role_id)) is not None
+        except Exception:
+            owned = False
+    if (not owned) and item.get("one_time"):
+        try:
+            all_p = await get_user_purchases(user_id, only_unused=False)
+            owned = any(str(pp.get("type")) == cat_key and str(pp.get("value")) == name for pp in all_p)
+        except Exception:
+            pass
+
+    item_view = {
+        "name": name,
+        "price": int(item.get("price", 0)),
+        "description": desc,
+        "fa": shop_render.CATEGORY_FA.get(cat_key, shop_render.I_CUBE),
+        "owned": owned,
+    }
+
+    buf = shop_render.render_detail(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        category_key=cat_key,
+        category_label=cat_label,
+        item=item_view,
+    )
+
+    ctx = {
+        "cat_key": cat_key,
+        "item_key": item_key,
+        "price": item_view["price"]
+    }
+    view = ShopUniversalView("detail", ctx)
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+async def goto_purchases(inter: disnake.MessageInteraction):
+    user_id = inter.author.id
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    purchases = await get_user_purchases(user_id, only_unused=False)
+    filtered = list(purchases)
+
+    buf = shop_render.render_purchases(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        purchases=filtered,
+    )
+    view = ShopUniversalView("purchases")
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+async def goto_daily(inter: disnake.MessageInteraction):
+    from modules.systems import refresh_daily_deal
+    user_id = inter.author.id
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+
+    deal = refresh_daily_deal()
+    slot_seconds = DAILY_DEAL_REFRESH_HOURS * 3600
+    now_ts_val = int(time.time())
+    next_ts = ((now_ts_val // slot_seconds) + 1) * slot_seconds
+    hours_left = max((next_ts - now_ts_val) // 3600, 0)
+
+    buf = shop_render.render_daily_deal(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        deal=deal,
+        hours_left=hours_left,
+    )
+    ctx = {}
+    if deal:
+        ctx = {"cat_key": deal.get("cat_key", ""), "item_key": deal.get("item_key", ""), "price": deal.get("new_price", 0)}
+    view = ShopUniversalView("deal", ctx)
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+async def goto_history(inter: disnake.MessageInteraction):
+    user_id = inter.author.id
+    balance = await get_user_balance(user_id)
+    total_spent = _get_total_spent(user_id)
+    data = get_dc_cache(user_id)
+    raw = data.get("history") or []
+    purchases = _filter_history_purchases(raw)
+    history = list(reversed(purchases[-20:]))
+
+    buf = shop_render.render_history(
+        user_id=user_id,
+        balance=balance,
+        total_spent=total_spent,
+        history=history,
+    )
+    view = ShopUniversalView("history")
+    await _edit_screen(inter, buf=buf, view=view)
+
+
+# ============================================================
+# ВЫБОР ОУТКОМА
+# ============================================================
+def _build_outcome(cat_key: str, item: dict, name: str, price: int,
+                   guild_id: int) -> dict:
+    cat = (cat_key or "").lower()
+    has_role = bool(item.get("role_id"))
+    boost_type = item.get("boost_type")
+    is_auto_role = (cat.startswith("roles") and has_role)
+    is_boost = bool(boost_type) and cat in ("boosts", "casino")
+
+    if is_auto_role:
+        return {
+            "kind": "role",
+            "icon": shop_render.I_CHECK,
+            "color": shop_render.GREEN,
+            "uid_label": "покупка · роль",
+            "head_title": "Роль выдана",
+            "head_sub": "проверь профиль",
+            "title": "Роль на твоём аккаунте!",
+            "subtitle": (
+                f"Роль «{name}» уже выдана автоматически — "
+                f"загляни в свой профиль Discord, она уже там. "
+                f"Все привилегии роли активны сразу."
+            ),
+            "item_line": f"{name} · {price} DC",
+            "steps": [
+                "Открой свой профиль Discord — увидишь новую роль",
+                "Оставь отзыв — за одобренный отзыв начислим +15 DC",
+                "Возвращайся в магазин — есть ещё много интересного",
+            ],
+            "hint": "Оставь отзыв — это даёт +15 DC на баланс",
+            "show_review": True,
+            "left_blocks": [
+                {
+                    "label": "Роль выдана",
+                    "value": name,
+                    "icon": shop_render.I_MASKS,
+                    "color": shop_render.GREEN,
+                },
+            ],
+        }
+
+    if is_boost:
+        return {
+            "kind": "boost",
+            "icon": shop_render.I_BOLT,
+            "color": shop_render.PURPLE,
+            "uid_label": "покупка · буст",
+            "head_title": "Активировано",
+            "head_sub": "применено сразу",
+            "title": "Буст уже работает!",
+            "subtitle": (
+                f"«{name}» активирован автоматически — можешь "
+                f"пользоваться прямо сейчас. Действует ровно "
+                f"указанное время с момента покупки."
+            ),
+            "item_line": f"{name} · {price} DC",
+            "steps": [
+                "Пиши в чат — награда за 10 сообщений удвоена",
+                "Прогресс и активные бусты — в панели профиля",
+                "Когда буст закончится — можно купить ещё раз",
+            ],
+            "hint": "Активировано — можно пользоваться",
+            "show_review": False,
+            "left_blocks": [
+                {
+                    "label": "Активировано",
+                    "value": name,
+                    "icon": shop_render.I_BOLT,
+                    "color": shop_render.PURPLE,
+                },
+            ],
+        }
+
+    return {
+        "kind": "ticket",
+        "icon": shop_render.I_TICKET,
+        "color": shop_render.BLUE,
+        "uid_label": "покупка · товар",
+        "head_title": "Товар в инвентаре",
+        "head_sub": "оформи в тикет",
+        "title": "Осталось оформить тикет",
+        "subtitle": (
+            f"«{name}» добавлен в твой инвентарь. Оформи тикет, "
+            f"чтобы менеджер выдал товар вручную — согласуете "
+            f"стиль и детали работы."
+        ),
+        "item_line": f"{name} · {price} DC",
+        "steps": [
+            "Открой панель магазина в канале витрины",
+            "Нажми «Купить» → выбери «Diamond Coins»",
+            "Выбери этот товар в списке — откроется тикет",
+            "Менеджер свяжется и выдаст заказ до 2 рабочих дней",
+        ],
+        "hint": "Оформи тикет через «Купить» → Diamond Coins",
+        "show_review": False,
+        "left_blocks": [
+            {
+                "label": "Куплено",
+                "value": name,
+                "icon": shop_render.I_TICKET,
+                "color": shop_render.BLUE,
+            },
+            {
+                "label": "Что дальше",
+                "value": "Оформить тикет",
+                "icon": shop_render.I_INFO,
+                "color": shop_render.SILVER,
+            },
+        ],
+    }
+
+
 async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -> dict:
     """Открывает лутбокс: выбирает приз, выдаёт его, возвращает данные для экрана."""
     catalog = load_shop_catalog()
