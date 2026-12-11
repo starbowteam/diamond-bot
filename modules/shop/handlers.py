@@ -886,19 +886,19 @@ async def goto_success(inter, user_id: int,
         outcome = dict(outcome)
         outcome["icon"] = shop_render.I_GIFT
         outcome["color"] = shop_render.PURPLE
-        outcome["uid_label"] = "Тайный бокс"
-        outcome["head_title"] = "Тайный бокс открыт"
+        outcome["uid_label"] = "Лутбокс"
+        outcome["head_title"] = "Лутбокс открыт"
         outcome["head_sub"] = "Приз выпал сразу после покупки"
         outcome["title"] = "Бокс открыт!"
-        outcome["subtitle"] = (
-            f"Ты купил бокс за {price} DC и сразу получил приз: <{name}>. "
-            f"{'Роль уже выдана.' if lootbox_result.get('auto_role_given') else ('Предмет выдан/активирован.' if lootbox_result.get('added_to_inventory') else 'Приз начислен.')}"
-        )
+        outcome["subtitle"] = f"Ты открыл лутбокс за {price} DC. Приз уже выдан."
         outcome["item_line"] = f"{name} — приз из бокса {price} DC"
+        outcome["big_prize"] = True
+        outcome["prize_name"] = name
+        outcome["prize_note"] = "Приз уже выдан автоматически • повторная покупка через 24ч"
         outcome["steps"] = [
             f"Оплата бокса: {price} DC списано",
             f"Выпавший приз: {name}",
-            "Бокс не попадает в инвентарь — открывается сразу",
+            "Бокс открывается сразу (в инвентарь не попадает)",
             "Повторная покупка этого бокса доступна через 24 часа",
         ]
         outcome["left_blocks"] = [

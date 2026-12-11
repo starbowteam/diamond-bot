@@ -1490,29 +1490,47 @@ def render_success(user_id, balance, total_spent, outcome):
         d.text((tx, sub_y + i * 24), line, font=sfont, fill=TEXT_SOFT)
 
     item_line = outcome.get("item_line", "")
-    if item_line:
-        d.text((tx, iy + icon_size - 26), item_line, font=_font(18), fill=accent)
 
-    steps_y = top_y + icon_size + 50
-    steps = outcome.get("steps", [])
-    if steps:
-        d.text((rx1, steps_y), "ЧТО ДАЛЬШЕ", font=_font(15), fill=MUTED)
-        d.line((rx1, steps_y + 28, rx2, steps_y + 28),
-               fill=STACK_HDR + (255,), width=2)
+    # Большой блок приза (для лутбоксов)
+    if outcome.get("big_prize"):
+        prize_name = outcome.get("prize_name") or item_line or outcome.get("title", "Приз")
+        box_y = top_y + icon_size + 36
+        box_h = 210
+        _gradient_box(img, (rx1, box_y, rx2, box_y + box_h), accent, (94, 106, 210), alpha=45, radius=22)
+        d.rounded_rectangle((rx1, box_y, rx2, box_y + box_h), radius=22, outline=accent + (210,), width=3)
+        d.text((rx1 + 28, box_y + 24), "ВАШ ПРИЗ", font=_font(18), fill=MUTED)
+        pfont = _font(44)
+        prize_lines = _wrap_ellipsis(d, str(prize_name), pfont, rx2 - rx1 - 56, max_lines=2)
+        py = box_y + 68
+        for i, line in enumerate(prize_lines):
+            d.text((rx1 + 28, py + i * 54), line, font=pfont, fill=TEXT)
+        note = outcome.get("prize_note") or "Приз уже выдан автоматически"
+        if note:
+            d.text((rx1 + 28, box_y + box_h - 42), str(note), font=_font(18), fill=accent)
+    else:
+        if item_line:
+            d.text((tx, iy + icon_size - 26), item_line, font=_font(18), fill=accent)
 
-        step_h = 66
-        step_gap = 10
-        max_steps = 4
-        for i, step in enumerate(steps[:max_steps]):
-            sy = steps_y + 44 + i * (step_h + step_gap)
-            d.rounded_rectangle((rx1, sy, rx2, sy + step_h),
-                                radius=13, fill=INNER_BG + (255,),
-                                outline=INNER_BRD + (255,), width=2)
+        steps_y = top_y + icon_size + 50
+        steps = outcome.get("steps", [])
+        if steps:
+            d.text((rx1, steps_y), "Что дальше", font=_font(15), fill=MUTED)
+            d.line((rx1, steps_y + 28, rx2, steps_y + 28),
+                   fill=STACK_HDR + (255,), width=2)
 
-            num_cx = rx1 + 40
-            num_cy = sy + step_h // 2
-            d.ellipse((num_cx - 19, num_cy - 19, num_cx + 19, num_cy + 19),
-                      fill=accent + (45,), outline=accent + (200,), width=2)
+            step_h = 66
+            step_gap = 10
+            max_steps = 4
+            for i, step in enumerate(steps[:max_steps]):
+                sy = steps_y + 44 + i * (step_h + step_gap)
+                d.rounded_rectangle((rx1, sy, rx2, sy + step_h),
+                                    radius=13, fill=INNER_BG + (255,),
+                                    outline=INNER_BRD + (255,), width=2)
+
+                num_cx = rx1 + 40
+                num_cy = sy + step_h // 2
+                d.ellipse((num_cx - 19, num_cy - 19, num_cx + 19, num_cy + 19),
+                          fill=accent + (45,), outline=accent + (200,), width=2)
             d.text((num_cx, num_cy), str(i + 1), font=_font(18),
                    fill=accent, anchor="mm")
 

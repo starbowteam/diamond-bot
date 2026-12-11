@@ -37,6 +37,7 @@ CATEGORY_EMOJI = {
     "roles_auto":   E_CAT_ROLES,
     "roles_custom": E_CAT_ROLES,
     "gifts":        PartialEmoji(name="prize",  id=1539657202170859561),
+    "mystery":      E_GIFT,
 }
 
 # ============================================================
@@ -53,7 +54,7 @@ class UniversalShopSelect(Select):
                 key = c["key"]
                 count = c["count"]
                 count_word = "товар" if count == 1 else "товара" if 2 <= count <= 4 else "товаров"
-                desc = f"Смотреть {count} {count_word} →"
+                desc = f"Открыть раздел • {count} {count_word}"
                 options.append(SelectOption(
                     label=c["label"], description=desc, value=f"cat:{key}", emoji=CATEGORY_EMOJI.get(key),
                 ))
