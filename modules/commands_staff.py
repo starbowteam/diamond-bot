@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 Служебные панели и админ-функции.
 """
@@ -145,7 +145,6 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             from modules.systems import refresh_daily_deal
             from bonus.core import build_deal_dm_embed
             from bonus.views import DealDMView
-            from config import CONFIG
             from bonus.core import CLUB_ROLE_ID
             deal = refresh_daily_deal(force=True)
             if not deal:
@@ -898,3 +897,4 @@ def setup_commands_staff(bot):
 
 
 setup_commands_admin = setup_commands_staff
+
