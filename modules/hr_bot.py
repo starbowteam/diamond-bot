@@ -836,17 +836,22 @@ async def _create_application(inter, direction: str, member, description: str):
 
     embed = _application_embed(app, member=member, status="pending")
 
-    bot = getattr(inter, "client", None) or hr_bot
+    # Предпочитаем HR-бота для ЛС владельцу (отдельный бот), fallback на основной
+    bot = hr_bot or getattr(inter, "client", None)
     sent = None
     try:
-        owner = bot.get_user(HR_OWNER_ID) or await bot.fetch_user(HR_OWNER_ID)
+        owner = bot.get_user(HR_OWNER_ID)
+        if owner is None:
+            owner = await bot.fetch_user(HR_OWNER_ID)
         if owner is None:
             raise RuntimeError("owner not found")
         sent = await owner.send(embed=embed, view=DecisionView())
+        logger.info(f"HR: заявка {app_id} отправлена в ЛС владельцу от {getattr(getattr(bot,'user',None),'name','unknown')}")
     except Exception as e:
-        logger.warning(f"HR: не удалось отправить DM владельцу ({e}), пробую канал")
+        logger.warning(f"HR: не удалось отправить DM владельцу через HR-бота ({e}), пробую fallback")
         try:
-            channel = bot.get_channel(HR_CHANNEL_ID) or await bot.fetch_channel(HR_CHANNEL_ID)
+            fallback = getattr(inter, "client", None) or bot
+            channel = fallback.get_channel(HR_CHANNEL_ID) or await fallback.fetch_channel(HR_CHANNEL_ID)
             if channel:
                 sent = await channel.send(embed=embed, view=DecisionView())
         except Exception as e2:
