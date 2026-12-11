@@ -6,7 +6,8 @@
         "url": "https://cdn.discordapp.com/attachments/1527006158282555412/1556726984837435493/image.png?backend=b2&ex=6ac5367b&is=6ac3e4fb&hm=de9de4fa0bb5ec89d3142353448500f68b7f9059c080bd4614c1df27bb923df9&"
       },
       "color": 6776679,
-      "type": "rich"
+      "type": "rich",
+      "_key": "21rdNHS40t"
     },
     {
       "image": {
@@ -16,33 +17,39 @@
         {
           "name": "> **1 Month Trial**",
           "value": "```130₽```",
-          "inline": true
+          "inline": true,
+          "_key": "pYFkxnPZZT"
         },
         {
           "name": "> **Activation Nitro**",
           "value": "```90₽ ```",
-          "inline": true
+          "inline": true,
+          "_key": "swjkJ5ttMV"
         },
         {
           "name": "> **3 Month Trial**",
           "value": "```230₽  ```",
-          "inline": true
+          "inline": true,
+          "_key": "YVThxskZdq"
         },
         {
           "name": "> **1 Month**",
           "value": "```450₽ ```",
-          "inline": true
+          "inline": true,
+          "_key": "R7It025vjn"
         },
         {
           "name": "> **12 Month**",
           "value": "```4410₽```",
-          "inline": true
+          "inline": true,
+          "_key": "7DSUXFXqFU"
         }
       ],
       "color": 6776679,
       "type": "rich",
       "description": "> Выберите нужный вам товар, есть выбор нитро для тех у кого было и не было.  Товары категории **Trial** - покупаются если нитро не было  ранее, или не было год. По вопросам по товарам - обращайтесь к персоналу!",
-      "title": "Discord Nitro"
+      "title": "Discord Nitro",
+      "_key": "HaYJCjGaXH"
     },
     {
       "image": {
@@ -52,23 +59,21 @@
         {
           "name": "> **1 Month**",
           "value": "```200₽ ```",
-          "inline": true
-        },
-        {
-          "name": "> **3 Month **",
-          "value": "```290₽ ```",
-          "inline": true
+          "inline": true,
+          "_key": "wy0I03wiwV"
         },
         {
           "name": "> **12 Month**",
           "value": "```1300₽ ```",
-          "inline": true
+          "inline": true,
+          "_key": "KsAebjCdJV"
         }
       ],
       "color": 6776679,
       "type": "rich",
       "description": "> Нужно нитро попроще? Сделаем! Оформление просиходит также быстро, как и обычное нитро!",
-      "title": "Discord Nitro Basic"
+      "title": "Discord Nitro Basic",
+      "_key": "Sj17DqeNOW"
     },
     {
       "image": {
@@ -78,28 +83,33 @@
         {
           "name": "> **1 Month Basic**",
           "value": "```400₽```",
-          "inline": true
+          "inline": true,
+          "_key": "Bc8j1U8p0e"
         },
         {
           "name": "> **1 Month Full**",
           "value": "```780₽```",
-          "inline": true
+          "inline": true,
+          "_key": "ycZTfjeKGv"
         },
         {
           "name": "> **1 Year Basic**",
           "value": "```3400₽```",
-          "inline": true
+          "inline": true,
+          "_key": "JPUQOIgH5E"
         },
         {
           "name": "> **1 Year Full**",
           "value": "```7100₽```",
-          "inline": true
+          "inline": true,
+          "_key": "mWl5UeCYoB"
         }
       ],
       "color": 6776679,
       "type": "rich",
       "description": "> Отличный выбор для тех, кто не хочет чтобы на его аккаунт заходили, а получить нитро быстро - еще как! Гарантия действует на весь срок Nitro Gift.",
-      "title": "Discord Nitro Gift"
+      "title": "Discord Nitro Gift",
+      "_key": "rv1IsbRSmL"
     },
     {
       "image": {
@@ -109,23 +119,27 @@
         {
           "name": "> **1 Week**",
           "value": "```30₽```",
-          "inline": true
+          "inline": true,
+          "_key": "idcrmpr4sH"
         },
         {
           "name": "> **1 Month**",
           "value": "```40₽```",
-          "inline": true
+          "inline": true,
+          "_key": "cruO8gjzyn"
         },
         {
           "name": "> **3 Month**",
           "value": "```70₽```",
-          "inline": true
+          "inline": true,
+          "_key": "ECEbFSeKyK"
         }
       ],
       "color": 6776679,
       "type": "rich",
       "description": "> Отличный способ поддержать любимый вами сервер - это подарить ему бусты! Смотря от типа и количество, советуем брать четное.",
-      "title": "Boosts"
+      "title": "Boosts",
+      "_key": "cqZKJGUB3a"
     },
     {
       "image": {
@@ -139,34 +153,41 @@
         {
           "name": "> **Готовый сервер для общения**",
           "value": "```от 150₽```",
-          "inline": true
+          "inline": true,
+          "_key": "WkPKy0e6py"
         },
         {
           "name": "> **Готовый игровой сервер**",
           "value": "```от 200₽```",
-          "inline": true
+          "inline": true,
+          "_key": "8sWSRiSDOm"
         },
         {
           "name": "> **Сервер для команды или проекта**",
           "value": "```от 300₽```",
-          "inline": true
+          "inline": true,
+          "_key": "T252P3vNb2"
         },
         {
           "name": "> **Сервер с ролями и каналами**",
           "value": "```от 450₽```",
-          "inline": true
+          "inline": true,
+          "_key": "D5aj6Q3R7W"
         },
         {
           "name": "> **Полностью оформленный сервер**",
           "value": "```от 700₽```",
-          "inline": true
+          "inline": true,
+          "_key": "HBE0lMmpfv"
         },
         {
           "name": "> **Сервер под заказ**",
           "value": "```от 1000₽```",
-          "inline": true
+          "inline": true,
+          "_key": "Cr4vYLfnzu"
         }
-      ]
+      ],
+      "_key": "dbQYHutnBF"
     },
     {
       "image": {
@@ -180,44 +201,53 @@
         {
           "name": "> **Шаблон для общения**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "rVMHRVPswY"
         },
         {
           "name": "> **Шаблон для игрового сообщества**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "4Iy8KQYX4E"
         },
         {
           "name": "> **Шаблон для Minecraft**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "eYxelFdrZw"
         },
         {
           "name": "> **Шаблон для GTA**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "K0uWOeb4FT"
         },
         {
           "name": "> **Шаблон для PUBG**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "v7brfH3gnS"
         },
         {
           "name": "> **Шаблон для Dota 2**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "1eyUfFxKkN"
         },
         {
           "name": "> **Универсальный шаблон**",
           "value": "```50₽```",
-          "inline": true
+          "inline": true,
+          "_key": "PODgT6Adoy"
         },
         {
           "name": "> **Пакет из 3 шаблонов**",
           "value": "```100₽```",
-          "inline": true
+          "inline": true,
+          "_key": "JS5Ez8tMpa"
         }
-      ]
+      ],
+      "_key": "jATh1npf7W"
     },
     {
       "image": {
@@ -231,44 +261,53 @@
         {
           "name": "> **Участники на сервер**",
           "value": "```от 100₽```",
-          "inline": true
+          "inline": true,
+          "_key": "PjcdtT5ZGz"
         },
         {
           "name": "> **100 участников**",
           "value": "```от 250₽```",
-          "inline": true
+          "inline": true,
+          "_key": "eTH07lFnvn"
         },
         {
           "name": "> **500 участников**",
           "value": "```от 750₽```",
-          "inline": true
+          "inline": true,
+          "_key": "ZIZrsPab4p"
         },
         {
           "name": "> **1000 участников**",
           "value": "```от 1300₽```",
-          "inline": true
+          "inline": true,
+          "_key": "pU0dtYJe3T"
         },
         {
           "name": "> **Онлайн на сервер**",
           "value": "```от 200₽```",
-          "inline": true
+          "inline": true,
+          "_key": "2japGNTHBg"
         },
         {
           "name": "> **Активность на сервере**",
           "value": "```от 300₽```",
-          "inline": true
+          "inline": true,
+          "_key": "IBZRR56MTi"
         },
         {
           "name": "> **Реакции и сообщения**",
           "value": "```от 200₽```",
-          "inline": true
+          "inline": true,
+          "_key": "TW30giQMAt"
         },
         {
           "name": "> **Комплексная накрутка**",
           "value": "```от 700₽```",
-          "inline": true
+          "inline": true,
+          "_key": "qA3OLz1ete"
         }
-      ]
+      ],
+      "_key": "cZFjjulz0e"
     },
     {
       "image": {
@@ -282,44 +321,53 @@
         {
           "name": "> **Создание каналов и категорий**",
           "value": "```от 150₽```",
-          "inline": true
+          "inline": true,
+          "_key": "mDZB3NkcdM"
         },
         {
           "name": "> **Настройка ролей и прав**",
           "value": "```от 250₽```",
-          "inline": true
+          "inline": true,
+          "_key": "t8GXshnkJY"
         },
         {
           "name": "> **Настройка ботов**",
           "value": "```от 300₽```",
-          "inline": true
+          "inline": true,
+          "_key": "QsIgx8Hu5g"
         },
         {
           "name": "> **Автомодерация**",
           "value": "```от 400₽```",
-          "inline": true
+          "inline": true,
+          "_key": "OkN8f8zGCA"
         },
         {
           "name": "> **Система тикетов**",
           "value": "```от 400₽```",
-          "inline": true
+          "inline": true,
+          "_key": "ejjORukV9J"
         },
         {
           "name": "> **Система заявок**",
           "value": "```от 450₽```",
-          "inline": true
+          "inline": true,
+          "_key": "abIxuRI9ZI"
         },
         {
           "name": "> **Полная настройка сервера**",
           "value": "```от 1000₽```",
-          "inline": true
+          "inline": true,
+          "_key": "MPppEQ58gB"
         },
         {
           "name": "> **Индивидуальная разработка**",
           "value": "```цена обсуждается```",
-          "inline": true
+          "inline": true,
+          "_key": "rQjiNJ7BSa"
         }
-      ]
+      ],
+      "_key": "jKkxGtlrJn"
     }
   ]
 }
