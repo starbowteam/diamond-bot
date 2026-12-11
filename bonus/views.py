@@ -153,7 +153,7 @@ class DealDMView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=_btn_pad("РљСѓРїРёС‚СЊ Р°РєС†РёРѕРЅРЅС‹Р№ С‚РѕРІР°СЂ", 38),
+        label="Купить товар по акции",
         style=ButtonStyle.secondary,
         emoji=E_SHOP,
         custom_id="bonus_deal_dm:buy",
