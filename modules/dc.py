@@ -360,16 +360,10 @@ DAILY_GIFT_COOLDOWN_HOURS = 24
 DAILY_GIFT_COOLDOWN_SECONDS = DAILY_GIFT_COOLDOWN_HOURS * 3600
 
 DAILY_GIFT_POOL = [
-    {"kind": "dc", "weight": 55, "min": 10, "max": 120, "name": "Diamond Coins"},
-    {"kind": "discount", "weight": 5, "value": "2", "name": "Скидка 2%"},
-    {"kind": "discount", "weight": 5, "value": "3", "name": "Скидка 3%"},
-    {"kind": "discount", "weight": 5, "value": "4", "name": "Скидка 4%"},
-    {"kind": "discount", "weight": 5, "value": "5", "name": "Скидка 5%"},
-    {"kind": "purchase", "weight": 9, "cat": "design", "value": "Аватарка", "name": "Аватарка"},
-    {"kind": "purchase", "weight": 8, "cat": "design", "value": "Баннер", "name": "Баннер"},
-    {"kind": "purchase", "weight": 8, "cat": "ads_24h", "value": "Реклама без пинга (24ч)", "name": "Реклама без пинга (24ч)"},
+    {"kind": "dc", "weight": 84, "min": 10, "max": 100, "name": "Diamond Coins"},
+    {"kind": "discount", "weight": 10, "value": "2", "name": "Скидка 2%"},
+    {"kind": "case", "weight": 6, "case_num": 1, "name": "Пробный кейс (I)", "display": "Пробный кейс (I уровень)"},
 ]
-
 
 def get_daily_gift_status(user_id: int) -> dict:
     item = get_item(user_id, DAILY_GIFT_ITEM_KEY)
@@ -391,7 +385,16 @@ def _pick_daily_gift_reward() -> dict:
         chosen = dict(DAILY_GIFT_POOL[0])
 
     if chosen["kind"] == "dc":
-        amount = random.randint(int(chosen["min"]), int(chosen["max"]))
+        # мелкие шансы на крупное: bias к нижней границе
+        r = random.random()
+        if r < 0.60:
+            amount = random.randint(10, 30)
+        elif r < 0.85:
+            amount = random.randint(31, 60)
+        elif r < 0.97:
+            amount = random.randint(61, 85)
+        else:
+            amount = random.randint(86, 100)
         return {
             "kind": "dc",
             "amount": amount,
@@ -409,31 +412,56 @@ def _pick_daily_gift_reward() -> dict:
             "name": f"Скидка {pct}%",
             "display": f"Скидка {pct}%",
         }
+    if chosen["kind"] == "case":
+        return {
+            "kind": "case",
+            "amount": 0,
+            "case_num": int(chosen.get("case_num", 1)),
+            "name": str(chosen.get("name", "Пробный кейс (I)")),
+            "display": str(chosen.get("display") or chosen.get("name") or "Пробный кейс (I уровень)"),
+        }
     return {
         "kind": "purchase",
         "amount": 0,
-        "cat": str(chosen["cat"]),
-        "value": str(chosen["value"]),
-        "name": str(chosen["name"]),
-        "display": str(chosen["name"]),
+        "cat": str(chosen.get("cat", "")),
+        "value": str(chosen.get("value", "")),
+        "name": str(chosen.get("name", "")),
+        "display": str(chosen.get("display") or chosen.get("name") or ""),
     }
 
 
 async def _grant_daily_gift_reward(user_id: int, reward: dict) -> dict:
-    """Выдаёт приз. Если такой же неиспользованный purchase уже есть — даёт DC fallback."""
+    """Выдаёт приз. Если такой же неиспользуемый purchase уже есть - выдаёт DC fallback."""
     kind = reward.get("kind")
     if kind == "dc":
         amount = int(reward.get("amount") or 0)
         await add_dc(user_id, amount, "Ежедневный подарок", notify=False, log=False, to_clan_pool=True)
         return reward
 
+    if kind == "case":
+        case_num = int(reward.get("case_num") or 1)
+        case_name = "Пробный кейс" if case_num == 1 else f"Кейс #{case_num}"
+        token_name = f"Бесплатный кейс: {case_name} (#{case_num})"
+        purchases = await get_user_purchases(user_id, only_unused=True)
+        already = any(p.get("type") == "case_tokens" and str(p.get("value")) == token_name and not p.get("used") for p in purchases)
+        if already:
+            amount = random.randint(10, 40)
+            await add_dc(user_id, amount, "Ежедневный подарок (дубль кейса)", notify=False, log=False, to_clan_pool=True)
+            return {"kind":"dc","amount":amount,"name":f"{amount} DC","display":f"+{amount} DC","fallback_from":reward.get("name")}
+        await add_purchase(user_id, "case_tokens", token_name)
+        out = dict(reward)
+        out["amount"] = 0
+        out["name"] = case_name
+        out["display"] = "Пробный кейс (I уровень)"
+        return out
+
     cat = str(reward.get("cat") or "")
     value = str(reward.get("value") or reward.get("name") or "")
     purchases = await get_user_purchases(user_id, only_unused=True)
     already = any(p.get("type") == cat and str(p.get("value")) == value and not p.get("used") for p in purchases)
     if already:
-        amount = random.randint(10, 120)
-        await add_dc(user_id, amount, "Ежедневный подарок (замена дубля)", notify=False, log=False, to_clan_pool=True)
+        amount = random.randint(10, 60)
+        await add_dc(user_id, amount, "Ежедневный подарок (дубль приза)", notify=False, log=False, to_clan_pool=True)
         return {
             "kind": "dc",
             "amount": amount,

@@ -334,276 +334,158 @@ def _draw_right_head(d, x1, y1, x2, title: str, sub: str):
 
 
 # ============================================================
-# HERO — БОЛЬШОЙ БЛОК В ЦЕНТРЕ (ИСПРАВЛЕНО)
+# HERO
 # ============================================================
-def _draw_hero(img, d, box, is_success: bool,
-               amount: int, hours_str: str, next_ts: int):
-    """
-    is_success=True  — зелёный, +N DC
-    is_success=False — золотой, HH:MM ч
-
-    Layout (сверху вниз):
-      [TAG-бейдж]  ← маленький, с FA-иконкой
-      [Иконка+glow] ← 110px
-      [Заголовок]
-      [ОГРОМНАЯ ЦИФРА]
-      [Подпись]
-    Всё центрируется вертикально внутри hero.
-    """
+def _draw_hero(img, d, box, is_success: bool, amount: int, reward_display: str, reward_kind: str, next_ts: int):
     x1, y1, x2, y2 = box
     w, h = x2 - x1, y2 - y1
     cx = (x1 + x2) // 2
 
-    # ─── Параметры в зависимости от состояния ───
     if is_success:
-        main_color = GREEN
+        main_color = GREEN if reward_kind == "dc" else (PURPLE if reward_kind == "case" else BLUE)
         tag_icon = I_CHECK
-        tag_text = "ПОДАРОК ЗАБРАН"
-        hero_icon = I_GIFT
-        title_text = "Тебе выпало"
-        big_str = f"+{amount}"
-        unit_str = " DC"
+        tag_text = "ПОДАРОК ПОЛУЧЕН"
+        hero_icon = I_GIFT if reward_kind != "case" else I_BOX
+        title_text = "ТВОЙ ПРИЗ"
+        if reward_kind == "dc":
+            big_str = f"+{amount}"
+            unit_str = " DC"
+        else:
+            big_str = reward_display or "Приз"
+            unit_str = ""
     else:
         main_color = GOLD
         tag_icon = I_HOURGLASS
-        tag_text = "УЖЕ ЗАБРАЛ СЕГОДНЯ"
-        hero_icon = I_HOURGLASS
-        title_text = "Ты уже забрал подарок"
-        big_str = hours_str
-        unit_str = " ч"
+        tag_text = "ЕЩЁ РАНО"
+        hero_icon = I_CLOCK
+        title_text = "СЛЕДУЮЩИЙ ПОДАРОК ЧЕРЕЗ"
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        diff = max(next_ts - now_ts, 0)
+        hours = diff // 3600
+        minutes = (diff % 3600) // 60
+        big_str = f"{hours:02d}:{minutes:02d}"
+        unit_str = ""
 
     border_light = tuple(min(int(c + (255 - c) * 0.30), 255) for c in main_color)
-
-    # ─── ФОН HERO ───
     _gradient_box(img, (x1, y1, x2, y2), main_color, main_color, alpha=22, radius=22)
-    d.rounded_rectangle((x1, y1, x2, y2),
-                        radius=22, outline=main_color + (220,), width=3)
+    d.rounded_rectangle((x1, y1, x2, y2), radius=22, outline=main_color + (220,), width=3)
 
-    # ─── Размеры всех элементов ───
     TAG_H = 34
-    TAG_PAD = 20
-    TAG_ICON_GAP = 10
-    ICON_SIZE = 110
-    GLOW_SIZE = 130
-
-    TAG_FONT_SIZE = 14
-    TITLE_FONT_SIZE = 22
-    BIG_FONT_SIZE = 82
-    UNIT_FONT_SIZE = 30
-    SUB_FONT_SIZE = 15
-
-    GAP_TAG_ICON   = 24   # между тегом и иконкой
-    GAP_ICON_TITLE = 20   # между иконкой и заголовком
-    GAP_TITLE_BIG  = 36   # между заголовком и большой цифрой
-    GAP_BIG_SUB    = 12   # между большой цифрой и подписью
-
-    # ─── Предварительный расчёт ───
-    tag_font = _font(TAG_FONT_SIZE)
-    title_font = _font(TITLE_FONT_SIZE)
-    sub_font = _font(SUB_FONT_SIZE)
-    unit_font = _font(UNIT_FONT_SIZE)
+    tag_font = _font(14)
+    title_font = _font(22)
+    sub_font = _font(15)
+    unit_font = _font(30)
 
     tag_text_w = _tw(d, tag_text, tag_font)
-    tag_w = tag_text_w + TAG_PAD * 2 + 18 + TAG_ICON_GAP   # место под иконку
-
-    title_h = title_font.size
-
-    big_font = _font(BIG_FONT_SIZE)
-    # Ужимаем если не влезает
-    while _tw(d, big_str + unit_str, big_font) > w - 100 and big_font.size > 50:
-        big_font = _font(big_font.size - 4)
-
-    big_h = big_font.size
-    sub_h = sub_font.size
-
-    # Полная высота контента
-    total_h = (
-        TAG_H + GAP_TAG_ICON
-        + ICON_SIZE + GAP_ICON_TITLE
-        + title_h + GAP_TITLE_BIG
-        + big_h + GAP_BIG_SUB
-        + sub_h
-    )
-
-    # Стартуем так, чтобы контент был отцентрирован, но минимум 26px от верха
-    start_y = y1 + max((h - total_h) // 2, 26)
-
-    # ═══════════════════════════════════════════════════════
-    # 1. TAG-БЕЙДЖ
-    # ═══════════════════════════════════════════════════════
+    tag_w = tag_text_w + 56
     tag_x1 = cx - tag_w // 2
-    tag_y1 = start_y
+    tag_y1 = y1 + 34
     tag_y2 = tag_y1 + TAG_H
+    _alpha_fill(img, (tag_x1, tag_y1, tag_x1 + tag_w, tag_y2), main_color, alpha=55, radius=TAG_H // 2)
+    d.rounded_rectangle((tag_x1, tag_y1, tag_x1 + tag_w, tag_y2), radius=TAG_H // 2, outline=main_color + (180,), width=2)
+    _draw_icon(d, tag_x1 + 22, tag_y1 + TAG_H // 2, tag_icon, 14, main_color)
+    d.text((tag_x1 + 42, tag_y1 + TAG_H // 2), tag_text, font=tag_font, fill=main_color, anchor="lm")
 
-    _alpha_fill(img,
-                (tag_x1, tag_y1, tag_x1 + tag_w, tag_y2),
-                main_color, alpha=55, radius=TAG_H // 2)
-    d.rounded_rectangle((tag_x1, tag_y1, tag_x1 + tag_w, tag_y2),
-                        radius=TAG_H // 2,
-                        outline=main_color + (180,), width=2)
-
-    # FA-иконка в теге
-    icon_cx = tag_x1 + TAG_PAD + 7
-    icon_cy = tag_y1 + TAG_H // 2
-    _draw_icon(d, icon_cx, icon_cy, tag_icon, TAG_FONT_SIZE, main_color)
-
-    # Текст тега
-    tag_text_x = icon_cx + 14 + TAG_ICON_GAP
-    d.text((tag_text_x, icon_cy), tag_text,
-           font=tag_font, fill=main_color, anchor="lm")
-
-    # ═══════════════════════════════════════════════════════
-    # 2. ИКОНКА В ГЛОУ
-    # ═══════════════════════════════════════════════════════
-    icon_top = tag_y2 + GAP_TAG_ICON
+    icon_top = tag_y2 + 28
+    ICON_SIZE = 110
     icon_cy = icon_top + ICON_SIZE // 2
-
-    # Мягкое свечение (3 слоя, центрированы строго на иконке)
-    for i, a in enumerate([30, 45, 60]):
-        gs = GLOW_SIZE - i * 10
-        _alpha_fill(
-            img,
-            (cx - gs // 2, icon_cy - gs // 2, cx + gs // 2, icon_cy + gs // 2),
-            main_color, alpha=a, radius=gs // 2,
-        )
-
-    # Квадрат с иконкой
+    for i, a in enumerate([28, 42, 58]):
+        gs = 130 - i * 10
+        _alpha_fill(img, (cx - gs // 2, icon_cy - gs // 2, cx + gs // 2, icon_cy + gs // 2), main_color, alpha=a, radius=gs // 2)
     ib_x = cx - ICON_SIZE // 2
     ib_y = icon_cy - ICON_SIZE // 2
-    _alpha_fill(img, (ib_x, ib_y, ib_x + ICON_SIZE, ib_y + ICON_SIZE),
-                main_color, alpha=65, radius=28)
-    d.rounded_rectangle((ib_x, ib_y, ib_x + ICON_SIZE, ib_y + ICON_SIZE),
-                        radius=28,
-                        outline=border_light + (240,), width=3)
+    _alpha_fill(img, (ib_x, ib_y, ib_x + ICON_SIZE, ib_y + ICON_SIZE), main_color, alpha=65, radius=28)
+    d.rounded_rectangle((ib_x, ib_y, ib_x + ICON_SIZE, ib_y + ICON_SIZE), radius=28, outline=border_light + (240,), width=3)
     _draw_icon(d, cx, icon_cy + 1, hero_icon, 52, main_color)
 
-    # ═══════════════════════════════════════════════════════
-    # 3. ЗАГОЛОВОК
-    # ═══════════════════════════════════════════════════════
-    title_y = ib_y + ICON_SIZE + GAP_ICON_TITLE
+    title_y = ib_y + ICON_SIZE + 22
     title_w = _tw(d, title_text, title_font)
-    d.text((cx - title_w // 2, title_y),
-           title_text, font=title_font, fill=TEXT_SOFT)
+    d.text((cx - title_w // 2, title_y), title_text, font=title_font, fill=TEXT_SOFT)
 
-    # ═══════════════════════════════════════════════════════
-    # 4. ОГРОМНАЯ ЦИФРА
-    # ═══════════════════════════════════════════════════════
-    big_y = title_y + title_h + GAP_TITLE_BIG
-
+    big_font = _font(74 if (not is_success or reward_kind == "dc") else 48)
+    max_w = w - 100
+    while _tw(d, big_str + unit_str, big_font) > max_w and big_font.size > 34:
+        big_font = _font(big_font.size - 2)
     bw_big = _tw(d, big_str, big_font)
-    bw_unit = _tw(d, unit_str, unit_font)
-
-    total_bw = bw_big + bw_unit + 10
+    bw_unit = _tw(d, unit_str, unit_font) if unit_str else 0
+    total_bw = bw_big + (bw_unit + 10 if unit_str else 0)
     big_x = cx - total_bw // 2
-
+    big_y = title_y + 52
     d.text((big_x, big_y), big_str, font=big_font, fill=main_color)
-    d.text((big_x + bw_big + 10, big_y + big_font.size - 38),
-           unit_str, font=unit_font, fill=main_color)
-
-    # ═══════════════════════════════════════════════════════
-    # 5. ПОДПИСЬ
-    # ═══════════════════════════════════════════════════════
-    sub_y = big_y + big_h + GAP_BIG_SUB
+    if unit_str:
+        d.text((big_x + bw_big + 10, big_y + big_font.size - 36), unit_str, font=unit_font, fill=main_color)
 
     if is_success:
-        sub_text = "Зачислено на баланс · возвращайся завтра"
+        sub_text = "Награда уже зачислена / добавлена в инвентарь"
     else:
         dt = datetime.fromtimestamp(next_ts, timezone.utc)
-        sub_text = f"Следующий подарок — {dt.strftime('%d.%m в %H:%M')}"
-
+        sub_text = f"Можно забрать: {dt.strftime('%d.%m.%Y в %H:%M')} МСК"
     sub_w = _tw(d, sub_text, sub_font)
-    # Если подпись не влезает — ужимаем
     if sub_w > w - 60:
-        sub_text = f"Следующий — {datetime.fromtimestamp(next_ts, timezone.utc).strftime('%d.%m %H:%M')}"
+        sub_text = _ellipsis(d, sub_text, sub_font, w - 60)
         sub_w = _tw(d, sub_text, sub_font)
-
-    d.text((cx - sub_w // 2, sub_y), sub_text,
-           font=sub_font, fill=MUTED)
+    d.text((cx - sub_w // 2, y2 - 42), sub_text, font=sub_font, fill=MUTED)
 
 
 # ============================================================
-# NEXT-CARD
+# NEXT CARD
 # ============================================================
-def _draw_next_card(img, d, box, is_success: bool, next_ts: int, hours: int, minutes: int):
+def _draw_next_card(img, d, box, is_success: bool, next_ts: int):
     x1, y1, x2, y2 = box
-    w, h = x2 - x1, y2 - y1
+    h = y2 - y1
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    diff = max(next_ts - now_ts, 0)
+    hours = diff // 3600
+    minutes = (diff % 3600) // 60
 
     if is_success:
         main_color = BLUE
-        label = "СЛЕДУЮЩИЙ ПОДАРОК ЧЕРЕЗ"
-        val = f"{hours}ч {minutes}м"
-        sub = "ровно 24 часа с момента получения"
+        label = "СЛЕДУЮЩАЯ ПОПЫТКА"
+        val = f"через {hours}ч {minutes:02d}м"
         icon_code = I_CLOCK
     else:
-        main_color = PURPLE
-        label = "ДОСТУПЕН С"
-        dt = datetime.fromtimestamp(next_ts, timezone.utc)
-        val = dt.strftime("%d.%m.%Y · %H:%M МСК")
-        sub = "ровно 24 часа с момента получения"
-        icon_code = I_CALENDAR
+        main_color = GOLD
+        label = "ТАЙМЕР"
+        val = f"{hours:02d}:{minutes:02d} до следующего подарка"
+        icon_code = I_HOURGLASS
 
     border = tuple(min(int(c + (255 - c) * 0.25), 255) for c in main_color)
+    d.rounded_rectangle((x1, y1, x2, y2), radius=16, fill=INNER_BG + (255,), outline=border + (200,), width=2)
+    d.rounded_rectangle((x1 + 4, y1 + 12, x1 + 8, y2 - 12), radius=2, fill=main_color + (255,))
 
-    d.rounded_rectangle((x1, y1, x2, y2), radius=16,
-                        fill=INNER_BG + (255,),
-                        outline=border + (200,), width=3)
-
-    d.rounded_rectangle((x1 + 4, y1 + 12, x1 + 8, y2 - 12), radius=2,
-                        fill=main_color + (255,))
-
-    icon_size = 54
-    ib_x = x1 + 24
+    icon_size = 52
+    ib_x = x1 + 22
     ib_y = y1 + (h - icon_size) // 2
+    _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), main_color, alpha=60, radius=14)
+    d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), radius=14, outline=main_color + (200,), width=2)
+    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, icon_code, 22, main_color)
 
-    _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                main_color, alpha=60, radius=14)
-    d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                        radius=14, outline=main_color + (200,), width=2)
-    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
-               icon_code, 24, main_color)
-
-    tx = ib_x + icon_size + 20
-
-    d.text((tx, y1 + 16), label, font=_font(12), fill=main_color)
-
+    tx = ib_x + icon_size + 18
+    d.text((tx, y1 + 20), label, font=_font(12), fill=main_color)
     val_font = _font(24)
-    max_val_w = x2 - 24 - tx
-    val_shown = _ellipsis(d, val, val_font, max_val_w)
-    d.text((tx, y1 + 38), val_shown, font=val_font, fill=TEXT)
-
-    sub_font = _font(13)
-    d.text((tx, y1 + 68), sub, font=sub_font, fill=DIM)
+    d.text((tx, y1 + 42), _ellipsis(d, val, val_font, x2 - tx - 20), font=val_font, fill=TEXT)
 
 
 # ============================================================
-# HINT — ПЛАШКА ВНИЗУ
+# HINT
 # ============================================================
 def _draw_hint(img, d, box, text: str):
     x1, y1, x2, y2 = box
     h = y2 - y1
-
-    _alpha_fill(img, (x1, y1, x2, y2), GOLD, alpha=22, radius=12)
-    d.rounded_rectangle((x1, y1, x2, y2),
-                        radius=12, outline=GOLD + (140,), width=2)
-
-    icon_size = 40
+    _alpha_fill(img, (x1, y1, x2, y2), SILVER, alpha=18, radius=12)
+    d.rounded_rectangle((x1, y1, x2, y2), radius=12, outline=STACK_BRD + (255,), width=2)
+    icon_size = 38
     ib_x = x1 + 18
     ib_y = y1 + (h - icon_size) // 2
-
-    _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                GOLD, alpha=45, radius=11)
-    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
-               I_INFO, 20, GOLD)
-
+    _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), SILVER, alpha=35, radius=10)
+    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_INFO, 18, SILVER_HI)
     tx = ib_x + icon_size + 16
     font = _font(15)
-    max_w = x2 - 20 - tx
-    txt = _ellipsis(d, text, font, max_w)
-    d.text((tx, y1 + h // 2 - 9), txt, font=font, fill=TEXT_SOFT)
+    d.text((tx, y1 + h // 2 - 9), _ellipsis(d, text, font, x2 - tx - 20), font=font, fill=TEXT_SOFT)
 
 
 # ============================================================
-# ГЛАВНАЯ
+# MAIN RENDER
 # ============================================================
 def render_daily_gift(
     user_id: int,
@@ -612,41 +494,17 @@ def render_daily_gift(
     daily_count: int = 0,
     daily_total: int = 0,
 ) -> io.BytesIO:
-    """
-    result = {
-        "ok": bool,       # True — успешно забран
-        "amount": int,    # сколько выдало (при ok=True)
-        "next_ts": int,   # unixtime когда следующий доступен
-    }
-    daily_count  — сколько раз юзер забирал подарок (по истории)
-    daily_total  — суммарно DC получено с подарков (по истории)
-    """
     ok = result.get("ok", False)
-    amount = result.get("amount", 0)
-    next_ts = result.get("next_ts", 0)
+    amount = int(result.get("amount", 0) or 0)
+    next_ts = int(result.get("next_ts", 0) or 0)
+    reward_display = str(result.get("reward_display") or result.get("reward_name") or (("+" + str(amount) + " DC") if amount else "—"))
+    reward_kind = str(result.get("reward_kind") or ("dc" if amount > 0 else ""))
 
-    # Считаем часы:минуты до следующего
-    now_ts = int(datetime.now(timezone.utc).timestamp())
-    diff = max(next_ts - now_ts, 0)
-    hours = diff // 3600
-    minutes = (diff % 3600) // 60
-
-    if hours > 0:
-        hours_str = f"{hours}:{minutes:02d}"
-    else:
-        hours_str = f"0:{minutes:02d}"
-
-    # Заголовки канваса
-    if ok:
-        status_label = "ЗАБРАН · СЕГОДНЯ"
-    else:
-        status_label = "КУЛДАУН · ЖДИ"
-
-    img, d = _base_canvas(user_id, "профиль · подарок", status_label)
+    status_label = "ПОЛУЧЕНО" if ok else "КУЛДАУН"
+    img, d = _base_canvas(user_id, "профиль • подарок", status_label)
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
-
     left_w = 460
     gap = 30
     left_x1 = PAD_X
@@ -654,97 +512,53 @@ def render_daily_gift(
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
-    # Левая панель — 3 блока
     if ok:
-        status_block = {
-            "color": GREEN,
-            "icon": I_CHECK,
-            "label": "Статус",
-            "value": "Получено сегодня",
-        }
+        status_block = {"color": GREEN, "icon": I_CHECK, "label": "Статус", "value": "Приз получен"}
     else:
-        status_block = {
-            "color": GOLD,
-            "icon": I_HOURGLASS,
-            "label": "Статус",
-            "value": "Кулдаун активен",
-        }
+        status_block = {"color": GOLD, "icon": I_HOURGLASS, "label": "Статус", "value": "Подожди таймер"}
 
-    reward_name = str(result.get("reward_display") or result.get("reward_name") or "—")
     blocks = [
         status_block,
-        {
-            "color": SILVER,
-            "icon": I_GIFT,
-            "label": "Приз",
-            "value": reward_name if (ok and reward_name != "—") else "???",
-        },
-        {
-            "color": PURPLE,
-            "icon": I_BOX,
-            "label": "Можно",
-            "value": "раз в 24ч",
-        },
+        {"color": SILVER if reward_kind == "dc" else PURPLE, "icon": I_GIFT if reward_kind != "case" else I_BOX,
+         "label": "Последний приз", "value": reward_display if (ok or reward_display != "—") else "???"},
+        {"color": BLUE, "icon": I_CLOCK, "label": "Кулдаун", "value": "24 часа"},
     ]
+    _draw_left_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), balance, blocks)
 
-    _draw_left_panel(
-        img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        balance, blocks,
-    )
-
-    # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
+    sub_title = "можно забирать раз в 24 часа" if ok else "вернись после таймера"
+    _draw_right_head(d, rx1, body_y + 22, rx2, "ЕЖЕДНЕВНЫЙ ПОДАРОК", sub_title)
 
-    sub_title = "ЗАБРАН · 24Ч КУЛДАУН" if ok else "ЕЩЁ НЕ ЗАБРАН · ЖДИ"
-    _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Ежедневный подарок", sub_title)
-
-    # Считаем зоны
     content_y1 = body_y + 118
     content_y2 = body_y + body_h - 22
     content_h = content_y2 - content_y1
-
-    hint_h = 68
-    next_h = 100
+    hint_h = 64
+    next_h = 96
     gap_h = 14
-
     hero_h = content_h - next_h - hint_h - gap_h * 2
-
     hero_y1 = content_y1
     hero_y2 = hero_y1 + hero_h
-
     next_y1 = hero_y2 + gap_h
     next_y2 = next_y1 + next_h
-
     hint_y1 = next_y2 + gap_h
     hint_y2 = hint_y1 + hint_h
 
-    _draw_hero(
-        img, d, (rx1, hero_y1, rx2, hero_y2),
-        ok, amount, hours_str, next_ts,
-    )
-    _draw_next_card(
-        img, d, (rx1, next_y1, rx2, next_y2),
-        ok, next_ts, hours, minutes,
-    )
-    if ok:
-        prize = str(result.get("reward_display") or result.get("reward_name") or "подарок")
-        extra = f" (замена дубля: {result.get('fallback_from')})" if result.get("fallback_from") else ""
-        hint_text = f"Выпало: {prize}{extra}. Следующая попытка через 24 часа."
-    else:
-        hint_text = "Можно получить 10–120 DC, скидку 2–5%, аватарку, баннер или рекламу без пинга."
-    _draw_hint(
-        img, d, (rx1, hint_y1, rx2, hint_y2),
-        hint_text,
-    )
+    _draw_hero(img, d, (rx1, hero_y1, rx2, hero_y2), ok, amount, reward_display, reward_kind, next_ts)
+    _draw_next_card(img, d, (rx1, next_y1, rx2, next_y2), ok, next_ts)
 
-    # Footer
+    if ok:
+        extra = f" (дубль: {result.get('fallback_from')})" if result.get("fallback_from") else ""
+        hint_text = f"Выпало: {reward_display}{extra}. Следующий подарок — через 24 часа."
+    else:
+        hint_text = "Призы: 10–100 DC, скидка 2% или Пробный кейс (I). Крупные призы выпадают реже."
+    _draw_hint(img, d, (rx1, hint_y1, rx2, hint_y2), hint_text)
+
     from datetime import datetime as _dt
     now_msk = _dt.now(timezone(timedelta(hours=3)))
     stamp = now_msk.strftime("%d.%m.%Y %H:%M")
-    _draw_footer(d, f"Ежедневный подарок · данные на {stamp} МСК", "1 раз в 24ч")
+    _draw_footer(d, f"Ежедневный подарок • обновлено {stamp} МСК", "1 / 24ч")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")

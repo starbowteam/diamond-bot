@@ -79,20 +79,31 @@ class DealView(View):
 
         kind = "inventory"
         role_name = ""
-
-        if cat_key == "roles" and role_id:
+        lootbox_result = None
+        if item.get("lootbox") or cat_key == "mystery":
+            # кейс/лутбокс из акции открываем сразу
+            try:
+                from modules.shop.handlers import _open_lootbox
+                lootbox_result = await _open_lootbox(inter.author.id, member, price, item)
+                kind = "lootbox"
+                name = lootbox_result.get("display_name", name)
+            except Exception as e:
+                logger.warning(f"deal DM lootbox open: {e}")
+                await add_purchase(inter.author.id, cat_key, name)
+        elif cat_key == "roles" and role_id:
             kind = "role"
             try:
                 role = guild.get_role(int(role_id))
                 if role and role not in member.roles:
-                    await member.add_roles(role, reason=f"РђРєС†РёСЏ РґРЅСЏ: {name}")
+                    await member.add_roles(role, reason=f"Акция дня (DM): {name}")
                 role_name = role.name if role else name
             except Exception as e:
-                logger.warning(f"deal auto role: {e}")
+                logger.warning(f"deal DM auto role: {e}")
         elif item.get("boost_type"):
             kind = "boost"
             try:
                 from core.utils import activate_item
+
                 activate_item(
                     user_id=inter.author.id,
                     item_key=item_key,
@@ -102,7 +113,7 @@ class DealView(View):
                     uses=int(item.get("uses", -1)),
                 )
             except Exception as e:
-                logger.warning(f"deal boost: {e}")
+                logger.warning(f"deal DM boost: {e}")
         else:
             await add_purchase(inter.author.id, cat_key, name)
 
