@@ -225,6 +225,42 @@ def _filter_history_purchases(history: list) -> list:
     return result
 
 
+async def _send_screen(inter, *, buf: io.BytesIO, view):
+    fname = f"shop_{inter.author.id}_{int(time.time() * 1000)}.png"
+    file = disnake.File(buf, filename=fname)
+    embed = disnake.Embed(color=shop_render.EMBED_COLOR)
+    embed.set_image(url=f"attachment://{fname}")
+    await inter.response.send_message(
+        embed=embed, file=file, view=view, ephemeral=True
+    )
+
+
+async def _edit_screen(inter, *, buf: io.BytesIO, view):
+    fname = f"shop_{inter.author.id}_{int(time.time() * 1000)}.png"
+    file = disnake.File(buf, filename=fname)
+    embed = disnake.Embed(color=shop_render.EMBED_COLOR)
+    embed.set_image(url=f"attachment://{fname}")
+
+    kwargs = dict(
+        content=None,
+        embed=embed,
+        file=file,
+        attachments=[],
+        view=view,
+    )
+
+    try:
+        if inter.response.is_done():
+            await inter.edit_original_response(**kwargs)
+        else:
+            await inter.response.edit_message(**kwargs)
+    except disnake.InteractionResponded:
+        await inter.edit_original_response(**kwargs)
+
+
+# ============================================================
+# ОТКРЫТИЕ
+# ============================================================
 async def open_shop(inter: disnake.MessageInteraction):
     user_id = inter.author.id
     balance = await get_user_balance(user_id)
