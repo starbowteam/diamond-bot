@@ -46,6 +46,8 @@ HHRU_TOKEN = HOKEN  # backward compat
 HR_CHANNEL_ID = 1580441626910924902
 HR_OWNER_ID = 796293832751972352
 SELECTOR_ROLE_ID = 1580435620055093278
+HR_FIRE_ROLE_ID = 1530822331188903966
+HR_STAFF_COMMON_ROLE_ID = 1423360115335106570
 HR_DATA_FILE = os.path.join(DATA_DIR, "hr_applications.json")
 
 IMG_WORK_TOP = (
@@ -154,6 +156,17 @@ def _is_advertiser(member) -> bool:
     except Exception:
         return False
 
+
+
+def _is_fire_manager(member) -> bool:
+    if _is_owner(member):
+        return True
+    if not isinstance(member, disnake.Member):
+        return False
+    try:
+        return member.get_role(HR_FIRE_ROLE_ID) is not None
+    except Exception:
+        return False
 
 def _strip_prefix(name: str) -> str:
     return re.sub(r"^(AD|AS|SC|SL)\s*\|\s*", "", name or "", flags=re.IGNORECASE).strip()
@@ -694,6 +707,139 @@ class DirectionView(disnake.ui.View):
         self.add_item(DirectionSelect())
 
 
+
+async def _fire_member_by_id(inter, target_id: int):
+    guild = inter.guild
+    if guild is None:
+        return await inter.followup.send("❌ Сервер не найден.", ephemeral=True)
+    member = guild.get_member(int(target_id))
+    if member is None:
+        try:
+            member = await guild.fetch_member(int(target_id))
+        except Exception:
+            member = None
+    if member is None:
+        return await inter.followup.send("❌ Пользователь не найден на сервере.", ephemeral=True)
+
+    removed_roles = []
+    role_ids_to_remove = set(WORK_ROLES.values()) | {HR_STAFF_COMMON_ROLE_ID}
+    for rid in role_ids_to_remove:
+        role = guild.get_role(rid)
+        if role and role in member.roles:
+            try:
+                await member.remove_roles(role, reason=f"HR увольнение by {inter.author.id}")
+                removed_roles.append(role.name)
+            except Exception as e:
+                logger.warning(f"HR fire remove role {rid} from {member.id}: {e}")
+
+    nick_changed = False
+    try:
+        if member.nick:
+            stripped = _strip_prefix(member.nick).strip()
+            new_nick = stripped[:32] if stripped else None
+            if new_nick == member.name:
+                new_nick = None
+            if member.nick != new_nick:
+                await member.edit(nick=new_nick, reason=f"HR увольнение by {inter.author.id}")
+                nick_changed = True
+    except Exception as e:
+        logger.warning(f"HR fire nick reset {member.id}: {e}")
+
+    roles_text = ", ".join(removed_roles) if removed_roles else "рабочие роли не найдены/не сняты"
+    await inter.followup.send(
+        f"✅ Сотрудник {member.mention} уволен.\n• Сняты роли: {roles_text}\n• Ник: {'сброшен к базовому' if nick_changed else 'без изменений/не удалось'}",
+        ephemeral=True,
+    )
+class FireSelect(disnake.ui.StringSelect):
+    def __init__(self, workers):
+        options = []
+        for m, dirs in workers[:25]:
+            role_label = ", ".join(dirs) if dirs else "staff"
+            options.append(SelectOption(
+                label=(m.display_name or m.name)[:100],
+                description=f"ID {m.id} • {role_label}"[:100],
+                value=str(m.id),
+            ))
+        self._has_workers = bool(options)
+        if not options:
+            options = [SelectOption(label="Список пуст (введи вручную)", value="none", description="Нажми кнопку «Ввести вручную»")]
+        super().__init__(placeholder="Выбери сотрудника", min_values=1, max_values=1, options=options, custom_id="hr_fire_select")
+
+    async def callback(self, inter: disnake.MessageInteraction):
+        if not _is_fire_manager(inter.author):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        val = self.values[0]
+        if val == "none":
+            return await inter.response.send_message("Список пуст — используй кнопку «Ввести вручную».", ephemeral=True)
+        await inter.response.defer(ephemeral=True)
+        await _fire_member_by_id(inter, int(val))
+
+
+class FireManualModal(disnake.ui.Modal):
+    def __init__(self):
+        super().__init__(
+            title="Уволить по ID/нику",
+            components=[TextInput(label="ID или @ник/имя", custom_id="target", placeholder="123... или @username", min_length=2, max_length=64)],
+        )
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        if not _is_fire_manager(inter.author):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        raw = inter.text_values.get("target", "").strip()
+        guild = inter.guild
+        if guild is None:
+            return await inter.response.send_message("❌ Сервер не найден.", ephemeral=True)
+        member = await _resolve_candidate(guild, raw)
+        if member is None:
+            return await inter.response.send_message("❌ Пользователь не найден.", ephemeral=True)
+        await inter.response.defer(ephemeral=True)
+        removed_roles = []
+        role_ids_to_remove = set(WORK_ROLES.values()) | {HR_STAFF_COMMON_ROLE_ID}
+        for rid in role_ids_to_remove:
+            role = guild.get_role(rid)
+            if role and role in member.roles:
+                try:
+                    await member.remove_roles(role, reason=f"HR увольнение by {inter.author.id}")
+                    removed_roles.append(role.name)
+                except Exception as e:
+                    logger.warning(f"HR fire remove role {rid} from {member.id}: {e}")
+        # снять ник-приписку (вернуть оригинальный ник без префикса / системный)
+        nick_changed = False
+        try:
+            if member.nick:
+                stripped = _strip_prefix(member.nick).strip()
+                new_nick = stripped[:32] if stripped else None
+                # если после снятия префикса ник совпадает с username - можно убрать ник
+                if new_nick == member.name:
+                    new_nick = None
+                if member.nick != new_nick:
+                    await member.edit(nick=new_nick, reason=f"HR увольнение by {inter.author.id}")
+                    nick_changed = True
+        except Exception as e:
+            logger.warning(f"HR fire nick reset {member.id}: {e}")
+        roles_text = ", ".join(removed_roles) if removed_roles else "рабочие роли не найдены/не сняты"
+        await inter.followup.send(
+            f"✅ Сотрудник {member.mention} уволен.\n• Сняты роли: {roles_text}\n• Ник: {'сброшен к базовому' if nick_changed else 'без изменений/не удалось'}",
+            ephemeral=True,
+        )
+
+
+class FireManualButton(disnake.ui.Button):
+    def __init__(self):
+        super().__init__(label="Ввести вручную", style=ButtonStyle.secondary, emoji="🔎", custom_id="hr_fire_manual")
+
+    async def callback(self, inter: disnake.MessageInteraction):
+        if not _is_fire_manager(inter.author):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        await inter.response.send_modal(FireManualModal())
+
+
+class FireView(disnake.ui.View):
+    def __init__(self, workers):
+        super().__init__(timeout=300)
+        self.add_item(FireManualButton())
+        self.add_item(FireSelect(workers))
+
 class WorkPanelSelect(disnake.ui.Select):
     def __init__(self):
         super().__init__(
@@ -724,6 +870,12 @@ class WorkPanelSelect(disnake.ui.Select):
                     description="Обязанности и правила для каждой роли",
                     value="rules",
                     emoji=disnake.PartialEmoji(name="questi", id=1544371841118773328),
+                ),
+                SelectOption(
+                    label="Уволить",
+                    description="Снять рабочие роли и убрать приписку",
+                    value="fire",
+                    emoji=disnake.PartialEmoji(name="jsons", id=1538401299459080263),
                 ),
             ],
             custom_id="hr_work_panel",
@@ -820,6 +972,27 @@ class WorkPanelSelect(disnake.ui.Select):
             except Exception as e:
                 logger.exception(f"HR: ошибка правил работников: {e}")
                 return await inter.response.send_message("❌ Не удалось открыть правила.", ephemeral=True)
+
+        if value == "fire":
+            if not _is_fire_manager(inter.author):
+                return await inter.response.send_message("❌ Уволить может только роль управления персоналом.", ephemeral=True)
+            guild = inter.guild
+            if guild is None:
+                return await inter.response.send_message("❌ Сервер не найден.", ephemeral=True)
+            # собираем работников (с рабочими ролями)
+            worker_role_ids = set(WORK_ROLES.values()) | {HR_STAFF_COMMON_ROLE_ID}
+            workers = []
+            for m in guild.members:
+                if m.bot:
+                    continue
+                m_role_ids = {r.id for r in m.roles}
+                has = [d for d, rid in WORK_ROLES.items() if rid in m_role_ids]
+                if has or (HR_STAFF_COMMON_ROLE_ID in m_role_ids):
+                    workers.append((m, has))
+            workers.sort(key=lambda x: (x[0].display_name or "").lower())
+            workers = workers[:25]
+            view = FireView(workers)
+            return await inter.response.send_message("Выбери сотрудника для увольнения:", view=view, ephemeral=True)
 
 
 class WorkPanelView(disnake.ui.View):
