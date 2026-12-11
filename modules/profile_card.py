@@ -600,6 +600,7 @@ def generate_profile_card(
     history: List[Dict],
     spending: int = 0,
     work_role: str = "",
+    work_role_color: Optional[Tuple[int, int, int]] = None,
 ) -> io.BytesIO:
     if user_id in EXEMPT_USERS:
         role_key = "pka"
@@ -667,9 +668,10 @@ def generate_profile_card(
     role_name = ROLE_INFO.get(role_key, role_key)
     work_label = work_role if work_role else "Нет рабочей роли"
 
+    wr_color = work_role_color if (work_role and work_role_color) else ((120, 200, 255) if work_role else (120, 120, 120))
     rows = [
         ("РОЛЬ ПОКУПАТЕЛЯ", role_name, accent, I_CROWN),
-        ("РАБОЧАЯ РОЛЬ", work_label, (120, 200, 255) if work_role else (120, 120, 120), I_STAR),
+        ("РАБОЧАЯ РОЛЬ", work_label, wr_color, I_STAR),
         ("КЛАН", clan_name, (179, 157, 219), I_SHIELD),
     ]
     row_w = left_x2 - left_x1 - 120

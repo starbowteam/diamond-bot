@@ -313,12 +313,25 @@ async def render_profile_into_interaction(inter, user, view=None):
 
     spending = _total_spent(user.id)
     work_role = ""
-    if isinstance(user, disnake.Member):
+    work_role_color = None
+    member = user if isinstance(user, disnake.Member) else None
+    if member is None:
+        try:
+            guild = inter.guild
+            if guild:
+                member = guild.get_member(user.id) or await guild.fetch_member(user.id)
+        except Exception:
+            member = None
+    if member is not None:
         try:
             from core.salary import SALARY_ROLES
             for rid, info in SALARY_ROLES.items():
-                if user.get_role(int(rid)):
-                    work_role = str(info.get("name", ""))
+                role = member.get_role(int(rid))
+                if role:
+                    work_role = str(info.get("name", "")) or role.name
+                    c = getattr(role, "color", None)
+                    if c and getattr(c, "value", 0):
+                        work_role_color = (c.r, c.g, c.b)
                     break
         except Exception:
             pass
@@ -335,6 +348,7 @@ async def render_profile_into_interaction(inter, user, view=None):
         history,
         spending,
         work_role,
+        work_role_color,
     )
 
     fname = f"profile_{user.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
