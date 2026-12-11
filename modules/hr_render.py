@@ -211,7 +211,7 @@ def render_worker_rules() -> io.BytesIO:
             ],
         },
                 {
-            "title": "Следящий",
+            "title": "Обсейвер",
             "accent": PALE_PINK,
             "lines": [
                 "Следит за чатом и активом на сервере, поддерживает порядок.",
