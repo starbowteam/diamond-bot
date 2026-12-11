@@ -52,12 +52,10 @@ IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851
 class DCSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            disnake.SelectOption(label="Начислить", description="Начислить DC пользователю", emoji="<:__:1538399607699021895>", value="give"),
-            disnake.SelectOption(label="Снять", description="Снять DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
-            disnake.SelectOption(label="Установить скидку", description="Системная скидка на все", value="system_discount_set"),
-            disnake.SelectOption(label="Убрать скидку", description="Системная скидка 0%", value="system_discount_off"),
-            disnake.SelectOption(label="Тест акции дня (в ЛС)", description="Отправить акционное сообщение с кнопкой себе в ЛС", emoji="<:skidka:1540819242625146961>", value="deal_test_dm"),
-            disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или по ID)", emoji="🎁", value="reset_daily_gift"),
+            disnake.SelectOption(label="Выдать DC", description="Выдать DC пользователю", emoji="<:__:1538399607699021895>", value="give"),
+            disnake.SelectOption(label="Снять DC", description="Снять DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
+            disnake.SelectOption(label="Установить скидку", description="Системная скидка на DC", value="system_discount_set"),
+            disnake.SelectOption(label="Снять скидку", description="Системная скидка 0%", value="system_discount_off"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1,
                          options=options, custom_id="dc_select")
@@ -78,28 +76,6 @@ class DCSelect(disnake.ui.StringSelect):
             from modules.system_discounts import _apply_and_refresh
             return await _apply_and_refresh(inter, 0, note="off")
 
-        if value == "deal_test_dm":
-            from modules.systems import refresh_daily_deal
-            from bonus.core import build_deal_dm_embed
-            from bonus.views import DealDMView
-
-            deal = refresh_daily_deal()
-            if not deal:
-                return await inter.response.send_message("❌ Акция дня сейчас не сформирована.", ephemeral=True)
-            try:
-                await inter.author.send(embed=build_deal_dm_embed(deal), view=DealDMView())
-                await inter.response.send_message("✅ Тестовая акция отправлена тебе в ЛС.", ephemeral=True)
-            except Exception as e:
-                logger.warning(f"deal_test_dm: {e}")
-                return await inter.response.send_message(
-                    "❌ Не смог отправить в ЛС. Открой сообщения и попробуй снова.",
-                    ephemeral=True,
-                )
-            return
-
-        if value == "reset_daily_gift":
-            return await inter.response.send_modal(ResetDailyGiftModal())
-
         if value == "give":
             await inter.response.send_modal(GiveDcModal())
         elif value == "take":
@@ -113,8 +89,124 @@ class DCView(disnake.ui.View):
 
 
 def make_econ_panel_view():
-    """Единая экономическая панель: ОДИН селект (начислить / снять / скидка)."""
+    """Эконом-панель: выдать/снять DC, скидка."""
     return DCView()
+
+
+class _SetMyReviewsModal(disnake.ui.Modal):
+    def __init__(self):
+        components = [disnake.ui.TextInput(label="Количество отзывов", custom_id="count", placeholder="Например: 4", max_length=4)]
+        super().__init__(title="Задать отзывы себе", components=components, custom_id="svc_set_my_reviews")
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        if not inter.author.guild_permissions.administrator:
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        raw = (inter.text_values.get("count") or "0").strip()
+        try:
+            n = max(0, int(raw))
+        except Exception:
+            return await inter.response.send_message("❌ Введите число.", ephemeral=True)
+        await inter.response.defer(ephemeral=True)
+        try:
+            from modules.quests import get_profile, save_profile
+            prof = get_profile(inter.author.id)
+            prof["review_count"] = n
+            save_profile(inter.author.id, prof)
+            try:
+                from clan_levels import emit_purchase_milestones_for_member, clear_purchase_milestones
+                m = inter.guild.get_member(inter.author.id) if inter.guild else inter.author
+                if n <= 0:
+                    clear_purchase_milestones(inter.author.id)
+                if m:
+                    await emit_purchase_milestones_for_member(m, n)
+            except Exception:
+                pass
+            await inter.edit_original_response(content=f"✅ Отзывы установлены: **{n}**. Награды проверены.")
+        except Exception as e:
+            await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
+
+
+class ServiceActionsSelect(disnake.ui.StringSelect):
+    def __init__(self):
+        options = [
+            disnake.SelectOption(label="Перезапуск акции дня", description="Глобальная рассылка акции дня всем (реальный путь)", emoji="🔄", value="deal_restart"),
+            disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или ID)", emoji="🎁", value="reset_daily_gift"),
+            disnake.SelectOption(label="Тест награды", description="Тестовая отправка награды покупателя в ЛС", emoji="🧪", value="test_buyer_reward"),
+            disnake.SelectOption(label="Задать отзывы себе", description="Установить количество отзывов (для тестов)", emoji="📝", value="set_my_reviews"),
+        ]
+        super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
+
+    async def callback(self, inter: disnake.MessageInteraction):
+        if not inter.author.guild_permissions.administrator:
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        value = inter.data.values[0]
+
+        if value == "deal_restart":
+            from modules.systems import refresh_daily_deal
+            from bonus.core import build_deal_dm_embed
+            from bonus.views import DealDMView
+            from config import CONFIG
+            from bonus.core import CLUB_ROLE_ID
+            deal = refresh_daily_deal(force=True)
+            if not deal:
+                return await inter.response.send_message("❌ Акция дня не настроена.", ephemeral=True)
+            await inter.response.defer(ephemeral=True)
+            guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
+            if not guild:
+                return await inter.edit_original_response(content="❌ Сервер не найден.")
+            role = guild.get_role(CLUB_ROLE_ID)
+            members = [m for m in (role.members if role else guild.members) if not m.bot]
+            ok = 0
+            fail = 0
+            for m in members:
+                try:
+                    await m.send(embed=build_deal_dm_embed(deal), view=DealDMView())
+                    ok += 1
+                except Exception:
+                    fail += 1
+                await asyncio.sleep(0.7)
+            logger.info(f"deal_restart global: ok={ok} fail={fail} by={inter.author.id}")
+            return await inter.edit_original_response(content=f"✅ Перезапуск акции дня выполнен (глобальная рассылка). Отправлено: {ok}, ошибок: {fail}.")
+
+        if value == "reset_daily_gift":
+            return await inter.response.send_modal(ResetDailyGiftModal())
+
+        if value == "test_buyer_reward":
+            await inter.response.defer(ephemeral=True)
+            try:
+                from clan_levels import emit_purchase_milestones_for_member
+                gid = int(CONFIG.get("GUILD_ID", 0) or 0)
+                guild = inter.bot.get_guild(gid) if gid else inter.guild
+                member = guild.get_member(796293832751972352) if guild else None
+                if not member:
+                    try:
+                        member = await inter.bot.fetch_user(796293832751972352)
+                    except Exception:
+                        member = None
+                if not member:
+                    return await inter.edit_original_response(content="❌ Пользователь 796293832751972352 не найден.")
+                res = await emit_purchase_milestones_for_member(member, 4)
+                from clan_levels import purchase_milestones
+                ms = purchase_milestones()
+                await inter.edit_original_response(content=f"✅ Тест награды выполнен. Результат: `{res}`. Порогов: {len(ms)}")
+            except Exception as e:
+                logger.exception(f"test_buyer_reward: {e}")
+                await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:300]}")
+            return
+
+        if value == "set_my_reviews":
+            return await inter.response.send_modal(_SetMyReviewsModal())
+
+
+class ServiceActionsView(disnake.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(ServiceActionsSelect())
+
+
+def make_service_actions_view():
+    return ServiceActionsView()
+
 
 
 class ResetDailyGiftModal(Modal):
@@ -624,6 +716,14 @@ async def send_staff_panels():
 
     from modules.econ_panel import build_econ_embed
     await channel.send(embed=build_econ_embed(), view=make_econ_panel_view())
+
+    service_embed = disnake.Embed(
+        title="Сервисные действия",
+        description="> Быстрые админ-действия: акция дня, подарки, тесты.",
+        color=6776679
+    )
+    service_embed.set_image(url=IMG_STRIPE)
+    await channel.send(embed=service_embed, view=make_service_actions_view())
 
     admin_embed = disnake.Embed(
         title="Панель управления сервером",

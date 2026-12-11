@@ -3589,45 +3589,7 @@ intents.members = True
 bot = commands.Bot(command_prefix="!am", intents=intents)
 
 
-@bot.slash_command(name="check", description="Выставить счёт на указанную сумму")
-async def check(inter: disnake.ApplicationCommandInteraction, amount: int):
-    roles = getattr(inter.author, "roles", []) or []
-    if not any(getattr(r, "id", None) == CHECK_ONLY_ROLE_ID for r in roles):
-        return await inter.response.send_message("⛔ Команда доступна только для `1471844291595731016`.", ephemeral=True)
-
-    channel = inter.channel
-    if not channel or not _is_ai_ticket(channel) or _is_paid_category(channel) or _is_coins_category(channel):
-        return await inter.response.send_message("⛔ `/check` работает только в активных тикетах за реальные деньги.", ephemeral=True)
-
-    try:
-        amount_value = int(amount)
-    except Exception:
-        return await inter.response.send_message("❌ Сумма должна быть числом.", ephemeral=True)
-    if amount_value <= 0:
-        return await inter.response.send_message("❌ Сумма должна быть больше 0.", ephemeral=True)
-
-    await inter.response.defer(ephemeral=True)
-    try:
-        invoice = await _issue_manual_check(channel, inter.author, amount_value)
-    except Exception as e:
-        ai_logger.exception(f"/check: {e}")
-        try:
-            return await inter.edit_original_response(content=f"❌ Ошибка счёта: {str(e)[:200]}")
-        except Exception:
-            return
-    if not invoice:
-        try:
-            return await inter.edit_original_response(content="❌ Не удалось создать счёт.")
-        except Exception:
-            return
-    try:
-        await inter.delete_original_response()
-    except Exception:
-        try:
-            await inter.edit_original_response(content="✅ Счёт отправлен.")
-        except Exception:
-            pass
-
+# /check удалён: оплата теперь через кнопку "Оплата" (форма цены) в тикете.
 
 _CLEANUP_STARTED = False
 _LLM_PREFLIGHT_STARTED = False

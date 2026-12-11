@@ -751,6 +751,59 @@ class QuestionTicketView(View):
         except Exception: pass
         await log_discord(title="❓ Вопрос закрыт", description=f"> **Канал:** {channel.name}\n> **Закрыл:** {inter.author.mention}", color=0xff6600, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
 
+class TicketPayPriceModal(disnake.ui.Modal):
+    def __init__(self):
+        components = [
+            disnake.ui.TextInput(
+                label="Тикет по BuyAll! Что по цене?",
+                placeholder="Например: 350",
+                custom_id="price",
+                style=disnake.TextInputStyle.short,
+                min_length=1,
+                max_length=16,
+                required=True,
+            )
+        ]
+        super().__init__(title="Оплата / чек", custom_id="ticket_pay_price_modal", components=components)
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        if inter.author.id not in OWNER_IDS and not any(getattr(r, "id", None) == SELLER_ROLE for r in getattr(inter.author, "roles", [])):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        raw = (inter.text_values.get("price") or "").strip().replace(" ", "")
+        raw = raw.replace(",", ".")
+        try:
+            amount_value = int(float(raw))
+        except Exception:
+            return await inter.response.send_message("❌ Сумма должна быть числом.", ephemeral=True)
+        if amount_value <= 0:
+            return await inter.response.send_message("❌ Сумма должна быть больше 0.", ephemeral=True)
+
+        channel = inter.channel
+        await inter.response.defer(ephemeral=True)
+        try:
+            from modules.consultant import _issue_manual_check, _is_ai_ticket, _is_paid_category, _is_coins_category
+            if not channel or not _is_ai_ticket(channel) or _is_paid_category(channel) or _is_coins_category(channel):
+                return await inter.edit_original_response(content="❌ Кнопка работает только в активном тикете по реальной оплате.")
+            invoice = await _issue_manual_check(channel, inter.author, amount_value)
+        except Exception as e:
+            try:
+                return await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
+            except Exception:
+                return
+        if not invoice:
+            try:
+                return await inter.edit_original_response(content="❌ Не удалось создать чек.")
+            except Exception:
+                return
+        try:
+            await inter.delete_original_response()
+        except Exception:
+            try:
+                await inter.edit_original_response(content="✅ Чек отправлен.")
+            except Exception:
+                pass
+
+
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -766,39 +819,9 @@ class TicketView(View):
         await _do_close_ticket(inter, check_reviews=False)
 
     async def pay_callback(self, inter: disnake.MessageInteraction):
-        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles): return await inter.response.send_message("⛔ Нет прав на подтверждение оплаты.", ephemeral=True)
-        channel = inter.channel
-        try: age = _time.time() - channel.created_at.timestamp()
-        except Exception: age = PAY_CONFIRM_DELAY_SECONDS
-        if age < PAY_CONFIRM_DELAY_SECONDS:
-            return await inter.response.send_message(content=f"⏳ **Слишком рано.**\n> Подтвердить оплату можно через **{int(PAY_CONFIRM_DELAY_SECONDS - age)} сек** после создания тикета.", ephemeral=True)
-        msg = inter.message
-        if not msg.embeds or len(msg.embeds) < 2:
-            async for m in channel.history(limit=50):
-                if m.author == inter.bot.user and m.embeds and len(m.embeds) >= 2: msg = m; break
-        if not msg.embeds or len(msg.embeds) < 2: return await inter.response.send_message("❌ Сообщение с заказом не найдено.", ephemeral=True)
-        if "Статус - Заказ оплачен" in (msg.embeds[1].description or ""): return await inter.response.send_message("Заказ уже оплачен.", ephemeral=True)
-        order_embed = msg.embeds[1]
-        ed = order_embed.to_dict()
-        ed["color"] = 0x676767
-        ed["description"] = f"Статус - Заказ оплачен\n> Подтверждено: {inter.author.mention}\n> Время: <t:{int(_time.time())}:f>"
-        await msg.edit(embeds=[msg.embeds[0], disnake.Embed.from_dict(ed)], view=TicketPaidView())
-        paid_category = inter.guild.get_channel(CONFIG["PAID_CATEGORY_ID"])
-        if paid_category: await channel.edit(category=paid_category)
-        embed = disnake.Embed(title="💚 Заказ оплачен", description=f"> **Подтвердил:** {inter.author.mention}", color=0x2ecc71)
-        embed.set_image(url=_IMG_STRIPE)
-        await channel.send(embed=embed)
-        try:
-            owner_id_here = get_ticket_owner(channel.id)
-            owner_member = inter.guild.get_member(owner_id_here) if owner_id_here else None
-            if owner_member:
-                embed_dm1 = disnake.Embed(color=6776679); embed_dm1.set_image(url=IMG_ORDER_PAID)
-                embed_dm2 = disnake.Embed(title="💚 Ваш заказ подтверждён как оплачен!", description=f"> Продавец **{inter.author.display_name}** подтвердил оплату вашего заказа.\n\n> **Тикет:** {channel.mention}\n\n> Скоро мы приступим к его выполнению. Если у вас есть вопросы — пишите прямо в тикете.", color=0x2ecc71, timestamp=datetime.now(timezone.utc))
-                embed_dm2.set_image(url=_IMG_STRIPE)
-                await owner_member.send(embeds=[embed_dm1, embed_dm2])
-        except Exception: pass
-        await inter.response.send_message("✅ Заказ отмечен как оплаченный.", ephemeral=True)
-        await log_discord(title="💰 Заказ оплачен", description=f"> **Канал:** {channel.mention}\n> **Подтвердил:** {inter.author.mention}", color=0x2ecc71, channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"])
+        if inter.author.id not in OWNER_IDS and not any(r.id == SELLER_ROLE for r in inter.author.roles):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        await inter.response.send_modal(TicketPayPriceModal())
 
     async def policy_callback(self, inter: disnake.MessageInteraction):
         await show_policy(inter)

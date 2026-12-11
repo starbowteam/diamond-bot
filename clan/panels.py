@@ -769,6 +769,97 @@ class SetMyReviewsModal(Modal):
             await inter.edit_original_response(content=f"✅ Твоё количество отзывов установлено: **{count}**")
         except Exception as e:
             await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:180]}")
+def _catalog_price_map():
+    """name/value -> price (best-effort) из shop_catalog."""
+    try:
+        from core.utils import load_json
+        catalog = load_json("catalog/shop_catalog.json", {})
+    except Exception:
+        catalog = {}
+    mp = {}
+    for cat_key, cat in (catalog or {}).items():
+        for item_key, item in (cat.get("items") or {}).items():
+            price = int(item.get("price", 0) or 0)
+            name = str(item.get("name", "")).strip()
+            if name:
+                mp[(cat_key, name)] = price
+            # sometimes value stored as key-like name
+            mp[(cat_key, str(item_key))] = price
+    return mp
+
+
+async def _refund_all_unused_purchases() -> dict:
+    import json as _json
+    from core.utils import db, cur
+    from modules.dc import add_dc, get_dc_cache, save_dc_cache, sync_dc_to_json
+
+    price_map = _catalog_price_map()
+    rows = cur.execute("SELECT user_id, purchases FROM dc_cache").fetchall()
+    users = 0
+    items = 0
+    refunded = 0
+    for row in rows:
+        uid = int(row["user_id"])
+        try:
+            purchases = _json.loads(row["purchases"]) if row["purchases"] else []
+        except Exception:
+            purchases = []
+        if not purchases:
+            continue
+        keep = []
+        user_refund = 0
+        user_items = 0
+        for p in purchases:
+            if p.get("used"):
+                keep.append(p)
+                continue
+            ptype = str(p.get("type") or "")
+            pval = str(p.get("value") or "")
+            price = price_map.get((ptype, pval), 0)
+            if price <= 0:
+                # try by stripping emoji-like names not needed; fallback 0 (skip unsafe refund)
+                keep.append(p)
+                continue
+            user_refund += price
+            user_items += 1
+        if user_items <= 0:
+            continue
+        data = get_dc_cache(uid)
+        data["purchases"] = keep
+        save_dc_cache(uid, data)
+        await add_dc(uid, user_refund, "Возврат за товары (очистка инвентаря)", notify=False, log=False, to_clan_pool=False)
+        users += 1
+        items += user_items
+        refunded += user_refund
+    sync_dc_to_json()
+    return {"users": users, "items": items, "refunded": refunded}
+
+
+class _RefundAllConfirmView(disnake.ui.View):
+    def __init__(self):
+        super().__init__(timeout=60)
+
+    @disnake.ui.button(label="Да, вернуть всем", style=disnake.ButtonStyle.danger, emoji="⚠️")
+    async def confirm(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        if not _is_admin(inter):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        await inter.response.defer()
+        try:
+            res = await _refund_all_unused_purchases()
+            await inter.edit_original_response(
+                content=f"✅ Готово. Пользователей: **{res['users']}**, товаров возвращено: **{res['items']}**, начислено: **{res['refunded']} DC**.",
+                view=None,
+            )
+        except Exception as e:
+            await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}", view=None)
+
+    @disnake.ui.button(label="Отмена", style=disnake.ButtonStyle.secondary)
+    async def cancel(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        if not _is_admin(inter):
+            return await inter.response.send_message("❌ Нет прав.", ephemeral=True)
+        await inter.response.edit_message(content="Отменено.", view=None)
+
+
 class ClanAdminSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
@@ -777,8 +868,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
             SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
             SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
-            SelectOption(label="🧪Тест награды Gold→Diamond", description="Тестовая отправка награды в ЛС (796293832751972352)", emoji="🎁", value="test_buyer_reward"),
-            SelectOption(label="📝Задать отзывы себе", description="Установить количество отзывов (для тестов)", emoji="✍️", value="set_my_reviews"),
+            SelectOption(label="⚠️Вернуть всем товары (крит.)", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="🧨", value="refund_all_purchases"),
             SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="clan_admin_select")
@@ -792,9 +882,6 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         if value == "report":
             await inter.response.send_modal(ClanReportModal())
             return
-        if value == "set_my_reviews":
-            await inter.response.send_modal(SetMyReviewsModal())
-            return
 
         await inter.response.defer(with_message=True, ephemeral=True)
 
@@ -802,6 +889,8 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         elif value == "rebuild_clans": await self._confirm_rebuild(inter)
         elif value == "recalc_ach": await self._recalc_ach(inter)
         elif value == "give_bonus": await self._give_bonus(inter)
+        elif value == "refund_all_purchases":
+            await self._confirm_refund_all(inter)
         elif value == "refresh":
             await update_clan_pool_embed(inter.bot)
             await inter.edit_original_response(content="✅ Панели обновлены.")
@@ -847,6 +936,13 @@ class ClanAdminSelect(disnake.ui.StringSelect):
                 await inter.edit_original_response(content=f"❌ Ошибка теста: {str(e)[:200]}")
             except Exception:
                 pass
+    async def _confirm_refund_all(self, inter: disnake.MessageInteraction):
+        view = _RefundAllConfirmView()
+        await inter.edit_original_response(
+            content="⚠️ **КРИТИЧЕСКОЕ ДЕЙСТВИЕ**\nЭто очистит **неиспользованные покупки (инвентарь DC)** у всех пользователей и вернёт стоимость на баланс.\nПродолжить?",
+            view=view,
+        )
+
     async def _give_bonus(self, inter: disnake.MessageInteraction):
         try:
             cycle = get_current_cycle()
