@@ -53,10 +53,11 @@ class DCSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
             disnake.SelectOption(label="Начислить", description="Начислить DC пользователю", emoji="<:__:1538399607699021895>", value="give"),
-            disnake.SelectOption(label="Снять", description="Списать DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
-            disnake.SelectOption(label="Установить скидку", description="Глобальная скидка на всё", value="system_discount_set"),
-            disnake.SelectOption(label="Убрать скидку", description="Глобальная скидка 0%", value="system_discount_off"),
+            disnake.SelectOption(label="Снять", description="Снять DC у пользователя", emoji="<:minus:1538399627521429534>", value="take"),
+            disnake.SelectOption(label="Установить скидку", description="Системная скидка на все", value="system_discount_set"),
+            disnake.SelectOption(label="Убрать скидку", description="Системная скидка 0%", value="system_discount_off"),
             disnake.SelectOption(label="Тест акции дня (в ЛС)", description="Отправить акционное сообщение с кнопкой себе в ЛС", emoji="<:skidka:1540819242625146961>", value="deal_test_dm"),
+            disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или по ID)", emoji="🎁", value="reset_daily_gift"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1,
                          options=options, custom_id="dc_select")
@@ -64,7 +65,7 @@ class DCSelect(disnake.ui.StringSelect):
     async def callback(self, inter: disnake.MessageInteraction):
         value = inter.data.values[0]
         await log_discord(
-            title="💰 Выбор в панели экономики",
+            title="⚙️ Выбор в панели экономики",
             description=f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{value}`",
             color=0x00aaff
         )
@@ -91,10 +92,13 @@ class DCSelect(disnake.ui.StringSelect):
             except Exception as e:
                 logger.warning(f"deal_test_dm: {e}")
                 return await inter.response.send_message(
-                    "❌ Не смог отправить в ЛС. Открой личные сообщения и попробуй снова.",
+                    "❌ Не смог отправить в ЛС. Открой сообщения и попробуй снова.",
                     ephemeral=True,
                 )
             return
+
+        if value == "reset_daily_gift":
+            return await inter.response.send_modal(ResetDailyGiftModal())
 
         if value == "give":
             await inter.response.send_modal(GiveDcModal())
@@ -111,6 +115,34 @@ class DCView(disnake.ui.View):
 def make_econ_panel_view():
     """Единая экономическая панель: ОДИН селект (начислить / снять / скидка)."""
     return DCView()
+
+
+class ResetDailyGiftModal(Modal):
+    def __init__(self):
+        super().__init__(
+            title="Сброс ежедневного подарка",
+            components=[
+                TextInput(
+                    label="ID пользователя (пусто = ты)",
+                    custom_id="user_id",
+                    placeholder="796293832751972352",
+                    required=False,
+                    max_length=30,
+                )
+            ],
+        )
+
+    async def callback(self, inter: disnake.ModalInteraction):
+        raw = (inter.text_values.get("user_id") or "").strip()
+        if raw and not raw.isdigit():
+            return await inter.response.send_message("❌ ID должен быть числом.", ephemeral=True)
+        target_id = int(raw) if raw else inter.author.id
+        try:
+            from core.utils import clear_item
+            clear_item(target_id, "daily_gift")
+            await inter.response.send_message(f"✅ Кулдаун ежедневного подарка сброшен для <@{target_id}> (`{target_id}`).", ephemeral=True)
+        except Exception as e:
+            await inter.response.send_message(f"❌ Ошибка сброса: {str(e)[:180]}", ephemeral=True)
 
 
 class GiveDcModal(Modal):
