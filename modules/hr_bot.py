@@ -34,7 +34,13 @@ from modules.hr_render import render_salary_card
 # ============================================================
 # КОНФИГУРАЦИЯ
 # ============================================================
-HOKEN = (os.getenv("HOKEN") or "").strip()
+HOKEN = (
+    os.getenv("HOKEN")
+    or os.getenv("HR_TOKEN")
+    or os.getenv("HR_BOT_TOKEN")
+    or os.getenv("DISCORD_HR_TOKEN")
+    or ""
+).strip()
 HHRU_TOKEN = HOKEN  # backward compat
 
 HR_CHANNEL_ID = 1580441626910924902
