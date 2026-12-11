@@ -320,14 +320,20 @@ async def render_profile_into_interaction(inter, user, view=None):
     if member is None:
         try:
             guild = inter.guild
+            if guild is None:
+                from core.utils import CONFIG as _CFG
+                guild = inter.bot.get_guild(int(_CFG.get("GUILD_ID", 0) or 0)) if hasattr(inter, "bot") else None
             if guild:
-                member = guild.get_member(user.id) or await guild.fetch_member(user.id)
+                member = guild.get_member(user.id)
+                if member is None:
+                    member = await guild.fetch_member(user.id)
         except Exception:
             member = None
     if member is not None:
+        work_role_id = None
+        # work role
         try:
             from core.salary import SALARY_ROLES
-            work_role_id = None
             for rid, info in SALARY_ROLES.items():
                 role = member.get_role(int(rid))
                 if role:
@@ -337,8 +343,11 @@ async def render_profile_into_interaction(inter, user, view=None):
                     if c and getattr(c, "value", 0):
                         work_role_color = (c.r, c.g, c.b)
                     break
+        except Exception as e:
+            logger.warning(f"profile work role detect: {e}")
 
-            # ids to exclude from "highest role"
+        # highest role
+        try:
             excluded_ids = {work_role_id} if work_role_id else set()
             try:
                 roles_map = load_json(FILES.get("roles", "data/roles.json"), {})
@@ -363,25 +372,20 @@ async def render_profile_into_interaction(inter, user, view=None):
                     excluded_ids.add(int(uc["role_id"]))
             except Exception:
                 pass
-            # buyer role shown is role_key; also exclude by known buyer names
-            buyer_name = _role_info(review_count)[1] if False else ""
 
+            guild_id = getattr(getattr(member, "guild", None), "id", None)
             for role in sorted(getattr(member, "roles", []), key=lambda r: getattr(r, "position", 0), reverse=True):
                 rid = getattr(role, "id", 0)
                 name = getattr(role, "name", "") or ""
-                if rid == getattr(getattr(member, "guild", None), "id", None):
+                if rid == guild_id or name == "@everyone":
                     continue
-                if name == "@everyone":
-                    continue
-                if rid in excluded_ids:
+                if rid in excluded_ids or (work_role_id and rid == work_role_id):
                     continue
                 low = name.lower()
                 if "buyer" in low or "покупател" in low:
-                    # exclude shown buyer role
                     continue
-                if name == work_role:
+                if work_role and name == work_role:
                     continue
-                # skip clan role names
                 if low.startswith("клан ") or "clan" in low:
                     continue
                 highest_role = name
@@ -389,8 +393,8 @@ async def render_profile_into_interaction(inter, user, view=None):
                 if c and getattr(c, "value", 0):
                     highest_role_color = (c.r, c.g, c.b)
                 break
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"profile highest role detect: {e}")
 
     buf = await asyncio.to_thread(
         generate_profile_card,
