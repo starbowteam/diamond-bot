@@ -551,6 +551,44 @@ def _draw_operation_row(d, x, y, w, h, op: Optional[dict]):
 # ============================================================
 # ГЛАВНАЯ ФУНКЦИЯ
 # ============================================================
+def _role_frame_colors(role_key: str):
+    # цвет рамки аватарки по роли покупателя
+    if role_key == "bronze":
+        return [(230, 140, 70), (230, 140, 70)]
+    if role_key == "silver":
+        return [(245, 245, 245), (210, 210, 215)]
+    if role_key == "gold":
+        return [(255, 210, 80), (255, 180, 50)]
+    if role_key == "diamond":
+        return [(120, 210, 255), (80, 170, 235)]
+    if role_key == "crystalis":
+        return [(200, 170, 255), (170, 140, 240)]
+    if role_key == "pka":
+        # градиент белый -> голубой -> фиолетовый
+        return [(245, 245, 255), (120, 200, 255), (170, 120, 255)]
+    return [(150, 150, 155), (120, 120, 125)]
+
+
+def _draw_multi_gradient_ring(d, cx, cy, r, width, colors, steps=240):
+    # gradient ring across multiple colors
+    n = len(colors)
+    if n < 2:
+        colors = colors + colors
+        n = 2
+    for i in range(steps):
+        t = i / max(steps - 1, 1)
+        seg = t * (n - 1)
+        idx = min(int(seg), n - 2)
+        local = seg - idx
+        c1 = colors[idx]
+        c2 = colors[idx + 1]
+        color = tuple(int(c1[j] + (c2[j] - c1[j]) * local) for j in range(3))
+        a1 = -90 + (360 * i / steps)
+        a2 = -90 + (360 * (i + 1) / steps) + 1
+        bbox = (cx - r, cy - r, cx + r, cy + r)
+        d.arc(bbox, start=a1, end=a2, fill=color, width=width)
+
+
 def generate_profile_card(
     user_name: str,
     user_id: int,
@@ -567,67 +605,58 @@ def generate_profile_card(
         role_key = "pka"
 
     user_name = _sanitize_name(user_name, fallback=f"User {user_id}")
-    c1, c2 = ROLE_GRADIENTS.get(role_key, ROLE_GRADIENTS["none"])
-    accent = tuple((a + b) // 2 for a, b in zip(c1, c2))
+    frame_colors = _role_frame_colors(role_key)
+    accent = frame_colors[len(frame_colors)//2]
 
-    W, H = 1800, 1000
+    W, H = 1800, 980
     img = Image.new("RGBA", (W, H), BG + (255,))
     d = ImageDraw.Draw(img)
 
-    # subtle frame
+    # frame
     d.rounded_rectangle((0, 0, W - 1, H - 1), radius=28, fill=CARD_TOP + (255,), outline=CARD_BRD + (255,), width=2)
     d.rounded_rectangle((18, 18, W - 19, H - 19), radius=22, outline=(55, 55, 62, 255), width=1)
 
-    # header
     PAD_X = 56
-    d.text((PAD_X, 40), "DIAMOND PROFILE", font=_font(24), fill=TEXT)
-    d.text((PAD_X, 70), "SHOP & ECOSYSTEM", font=_font(11), fill=MUTED)
+    d.text((PAD_X, 38), "DIAMOND PROFILE", font=_font(24), fill=TEXT)
+    d.text((PAD_X, 68), "SHOP & ECOSYSTEM", font=_font(11), fill=MUTED)
     uid = f"#{user_id}"
     uw = _tw(d, uid, _font(18))
-    d.text((W - PAD_X - uw, 46), uid, font=_font(18), fill=MUTED)
-    d.line((PAD_X, 104, W - PAD_X, 104), fill=STACK_HDR + (255,), width=1)
+    d.text((W - PAD_X - uw, 44), uid, font=_font(18), fill=MUTED)
+    d.line((PAD_X, 100, W - PAD_X, 100), fill=STACK_HDR + (255,), width=1)
 
-    # layout: left radial profile, right compact operations
-    left_x1, left_y1, left_x2, left_y2 = 56, 130, 1180, 944
-    right_x1, right_y1, right_x2, right_y2 = 1220, 130, 1744, 944
-
+    # panels
+    left_x1, left_y1, left_x2, left_y2 = 56, 126, 980, 924
+    right_x1, right_y1, right_x2, right_y2 = 1020, 126, 1744, 924
     _draw_stack_panel(img, d, (left_x1, left_y1, left_x2, left_y2), radius=22)
     _draw_stack_panel(img, d, (right_x1, right_y1, right_x2, right_y2), radius=22)
 
-    # center avatar area
+    # LEFT: big avatar + neat info below
     cx = (left_x1 + left_x2) // 2
-    cy = (left_y1 + left_y2) // 2 + 10
-    av_size = 190
-    ring_w = 6
-
-    # decorative circles/lines
-    for r, a in [(210, 26), (280, 18), (350, 10)]:
-        d.ellipse((cx-r, cy-r, cx+r, cy+r), outline=(90, 90, 98, a), width=1)
-    # cross lines subtle
-    d.line((left_x1 + 40, cy, left_x2 - 40, cy), fill=(70, 70, 78, 40), width=1)
-    d.line((cx, left_y1 + 40, cx, left_y2 - 40), fill=(70, 70, 78, 40), width=1)
-
-    # avatar
+    av_size = 220
+    ring_w = 7
+    av_y = left_y1 + 72
     av_x = cx - av_size // 2
-    av_y = cy - av_size // 2
+    cy = av_y + av_size // 2
+
     av_img = _avatar_img(avatar_bytes, av_size) if avatar_bytes else None
     if av_img:
-        _draw_gradient_ring(d, cx, cy, av_size // 2 + ring_w // 2, ring_w, c1, c2, steps=240)
+        _draw_multi_gradient_ring(d, cx, cy, av_size // 2 + ring_w // 2, ring_w, frame_colors, steps=260)
         img.paste(av_img, (av_x, av_y), av_img)
     else:
         d.ellipse((av_x, av_y, av_x + av_size, av_y + av_size), fill=(60, 60, 66, 255))
-        _draw_icon(d, cx, cy + 2, I_USERS, 64, MUTED)
-        _draw_gradient_ring(d, cx, cy, av_size // 2 + ring_w // 2, ring_w, c1, c2, steps=240)
+        _draw_icon(d, cx, cy + 2, I_USERS, 72, MUTED)
+        _draw_multi_gradient_ring(d, cx, cy, av_size // 2 + ring_w // 2, ring_w, frame_colors, steps=260)
 
-    # name under avatar
-    uname = _ellipsis(d, user_name, _font(34), 520)
-    nw = _tw(d, uname, _font(34))
-    d.text((cx - nw // 2, cy + av_size // 2 + 28), uname, font=_font(34), fill=TEXT)
+    # name / uid
+    name_y = av_y + av_size + 30
+    uname = _ellipsis(d, user_name, _font(38), left_x2 - left_x1 - 120)
+    nw = _tw(d, uname, _font(38))
+    d.text((cx - nw // 2, name_y), uname, font=_font(38), fill=TEXT)
     sub = f"UID {user_id}"
     sw = _tw(d, sub, _font(13))
-    d.text((cx - sw // 2, cy + av_size // 2 + 68), sub, font=_font(13), fill=MUTED)
+    d.text((cx - sw // 2, name_y + 46), sub, font=_font(13), fill=MUTED)
 
-    # data cards around avatar
+    # info rows below avatar (neat)
     clan = None
     if get_user_clan:
         try:
@@ -636,61 +665,55 @@ def generate_profile_card(
             clan = None
     clan_name = clan.get("name") if clan else "Нет клана"
     role_name = ROLE_INFO.get(role_key, role_key)
-    work_label = work_role if work_role else "Нет роли"
+    work_label = work_role if work_role else "Нет рабочей роли"
+
+    rows = [
+        ("РОЛЬ ПОКУПАТЕЛЯ", role_name, accent, I_CROWN),
+        ("РАБОЧАЯ РОЛЬ", work_label, (120, 200, 255) if work_role else (120, 120, 120), I_STAR),
+        ("КЛАН", clan_name, (179, 157, 219), I_SHIELD),
+    ]
+    row_w = left_x2 - left_x1 - 120
+    row_h = 74
+    row_x = left_x1 + 60
+    row_y = name_y + 96
+    for i, (label, value, color, icon_code) in enumerate(rows):
+        y = row_y + i * (row_h + 14)
+        d.rounded_rectangle((row_x, y, row_x + row_w, y + row_h), radius=16, fill=INNER_BG + (235,), outline=INNER_BRD + (255,), width=1)
+        d.rounded_rectangle((row_x, y, row_x + 4, y + row_h), radius=4, fill=color + (255,))
+        _draw_icon(d, row_x + 30, y + row_h // 2, icon_code, 20, color)
+        d.text((row_x + 58, y + 14), label, font=_font(10), fill=MUTED)
+        vv = _ellipsis(d, str(value), _font(22), row_w - 90)
+        d.text((row_x + 58, y + 34), vv, font=_font(22), fill=TEXT if (value and value != "Нет рабочей роли" and value != "Нет клана") else (TEXT if i != 2 else (TEXT if clan else DIM)))
+
+    # RIGHT: 3 stats + 3 last operations (6 items)
+    d.text((right_x1 + 28, right_y1 + 26), "СТАТИСТИКА", font=_font(12), fill=MUTED)
+    d.line((right_x1 + 20, right_y1 + 54, right_x2 - 20, right_y1 + 54), fill=STACK_HDR + (255,), width=1)
+
+    # 3 stat cards
+    stat_gap = 14
+    stat_w = (right_x2 - right_x1 - 56 - stat_gap * 2) // 3
+    stat_h = 132
+    stat_y = right_y1 + 76
     days_n = _since_days(joined_at) if joined_at else 0
+    _draw_stat(d, right_x1 + 28, stat_y, stat_w, stat_h, I_GEM, GREEN_BG, GREEN, "БАЛАНС", _fmt(balance), GREEN, val_suffix="DC")
+    _draw_stat(d, right_x1 + 28 + stat_w + stat_gap, stat_y, stat_w, stat_h, I_THUMBS, GOLD_BG, GOLD, "ОТЗЫВЫ", str(reviews), TEXT)
+    _draw_stat(d, right_x1 + 28 + (stat_w + stat_gap) * 2, stat_y, stat_w, stat_h, I_CLOCK, BLUE_BG, BLUE, "ДНЕЙ НА СЕРВЕРЕ", str(days_n), TEXT, val_suffix=_fmt_days(days_n).split(" ", 1)[1] if days_n else "")
 
-    def info_card(x, y, w, h, label, value, color, icon_code, anchor="left"):
-        # x,y is anchor point
-        if anchor == "right":
-            x = x - w
-        elif anchor == "center":
-            x = x - w // 2
-        d.rounded_rectangle((x, y, x+w, y+h), radius=16, fill=INNER_BG + (235,), outline=INNER_BRD + (255,), width=1)
-        d.rounded_rectangle((x, y, x+4, y+h), radius=4, fill=color + (255,))
-        _draw_icon(d, x + 28, y + h//2, icon_code, 20, color)
-        d.text((x + 52, y + 12), label, font=_font(10), fill=MUTED)
-        vv = _ellipsis(d, str(value), _font(22), w - 70)
-        d.text((x + 52, y + 30), vv, font=_font(22), fill=TEXT)
-        # connector line to center area
-        return (x, y, x+w, y+h)
+    # operations title
+    ops_title_y = stat_y + stat_h + 26
+    d.text((right_x1 + 28, ops_title_y), "ПОСЛЕДНИЕ ОПЕРАЦИИ", font=_font(12), fill=MUTED)
+    d.line((right_x1 + 20, ops_title_y + 28, right_x2 - 20, ops_title_y + 28), fill=STACK_HDR + (255,), width=1)
 
-    card_w = 290
-    card_h = 74
-    # top
-    info_card(cx - 360, left_y1 + 70, card_w, card_h, "БАЛАНС", f"{_fmt(balance)} DC", GREEN, I_GEM, "center")
-    info_card(cx + 360, left_y1 + 70, card_w, card_h, "ОТЗЫВЫ", str(reviews), GOLD, I_THUMBS, "center")
-    # middle sides
-    info_card(left_x1 + 60, cy - 110, card_w, card_h, "ДНЕЙ НА СЕРВЕРЕ", str(days_n), BLUE, I_CLOCK, "left")
-    info_card(left_x2 - 60, cy - 110, card_w, card_h, "КЛАН", clan_name, (179,157,219), I_SHIELD, "right")
-    # bottom
-    info_card(cx - 360, left_y2 - 150, card_w, card_h, "РОЛЬ ПОКУПАТЕЛЯ", role_name, accent, I_CROWN, "center")
-    info_card(cx + 360, left_y2 - 150, card_w, card_h, "РАБОЧАЯ РОЛЬ", work_label, (120,200,255) if work_role else (120,120,120), I_STAR, "center")
-
-    # small connecting lines
-    line_col = (95, 95, 105, 90)
-    d.line((cx - 215, left_y1 + 107, cx - 120, cy - 120), fill=line_col, width=1)
-    d.line((cx + 215, left_y1 + 107, cx + 120, cy - 120), fill=line_col, width=1)
-    d.line((left_x1 + 350, cy - 73, cx - 175, cy - 40), fill=line_col, width=1)
-    d.line((left_x2 - 350, cy - 73, cx + 175, cy - 40), fill=line_col, width=1)
-    d.line((cx - 215, left_y2 - 113, cx - 120, cy + 120), fill=line_col, width=1)
-    d.line((cx + 215, left_y2 - 113, cx + 120, cy + 120), fill=line_col, width=1)
-
-    # right panel: operations
-    d.text((right_x1 + 24, right_y1 + 24), "ПОСЛЕДНИЕ ОПЕРАЦИИ", font=_font(12), fill=MUTED)
-    d.line((right_x1 + 20, right_y1 + 52, right_x2 - 20, right_y1 + 52), fill=STACK_HDR + (255,), width=1)
-
-    ops_y = right_y1 + 70
-    ops_bottom = right_y2 - 24
-    ops_gap = 8
-    ops = list((history or [])[-8:])
-    while len(ops) < 8:
+    ops_y = ops_title_y + 48
+    ops_bottom = right_y2 - 28
+    ops_gap = 12
+    ops = list((history or [])[-3:])
+    while len(ops) < 3:
         ops.insert(0, None)
-    op_h = max(52, (ops_bottom - ops_y - ops_gap * 7) // 8)
-    for i, op in enumerate(ops[-8:]):
+    op_h = min(120, (ops_bottom - ops_y - ops_gap * 2) // 3)
+    for i, op in enumerate(ops[-3:]):
         oy = ops_y + i * (op_h + ops_gap)
-        if oy + op_h > ops_bottom + 2:
-            break
-        _draw_operation_row(d, right_x1 + 18, oy, right_x2 - right_x1 - 36, op_h, op)
+        _draw_operation_row(d, right_x1 + 28, oy, right_x2 - right_x1 - 56, op_h, op)
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
