@@ -311,6 +311,18 @@ async def render_profile_into_interaction(inter, user, view=None):
     if isinstance(user, disnake.Member) and user.joined_at:
         joined_at = user.joined_at
 
+    spending = _total_spent(user.id)
+    work_role = ""
+    if isinstance(user, disnake.Member):
+        try:
+            from core.salary import SALARY_ROLES
+            for rid, info in SALARY_ROLES.items():
+                if user.get_role(int(rid)):
+                    work_role = str(info.get("name", ""))
+                    break
+        except Exception:
+            pass
+
     buf = await asyncio.to_thread(
         generate_profile_card,
         user.display_name,
@@ -321,6 +333,8 @@ async def render_profile_into_interaction(inter, user, view=None):
         balance,
         joined_at,
         history,
+        spending,
+        work_role,
     )
 
     fname = f"profile_{user.id}_{int(datetime.now(timezone.utc).timestamp())}.png"

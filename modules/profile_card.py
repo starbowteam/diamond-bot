@@ -560,195 +560,176 @@ def generate_profile_card(
     balance: int,
     joined_at: Optional[datetime],
     history: List[Dict],
+    spending: int = 0,
+    work_role: str = "",
 ) -> io.BytesIO:
     if user_id in EXEMPT_USERS:
         role_key = "pka"
 
     user_name = _sanitize_name(user_name, fallback=f"User {user_id}")
-
     c1, c2 = ROLE_GRADIENTS.get(role_key, ROLE_GRADIENTS["none"])
+    accent = tuple((a + b) // 2 for a, b in zip(c1, c2))
 
     W, H = 1800, 1000
     PAD_X = 56
     PAD_Y = 44
-
     img = Image.new("RGBA", (W, H), BG + (255,))
     d = ImageDraw.Draw(img)
 
-    d.rounded_rectangle((0, 0, W - 1, H - 1), radius=30, fill=CARD_TOP + (255,),
-                        outline=CARD_BRD + (255,), width=3)
+    # фон + серый баннер с волнами
+    d.rounded_rectangle((0, 0, W - 1, H - 1), radius=30, fill=CARD_TOP + (255,), outline=CARD_BRD + (255,), width=3)
+    banner_h = 210
+    for i in range(banner_h):
+        a = int(55 - (i / banner_h) * 45)
+        d.line((0, i, W, i), fill=(120, 120, 128, max(a, 0)))
+    # волны
+    import math as _math
+    for row in range(5):
+        y_base = 55 + row * 28
+        pts = []
+        for x in range(0, W + 40, 40):
+            y = y_base + int(_math.sin((x / 140.0) + row * 0.8) * (10 + row * 2))
+            pts.append((x, y))
+        d.line(pts, fill=(180, 180, 190, 28 - row * 3), width=2)
 
-    # ─── HEADER ───
+    # header
     hx = PAD_X
     hy = PAD_Y
-
     logo_size = 54
-    d.rounded_rectangle((hx, hy, hx + logo_size, hy + logo_size), radius=14,
-                        fill=(58, 58, 64) + (255,))
+    d.rounded_rectangle((hx, hy, hx + logo_size, hy + logo_size), radius=14, fill=(58, 58, 64, 255))
     _draw_icon(d, hx + logo_size // 2, hy + logo_size // 2 + 1, I_USERS, 26, (232, 232, 236))
-
     brand_x = hx + logo_size + 18
-    d.text((brand_x, hy + 4), "DIAMOND", font=_font(26), fill=TEXT)
-    d.text((brand_x + 2, hy + 38), "PROFILE • V2", font=_font(11), fill=MUTED)
+    d.text((brand_x, hy + 2), "DIAMOND PROFILE", font=_font(28), fill=TEXT)
+    d.text((brand_x + 2, hy + 40), "V2 • SHOP & ECOSYSTEM", font=_font(11), fill=MUTED)
 
     meta_r = W - PAD_X
-    lbl = "ПРОФИЛЬ ПОКУПАТЕЛЯ"
+    lbl = "ЛИЧНАЯ КАРТОЧКА"
     id_str = f"#{user_id}"
     w1 = _tw(d, lbl, _font(11))
     w2 = _tw(d, id_str, _font(20))
-    d.text((meta_r - w1, hy + 12), lbl, font=_font(11), fill=MUTED)
-    d.text((meta_r - w2, hy + 32), id_str, font=_font(20), fill=TEXT)
+    d.text((meta_r - w1, hy + 10), lbl, font=_font(11), fill=MUTED)
+    d.text((meta_r - w2, hy + 30), id_str, font=_font(20), fill=TEXT)
 
-    sep_y = hy + logo_size + 16
-    d.line((PAD_X, sep_y, W - PAD_X, sep_y), fill=STACK_HDR + (255,), width=2)
+    sep_y = hy + logo_size + 18
+    d.line((PAD_X, sep_y, W - PAD_X, sep_y), fill=(90, 90, 98, 255), width=2)
 
-    # ─── BODY ───
+    # body
     body_y = sep_y + 24
     body_h = H - PAD_Y - body_y
-    left_w = 400
-    gap = 30
+    left_w = 430
+    gap = 28
     left_x1 = PAD_X
     left_x2 = left_x1 + left_w
     right_x1 = left_x2 + gap
     right_x2 = W - PAD_X
 
-    # ═══════════════════════════════════════════════════════
-    # ЛЕВАЯ ПАНЕЛЬ
-    # ═══════════════════════════════════════════════════════
-    _draw_stack_panel(img, d,
-                      (left_x1, body_y, left_x2 - 12, body_y + body_h - 12),
-                      radius=22)
+    # left panel
+    _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h - 8), radius=22)
     lp_x1, lp_y1 = left_x1, body_y
-    lp_x2, lp_y2 = left_x2 - 12, body_y + body_h - 12
+    lp_x2, lp_y2 = left_x2, body_y + body_h - 8
     lp_cx = (lp_x1 + lp_x2) // 2
 
-    # Заголовок панели
-    d.text((lp_cx, lp_y1 + 24), "ПРОФИЛЬ",
-           font=_font(11), fill=DIM, anchor="mm")
+    d.text((lp_cx, lp_y1 + 24), "ПРОФИЛЬ", font=_font(11), fill=DIM, anchor="mm")
 
-    # Размеры
-    av_size = 150
+    av_size = 160
     ring_width = 5
-    badge_w = 290
-    badge_h = 42
-    badge_gap = 8
-    uid_h = 16
-
-    # Высота группы: ава + 2 бейджа + UID
-    group_h = av_size + 14 + badge_h + badge_gap + badge_h + 12 + uid_h
-
-    # Группа центрируется в панели (с учётом заголовка сверху)
-    avail_top = lp_y1 + 54
-    avail_bottom = lp_y2 - 26
-    avail_h = avail_bottom - avail_top
-
-    group_start_y = avail_top + max((avail_h - group_h) // 2, 0)
-
-    # --- Аватар ---
+    av_y = lp_y1 + 70
     av_x = lp_cx - av_size // 2
-    av_y = group_start_y
 
     av_img = _avatar_img(avatar_bytes, av_size) if avatar_bytes else None
     if av_img:
-        _draw_gradient_ring(d, lp_cx, av_y + av_size // 2,
-                            av_size // 2 + ring_width // 2,
-                            ring_width, c1, c2, steps=240)
+        _draw_gradient_ring(d, lp_cx, av_y + av_size // 2, av_size // 2 + ring_width // 2, ring_width, c1, c2, steps=240)
         img.paste(av_img, (av_x, av_y), av_img)
     else:
-        d.ellipse((av_x, av_y, av_x + av_size, av_y + av_size), fill=(60, 60, 66))
+        d.ellipse((av_x, av_y, av_x + av_size, av_y + av_size), fill=(60, 60, 66, 255))
         _draw_icon(d, lp_cx, av_y + av_size // 2 + 2, I_USERS, 60, MUTED)
-        _draw_gradient_ring(d, lp_cx, av_y + av_size // 2,
-                            av_size // 2 + ring_width // 2,
-                            ring_width, c1, c2, steps=240)
+        _draw_gradient_ring(d, lp_cx, av_y + av_size // 2, av_size // 2 + ring_width // 2, ring_width, c1, c2, steps=240)
 
-    # --- Бейджи ---
-    badge_x = lp_cx - badge_w // 2
-    role_y = av_y + av_size + 14
-    _draw_role_badge(d, img, badge_x, role_y, badge_w, badge_h, role_key)
+    # name + uid
+    name_y = av_y + av_size + 24
+    uname = _ellipsis(d, user_name, _font(28), lp_x2 - lp_x1 - 40)
+    nw = _tw(d, uname, _font(28))
+    d.text((lp_cx - nw // 2, name_y), uname, font=_font(28), fill=TEXT)
+    uid_text = f"UID • {user_id}"
+    uid_f = _font(12)
+    uid_w = _tw(d, uid_text, uid_f)
+    d.text((lp_cx - uid_w // 2, name_y + 38), uid_text, font=uid_f, fill=MUTED)
 
-    clan_y = role_y + badge_h + badge_gap
+    # badges
+    badge_x = lp_x1 + 28
+    badge_w = lp_x2 - lp_x1 - 56
+    badge_h = 44
+    cur_y = name_y + 78
+    _draw_role_badge(d, img, badge_x, cur_y, badge_w, badge_h, role_key)
+    cur_y += badge_h + 10
+
+    # work role badge
+    work_label = work_role or "Нет рабочей роли"
+    work_color = (120, 200, 255) if work_role else (120, 120, 120)
+    d.rounded_rectangle((badge_x, cur_y, badge_x + badge_w, cur_y + badge_h), radius=14, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
+    d.rounded_rectangle((badge_x, cur_y, badge_x + 4, cur_y + badge_h), radius=4, fill=work_color + (255,))
+    d.text((badge_x + 18, cur_y + 12), "РАБОЧАЯ РОЛЬ", font=_font(9), fill=MUTED)
+    wr = _ellipsis(d, work_label, _font(16), badge_w - 36)
+    d.text((badge_x + 18, cur_y + 24), wr, font=_font(16), fill=TEXT if work_role else DIM)
+    cur_y += badge_h + 10
+
+    # clan badge
     clan = None
     if get_user_clan:
         try:
             clan = get_user_clan(user_id)
         except Exception:
             clan = None
-    _draw_clan_badge(d, img, badge_x, clan_y, badge_w, badge_h, clan)
+    _draw_clan_badge(d, img, badge_x, cur_y, badge_w, badge_h, clan)
+    cur_y += badge_h + 18
 
-    # --- UID ---
-    uid_text = f"UID · {user_id}"
-    uid_f = _font(11)
-    uid_w = _tw(d, uid_text, uid_f)
-    uid_y = clan_y + badge_h + 12
-    d.text((lp_cx - uid_w // 2, uid_y), uid_text, font=uid_f, fill=MUTED)
+    # small note
+    d.text((lp_cx, lp_y2 - 30), "Diamond Shop • профиль v2", font=_font(10), fill=DIM, anchor="mm")
 
-    # ═══════════════════════════════════════════════════════
-    # ПРАВАЯ ПАНЕЛЬ
-    # ═══════════════════════════════════════════════════════
-    _draw_stack_panel(img, d,
-                      (right_x1, body_y, right_x2 - 12, body_y + body_h - 12),
-                      radius=22)
+    # right panel
+    _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h - 8), radius=22)
     rp_x1 = right_x1 + 28
-    rp_x2 = right_x2 - 12 - 28
-    rp_y = body_y + 22
+    rp_x2 = right_x2 - 28
+    rp_y = body_y + 24
 
-    # Ник
-    uname = user_name
-    max_w = rp_x2 - rp_x1
-    if _tw(d, uname, _font(42)) > max_w:
-        uname = _ellipsis(d, uname, _font(42), max_w)
-    d.text((rp_x1, rp_y), uname, font=_font(42), fill=TEXT)
+    uname2 = _ellipsis(d, user_name, _font(40), rp_x2 - rp_x1 - 220)
+    d.text((rp_x1, rp_y), uname2, font=_font(40), fill=TEXT)
+    d.text((rp_x1, rp_y + 48), "Твоя статистика и прогресс в Diamond", font=_font(14), fill=MUTED)
+    sep2_y = rp_y + 82
+    d.line((right_x1, sep2_y, right_x2, sep2_y), fill=STACK_HDR + (255,), width=2)
 
-    sep2_y = rp_y + 56
-    d.line((rp_x1 - 28, sep2_y, rp_x2 + 28, sep2_y),
-           fill=STACK_HDR + (255,), width=2)
-
-    # ── Статистика ──
-    st_y = sep2_y + 18
+    # stats
+    st_y = sep2_y + 20
     _draw_icon(d, rp_x1 + 6, st_y + 7, I_CHART, 12, SILVER)
     d.text((rp_x1 + 20, st_y), "СТАТИСТИКА", font=_font(10), fill=MUTED)
-
-    stats_y = st_y + 28
-    stat_h = 128
+    stats_y = st_y + 30
+    stat_h = 132
     stat_gap = 14
-    stat_w = (rp_x2 - rp_x1 - stat_gap * 2) // 3
-
+    stat_w = (rp_x2 - rp_x1 - stat_gap * 3) // 4
     days_n = _since_days(joined_at) if joined_at else 0
 
-    _draw_stat(d, rp_x1, stats_y, stat_w, stat_h,
-               I_THUMBS, GOLD_BG, GOLD,
-               "ОТЗЫВОВ", str(reviews), TEXT)
-    _draw_stat(d, rp_x1 + stat_w + stat_gap, stats_y, stat_w, stat_h,
-               I_GEM, GREEN_BG, GREEN,
-               "БАЛАНС", _fmt(balance), GREEN, val_suffix="DC")
-    _draw_stat(d, rp_x1 + (stat_w + stat_gap) * 2, stats_y, stat_w, stat_h,
-               I_CLOCK, BLUE_BG, BLUE,
-               "ДНЕЙ В КОМЬЮНИТИ", str(days_n), TEXT,
-               val_suffix=_fmt_days(days_n).split(" ", 1)[1] if days_n else "")
+    _draw_stat(d, rp_x1, stats_y, stat_w, stat_h, I_GEM, GREEN_BG, GREEN, "БАЛАНС", _fmt(balance), GREEN, val_suffix="DC")
+    _draw_stat(d, rp_x1 + (stat_w + stat_gap), stats_y, stat_w, stat_h, I_THUMBS, GOLD_BG, GOLD, "ОТЗЫВЫ", str(reviews), TEXT)
+    _draw_stat(d, rp_x1 + (stat_w + stat_gap) * 2, stats_y, stat_w, stat_h, I_CLOCK, BLUE_BG, BLUE, "ДНЕЙ НА СЕРВЕРЕ", str(days_n), TEXT, val_suffix=_fmt_days(days_n).split(" ", 1)[1] if days_n else "")
+    _draw_stat(d, rp_x1 + (stat_w + stat_gap) * 3, stats_y, stat_w, stat_h, I_SACK, RED_BG, RED, "ТРАТЫ", _fmt(int(spending or 0)), RED, val_suffix="DC")
 
-    # ── Прогресс в клане ──
-    cp_title_y = stats_y + stat_h + 18
+    # clan progress
+    cp_title_y = stats_y + stat_h + 20
     _draw_icon(d, rp_x1 + 6, cp_title_y + 7, I_SHIELD, 12, SILVER)
     d.text((rp_x1 + 20, cp_title_y), "КЛАН И ВКЛАД", font=_font(10), fill=MUTED)
-
-    cp_y = cp_title_y + 28
-    cp_h = 78
-
+    cp_y = cp_title_y + 30
+    cp_h = 84
     clan_color = (179, 157, 219)
     if clan:
         clan_data = next((c for c in CLANS_DATA if c["id"] == clan["id"]), None)
         if clan_data:
             clan_color = _hex_to_rgb(clan_data.get("color", 0xb3e1b9))
-
-    d.rounded_rectangle((rp_x1, cp_y, rp_x2, cp_y + cp_h), radius=14,
-                        fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
-    d.rounded_rectangle((rp_x1, cp_y, rp_x1 + 4, cp_y + cp_h), radius=4,
-                        fill=clan_color + (255,))
+    d.rounded_rectangle((rp_x1, cp_y, rp_x2, cp_y + cp_h), radius=14, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
+    d.rounded_rectangle((rp_x1, cp_y, rp_x1 + 4, cp_y + cp_h), radius=4, fill=clan_color + (255,))
 
     my_rank = None
     my_contrib = 0
     to_top3 = 0
-
     if clan:
         try:
             from clan.core import get_clan_top, get_user_contribution
@@ -764,36 +745,37 @@ def generate_profile_card(
         except Exception as e:
             logger.warning(f"clan progress err: {e}")
 
-    cell_w = (rp_x2 - rp_x1) // 3
+    cell_w = (rp_x2 - rp_x1) // 4
     cp_items = [
-        ("МЕСТО В КЛАНЕ", f"#{my_rank}" if my_rank else "—", SILVER),
-        ("ВКЛАД В КЛАН", f"{my_contrib} DC", GREEN),
-        ("ДО ТОП-3", f"{to_top3} DC" if to_top3 else "—", BLUE),
+        ("КЛАН", (clan.get("name") if clan else "Нет клана"), clan_color),
+        ("МЕСТО", f"#{my_rank}" if my_rank else "—", SILVER),
+        ("ВКЛАД", f"{my_contrib} DC", GREEN),
+        ("ДО ТОП-3", f"{to_top3} DC" if (clan and to_top3) else "—", BLUE),
     ]
-
     for idx, (lbl, val, color) in enumerate(cp_items):
-        cx = rp_x1 + 16 + idx * cell_w
-        cy = cp_y + 14
+        cx = rp_x1 + 18 + idx * cell_w
+        cy = cp_y + 16
         d.text((cx, cy), lbl, font=_font(9), fill=MUTED)
-        d.text((cx, cy + 16), val, font=_font(20), fill=color)
+        vv = _ellipsis(d, str(val), _font(20), cell_w - 24)
+        d.text((cx, cy + 18), vv, font=_font(20), fill=color)
 
-    # ── Операции ──
-    op_title_y = cp_y + cp_h + 18
+    # recent operations
+    op_title_y = cp_y + cp_h + 20
     _draw_icon(d, rp_x1 + 6, op_title_y + 7, I_ROTATE, 12, SILVER)
     d.text((rp_x1 + 20, op_title_y), "ПОСЛЕДНИЕ ОПЕРАЦИИ", font=_font(10), fill=MUTED)
-
-    ops_y = op_title_y + 28
-    ops_bottom = lp_y2 - 22
+    ops_y = op_title_y + 30
+    ops_bottom = body_y + body_h - 18
     ops_area_h = ops_bottom - ops_y
     ops_gap = 8
-    op_h = (ops_area_h - ops_gap * 3) // 4
+    op_h = max(54, (ops_area_h - ops_gap * 3) // 4)
 
     ops = list((history or [])[-4:])
     while len(ops) < 4:
         ops.insert(0, None)
-
     for i, op in enumerate(ops[-4:]):
         oy = ops_y + i * (op_h + ops_gap)
+        if oy + op_h > ops_bottom + 2:
+            break
         _draw_operation_row(d, rp_x1, oy, rp_x2 - rp_x1, op_h, op)
 
     buf = io.BytesIO()
