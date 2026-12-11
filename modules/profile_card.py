@@ -492,25 +492,24 @@ def _draw_stat(d, x, y, w, h, icon_code, icon_bg, icon_color,
 
 
 def _draw_operation_row(d, x, y, w, h, op: Optional[dict]):
-    d.rounded_rectangle((x, y, x + w, y + h), radius=12,
-                        fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
-
     if not op:
+        d.rounded_rectangle((x, y, x + w, y + h), radius=12,
+                            fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=1)
         _draw_icon(d, x + 44, y + h // 2, I_CIRCLE_M, 20, DARK)
-        d.text((x + 44 + 30, y + h // 2), "—", font=_font(16),
-               fill=DARK, anchor="lm")
+        d.text((x + 44 + 30, y + h // 2), "—", font=_font(16), fill=DARK, anchor="lm")
         return
 
     amt = op.get("amount", 0)
-    reason = op.get("reason", "—") or "—"
+    reason = op.get("reason", "-") or "-"
     ts = op.get("date", 0)
 
     is_plus = amt >= 0
     accent = GREEN if is_plus else RED
     accent_bg = GREEN_BG if is_plus else RED_BG
-    sign = "+" if is_plus else "−"
+    sign = "+" if is_plus else "-"
 
-    d.rounded_rectangle((x, y, x + 4, y + h), radius=4, fill=accent + (255,))
+    d.rounded_rectangle((x, y, x + w, y + h), radius=12,
+                        fill=INNER_BG + (255,), outline=accent + (160,), width=2)
 
     op_icon_size = 44
     ib_x = x + 14
@@ -527,7 +526,7 @@ def _draw_operation_row(d, x, y, w, h, op: Optional[dict]):
     amt_str = f"{sign}{abs(int(amt))} DC"
     amt_f = _font(18)
     amt_w = _tw(d, amt_str, amt_f)
-    tag_str = "ДОХОД" if is_plus else "РАСХОД"
+    tag_str = "ПОЛУЧЕНО" if is_plus else "СПИСАНО"
     tag_f = _font(9)
     tag_w = _tw(d, tag_str, tag_f)
     right_block_w = max(amt_w, tag_w)
@@ -668,23 +667,26 @@ def generate_profile_card(
             clan = None
     clan_name = clan.get("name") if clan else "Нет клана"
     role_name = ROLE_INFO.get(role_key, role_key)
-    work_label = work_role if work_role else "Нет рабочей роли"
 
-    wr_color = work_role_color if (work_role and work_role_color) else ((120, 200, 255) if work_role else (120, 120, 120))
-    highest_label = highest_role if highest_role else "Нет роли"
-    hi_color = highest_role_color if (highest_role and highest_role_color) else (160, 160, 165)
+    my_contrib = 0
+    if clan:
+        try:
+            from clan.core import get_user_contribution
+            my_contrib = int(get_user_contribution(user_id) or 0)
+        except Exception:
+            my_contrib = 0
+
     rows = [
         ("РОЛЬ ПОКУПАТЕЛЯ", role_name, accent, I_CROWN),
-        ("РАБОЧАЯ РОЛЬ", work_label, wr_color, I_STAR),
-        ("ВЫСШАЯ РОЛЬ", highest_label, hi_color, I_TROPHY),
         ("КЛАН", clan_name, (179, 157, 219), I_SHIELD),
+        ("ВКЛАД В КЛАН", f"{my_contrib} DC" if clan else "—", (120, 220, 170) if clan else (120, 120, 120), I_SACK),
     ]
     row_w = left_x2 - left_x1 - 120
-    row_h = 68
+    row_h = 76
     row_x = left_x1 + 60
-    row_y = name_y + 86
+    row_y = name_y + 110
     for i, (label, value, color, icon_code) in enumerate(rows):
-        y = row_y + i * (row_h + 10)
+        y = row_y + i * (row_h + 14)
         d.rounded_rectangle((row_x, y, row_x + row_w, y + row_h), radius=16, fill=INNER_BG + (235,), outline=color + (180,), width=2)
         _draw_icon(d, row_x + 30, y + row_h // 2, icon_code, 20, color)
         d.text((row_x + 58, y + 14), label, font=_font(10), fill=MUTED)
