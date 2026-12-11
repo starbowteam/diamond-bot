@@ -601,6 +601,8 @@ def generate_profile_card(
     spending: int = 0,
     work_role: str = "",
     work_role_color: Optional[Tuple[int, int, int]] = None,
+    highest_role: str = "",
+    highest_role_color: Optional[Tuple[int, int, int]] = None,
 ) -> io.BytesIO:
     if user_id in EXEMPT_USERS:
         role_key = "pka"
@@ -669,17 +671,20 @@ def generate_profile_card(
     work_label = work_role if work_role else "Нет рабочей роли"
 
     wr_color = work_role_color if (work_role and work_role_color) else ((120, 200, 255) if work_role else (120, 120, 120))
+    highest_label = highest_role if highest_role else "Нет роли"
+    hi_color = highest_role_color if (highest_role and highest_role_color) else (160, 160, 165)
     rows = [
         ("РОЛЬ ПОКУПАТЕЛЯ", role_name, accent, I_CROWN),
         ("РАБОЧАЯ РОЛЬ", work_label, wr_color, I_STAR),
+        ("ВЫСШАЯ РОЛЬ", highest_label, hi_color, I_TROPHY),
         ("КЛАН", clan_name, (179, 157, 219), I_SHIELD),
     ]
     row_w = left_x2 - left_x1 - 120
-    row_h = 74
+    row_h = 68
     row_x = left_x1 + 60
-    row_y = name_y + 96
+    row_y = name_y + 86
     for i, (label, value, color, icon_code) in enumerate(rows):
-        y = row_y + i * (row_h + 14)
+        y = row_y + i * (row_h + 10)
         d.rounded_rectangle((row_x, y, row_x + row_w, y + row_h), radius=16, fill=INNER_BG + (235,), outline=color + (180,), width=2)
         _draw_icon(d, row_x + 30, y + row_h // 2, icon_code, 20, color)
         d.text((row_x + 58, y + 14), label, font=_font(10), fill=MUTED)

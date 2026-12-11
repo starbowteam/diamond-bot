@@ -314,6 +314,8 @@ async def render_profile_into_interaction(inter, user, view=None):
     spending = _total_spent(user.id)
     work_role = ""
     work_role_color = None
+    highest_role = ""
+    highest_role_color = None
     member = user if isinstance(user, disnake.Member) else None
     if member is None:
         try:
@@ -325,14 +327,68 @@ async def render_profile_into_interaction(inter, user, view=None):
     if member is not None:
         try:
             from core.salary import SALARY_ROLES
+            work_role_id = None
             for rid, info in SALARY_ROLES.items():
                 role = member.get_role(int(rid))
                 if role:
                     work_role = str(info.get("name", "")) or role.name
+                    work_role_id = role.id
                     c = getattr(role, "color", None)
                     if c and getattr(c, "value", 0):
                         work_role_color = (c.r, c.g, c.b)
                     break
+
+            # ids to exclude from "highest role"
+            excluded_ids = {work_role_id} if work_role_id else set()
+            try:
+                roles_map = load_json(FILES.get("roles", "data/roles.json"), {})
+                for v in (roles_map.values() if isinstance(roles_map, dict) else []):
+                    try:
+                        excluded_ids.add(int(v))
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            try:
+                from core.utils import CONFIG
+                for k in ("FIXED_PKA_ROLE_ID", "CLUB_ROLE_ID"):
+                    if CONFIG.get(k):
+                        excluded_ids.add(int(CONFIG[k]))
+            except Exception:
+                pass
+            try:
+                from clan.core import get_user_clan as _guc
+                uc = _guc(user.id)
+                if uc and uc.get("role_id"):
+                    excluded_ids.add(int(uc["role_id"]))
+            except Exception:
+                pass
+            # buyer role shown is role_key; also exclude by known buyer names
+            buyer_name = _role_info(review_count)[1] if False else ""
+
+            for role in sorted(getattr(member, "roles", []), key=lambda r: getattr(r, "position", 0), reverse=True):
+                rid = getattr(role, "id", 0)
+                name = getattr(role, "name", "") or ""
+                if rid == getattr(getattr(member, "guild", None), "id", None):
+                    continue
+                if name == "@everyone":
+                    continue
+                if rid in excluded_ids:
+                    continue
+                low = name.lower()
+                if "buyer" in low or "покупател" in low:
+                    # exclude shown buyer role
+                    continue
+                if name == work_role:
+                    continue
+                # skip clan role names
+                if low.startswith("клан ") or "clan" in low:
+                    continue
+                highest_role = name
+                c = getattr(role, "color", None)
+                if c and getattr(c, "value", 0):
+                    highest_role_color = (c.r, c.g, c.b)
+                break
         except Exception:
             pass
 
@@ -349,6 +405,8 @@ async def render_profile_into_interaction(inter, user, view=None):
         spending,
         work_role,
         work_role_color,
+        highest_role,
+        highest_role_color,
     )
 
     fname = f"profile_{user.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
