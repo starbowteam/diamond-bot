@@ -1438,7 +1438,7 @@ def render_clan_howto(
     ib_x = lx1 + pad
     ib_y = ly1 + pad
     _gradient_box(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                  GOLD, AMBER_DIM, alpha=42, radius=22)
+                  GOLD, BRONZE, alpha=42, radius=22)
     d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
                         radius=22, outline=GOLD + (200,), width=3)
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, GOLD_HI)
