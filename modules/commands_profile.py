@@ -633,23 +633,12 @@ class OtherProfileModal(Modal):
 # ============================================================
 # ������ �������
 # ============================================================
-def _pad_btn_label(text: str, width: int) -> str:
-    # "длина" кнопки через пробелы (Discord не поддерживает px/width)
-    s = f" {text} "
-    if len(s) >= width:
-        return s
-    pad = width - len(s)
-    left = pad // 2
-    right = pad - left
-    return (" " * left) + s + (" " * right)
-
-
 class ProfilePanelView(View):
     def __init__(self):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=_pad_btn_label("Профиль", 30),
+        label=" Профиль ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:profile",
         emoji="<:svoii:1581178334883356784>",
@@ -659,7 +648,7 @@ class ProfilePanelView(View):
         await show_profile_card(inter, inter.author, show_view=True)
 
     @disnake.ui.button(
-        label=_pad_btn_label("Чужой профиль", 30),
+        label=" Чужой профиль ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:other_profile",
         emoji="<:chyyhak:1581178272862175252>",
@@ -669,7 +658,7 @@ class ProfilePanelView(View):
         await inter.response.send_modal(OtherProfileModal())
 
     @disnake.ui.button(
-        label=_pad_btn_label("Подарок", 30),
+        label=" Подарок ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:daily_gift",
         emoji="<:gid1:1555654337953267794>",
