@@ -50,6 +50,7 @@ class UniversalShopSelect(Select):
         options = []
 
         if state == "categories":
+            options.append(SelectOption(label="Нет в каталоге?", description="Закажем любой товар/услугу через тикет", value="custom_order", emoji=PartialEmoji(name="s3222s21", id=1581328236741140611)))
             for c in ctx.get("categories", [])[:20]:
                 key = c["key"]
                 count = c["count"]
@@ -60,7 +61,6 @@ class UniversalShopSelect(Select):
                 ))
             options.append(SelectOption(label="Мои покупки", description="Товары, ожидающие оформления", value="my_purchases", emoji=E_BAG))
             options.append(SelectOption(label="История покупок", description="Последние потраченные DC", value="history", emoji=E_HISTORY))
-            options.append(SelectOption(label="Нет в каталоге?", description="Закажем любой товар/услугу через тикет", value="custom_order", emoji=PartialEmoji(name="s3222s21", id=1581328236741140611)))
 
         elif state == "products":
             for it in ctx.get("items", [])[:20]:
