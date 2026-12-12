@@ -669,7 +669,7 @@ class ProfilePanelView(View):
         await inter.response.send_modal(OtherProfileModal())
 
     @disnake.ui.button(
-        label=_pad_btn_label("Подарок", 18),
+        label=_pad_btn_label("Подарок", 15),
         style=ButtonStyle.gray,
         custom_id="profile_panel:daily_gift",
         emoji="<:gid1:1555654337953267794>",
