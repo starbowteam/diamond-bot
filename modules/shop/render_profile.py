@@ -460,8 +460,10 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
     """
     img, d = _base_canvas(user_id, "Инвентарь")
 
-    body_y = 130
-    body_h = CANVAS_H - M - PAD_Y - body_y - 40
+    avail_top = 130
+    avail_bottom = CANVAS_H - M - PAD_Y - 40
+    body_h = 640
+    body_y = avail_top + max(0, (avail_bottom - avail_top - body_h) // 2)
 
     panel_x1 = PAD_X
     panel_x2 = CANVAS_W - M - PAD_X

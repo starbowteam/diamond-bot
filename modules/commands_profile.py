@@ -55,7 +55,7 @@ def _btn_labels_total(labels, total=PROFILE_BTN_TOTAL):
 
 
 # одна общая длина для всех 3 кнопки профиля
-PROFILE_BTN_TOTAL = 46
+PROFILE_BTN_TOTAL = 32
 _L_INV, _L_ACH, _L_CLAN = _btn_labels_total([
     "Инвентарь",
     "Достижения",
