@@ -203,6 +203,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
         if value == "reset_daily_gift":
             await inter.response.defer(ephemeral=True)
             try:
+                from core.utils import db, cur
                 cur.execute("DELETE FROM active_items WHERE item_key='daily_gift'")
                 cur.execute("DELETE FROM active_items WHERE item_key='daily_gift_reminder'")
                 db.commit()
@@ -239,6 +240,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
         if value == "reset_lootbox_limit":
             await inter.response.defer(ephemeral=True)
             try:
+                from core.utils import db, cur
                 cur.execute("DELETE FROM active_items WHERE item_key LIKE 'lootbox_day:%'")
                 db.commit()
                 await inter.edit_original_response(content="✅ Лимит лутбоксов сброшен для всех.")
