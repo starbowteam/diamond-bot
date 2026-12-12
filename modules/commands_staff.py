@@ -573,44 +573,166 @@ async def recalc_all_roles(inter: disnake.MessageInteraction):
 # ============================================================
 # TAROLOGY
 # ============================================================
+def _render_tarot_promo(user_id: int) -> io.BytesIO:
+    from PIL import Image, ImageDraw, ImageFont
+    import io, os, math, random
+    from core.utils import ADD_DIR
+
+    W, H = 1400, 800
+    bg1 = (24, 16, 38)
+    bg2 = (52, 30, 72)
+    img = Image.new("RGBA", (W, H), bg1 + (255,))
+    d = ImageDraw.Draw(img)
+
+    # gradient
+    for y in range(H):
+        t = y / max(H - 1, 1)
+        r = int(bg1[0] * (1 - t) + bg2[0] * t)
+        g = int(bg1[1] * (1 - t) + bg2[1] * t)
+        b = int(bg1[2] * (1 - t) + bg2[2] * t)
+        d.line((0, y, W, y), fill=(r, g, b, 255))
+
+    # stars
+    rnd = random.Random(user_id + 77)
+    for _ in range(90):
+        x = rnd.randint(0, W - 1)
+        y = rnd.randint(0, H - 1)
+        s = rnd.choice([1, 2, 2, 3])
+        a = rnd.randint(90, 220)
+        d.ellipse((x, y, x + s, y + s), fill=(255, 235, 180, a))
+
+    def font(size):
+        try:
+            return ImageFont.truetype(os.path.join(ADD_DIR, "Fredoka_One.ttf"), size)
+        except Exception:
+            return ImageFont.load_default()
+
+    # decorative tarot cards in background
+    def card(x, y, w, h, angle, fill, outline):
+        c = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(c)
+        cd.rounded_rectangle((0, 0, w - 1, h - 1), radius=22, fill=fill, outline=outline, width=3)
+        cd.rounded_rectangle((12, 12, w - 13, h - 13), radius=14, outline=(255, 220, 150, 120), width=2)
+        # moon/star mark
+        cx, cy = w // 2, h // 2
+        cd.ellipse((cx - 26, cy - 34, cx + 26, cy + 18), outline=(255, 225, 160, 180), width=3)
+        cd.ellipse((cx - 10, cy - 42, cx + 34, cy + 10), fill=fill)
+        for sx, sy, ss in [(cx, cy + 44, 5), (cx - 40, cy - 60, 3), (cx + 42, cy - 54, 3)]:
+            cd.ellipse((sx - ss, sy - ss, sx + ss, sy + ss), fill=(255, 230, 170, 200))
+        return c.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC)
+
+    for (x, y, w, h, ang, a) in [
+        (70, 120, 180, 280, 18, 120),
+        (1030, 90, 200, 310, -15, 120),
+        (930, 420, 170, 260, 12, 95),
+        (180, 430, 150, 230, -10, 95),
+    ]:
+        cimg = card(x, y, w, h, ang, (90, 55, 130, a), (210, 170, 255, 160))
+        img.alpha_composite(cimg, (x, y))
+
+    # main panel
+    px1, py1, px2, py2 = 250, 90, 1150, 710
+    panel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    pd = ImageDraw.Draw(panel)
+    pd.rounded_rectangle((px1, py1, px2, py2), radius=28, fill=(28, 20, 44, 220), outline=(205, 160, 255, 160), width=2)
+    pd.rounded_rectangle((px1 + 16, py1 + 16, px2 - 16, py2 - 16), radius=20, outline=(255, 220, 150, 70), width=1)
+    img.alpha_composite(panel)
+
+    # header
+    title = "Early Tarology"
+    tfont = font(54)
+    tw = d.textlength(title, font=tfont)
+    d.text(((W - tw) / 2, 145), title, font=tfont, fill=(255, 244, 225, 255))
+    sub = "подробности акции"
+    sfont = font(22)
+    sw = d.textlength(sub, font=sfont)
+    d.text(((W - sw) / 2, 210), sub.upper(), font=sfont, fill=(210, 180, 255, 255))
+    d.line((430, 255, 970, 255), fill=(255, 220, 150, 120), width=2)
+
+    # text blocks
+    body_font = font(24)
+    small_font = font(20)
+    lines = [
+        "Покупай расклад в Early Tarology и получи",
+        "бонус в Diamond после подтверждения.",
+        "",
+        "Как получить бонус:",
+        "• Сделай покупку расклада (от 40 ₽).",
+        "• Получи расклад на интересующую тему.",
+        "• Оставь отзыв в Early Tarology и в Diamond.",
+        "",
+        "Бонус за выполнение условий: 500 DC",
+    ]
+    y = 300
+    for line in lines:
+        if line == "":
+            y += 10
+            continue
+        color = (255, 235, 190, 255) if line.startswith("Бонус") else (236, 228, 245, 255)
+        f = font(30) if line.startswith("Бонус") else (font(22) if line.startswith("•") else body_font)
+        lw = d.textlength(line, font=f)
+        d.text(((W - lw) / 2, y), line, font=f, fill=color)
+        y += 42 if not line.startswith("•") else 36
+
+    # footer note
+    note = "Сохрани подтверждение покупки и отзыв"
+    nf = font(18)
+    nw = d.textlength(note, font=nf)
+    d.text(((W - nw) / 2, 640), note, font=nf, fill=(190, 170, 210, 255))
+
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="PNG")
+    out.seek(0)
+    return out
+
+
 class TarologySelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
-            disnake.SelectOption(label="・Контакты для связи", description="Связь для заказа",
+            disnake.SelectOption(label="Контакты для связи", description="Как связаться с тарологом",
                                  emoji="<:people:1538395694648529009>", value="contacts"),
-            disnake.SelectOption(label="・Подробности и акции", description="Узнайте больше, о данной сфере и бонусах",
+            disnake.SelectOption(label="Подробности о акции", description="Условия и бонус",
                                  emoji="<:CARDS:1538780592425017454>", value="details"),
         ]
-        super().__init__(placeholder="Узнать о раскладах", min_values=1, max_values=1,
+        super().__init__(placeholder="Выберите действие", min_values=1, max_values=1,
                          options=options, custom_id="tarology_select")
 
     async def callback(self, inter: disnake.MessageInteraction):
         await log_discord(
             title="🔮 Выбор в Early Tarology",
-            description=f"> **Пользователь:** {inter.author.mention}\n> **Выбрано:** `{inter.data.values[0]}`",
+            description=f"> **Пользователь:** {inter.author.mention}\n> **Выбран:** `{inter.data.values[0]}`",
             color=0x00aaff
         )
         value = inter.data.values[0]
         if value == "contacts":
             embed = disnake.Embed(
-                title="📞 Контакты для связи",
-                description="> Связаться можно в ТГК - https://t.me/earlytarology",
+                title="Контакты для связи",
+                description="> Связаться можно в Telegram: https://t.me/earlytarology",
                 color=6776679
             )
             embed.set_image(url=IMG_STRIPE)
             await inter.response.send_message(embed=embed, ephemeral=True)
         elif value == "details":
-            embed = disnake.Embed(
-                title="🔮 Подробности и акции.",
-                description=(
-                    "> Данный канал создан для того, чтобы помочь вам влиться в сферу заработка с помощью раскладов.\n\n"
-                    "> При покупке расклада (стоимость — 40₽) вы получаете расклад на любую интересующую вас тему с высокой точностью. А при оставлении отзыва в Early Tarology и в Diamond — вы получаете кэшбэк в виде Diamond Coins в размере 20 шт."
-                ),
-                color=6776679
-            )
-            embed.set_image(url=IMG_STRIPE)
-            await inter.response.send_message(embed=embed, ephemeral=True)
-
+            await inter.response.defer(ephemeral=True)
+            try:
+                buf = await asyncio.to_thread(_render_tarot_promo, inter.author.id)
+                file = disnake.File(buf, filename=f"tarot_promo_{inter.author.id}.png")
+                embed = disnake.Embed(color=6776679)
+                embed.set_image(url=f"attachment://{file.filename}")
+                await inter.edit_original_response(embed=embed, file=file)
+            except Exception as e:
+                logger.warning(f"tarology promo render: {e}")
+                embed = disnake.Embed(
+                    title="Подробности о акции",
+                    description=(
+                        "> Купи расклад в Early Tarology и получи бонус в Diamond после подтверждения.\n\n"
+                        "> Условия: покупка расклада от 40 ₽, получить расклад, оставить отзыв в Early Tarology и в Diamond.\n"
+                        "> Бонус: **500 DC**."
+                    ),
+                    color=6776679
+                )
+                embed.set_image(url=IMG_STRIPE)
+                await inter.edit_original_response(embed=embed)
 
 class TarologyView(disnake.ui.View):
     def __init__(self):
@@ -643,18 +765,21 @@ async def send_tarology_panel():
     embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735385063919657/image.png?backend=b2&ex=6ac53e4e&is=6ac3ecce&hm=98e9e0fc9866798b813c2c6c69f933805a7ac857167224c7e4de467ef31e0908&")
 
     embed2 = disnake.Embed(
-        title="Early Tarology от Diamond Lady",
-        description="> Данный канал, путь в мистику и веру. Расклады неимоверно точные, она приугадала почти все, что произошло в магазине за Пол-Года до событий. Цены низкие, качество высокое. Информация - ниже по категориям.",
+        title="Early Tarology × Diamond",
+        description=(
+            "> Таро о чувствах, решениях и пути.\n"
+            "> Мягко, честно и по делу — выбери нужный пункт ниже."
+        ),
         color=6776679
     )
     embed2.set_image(url=IMG_STRIPE)
     await channel.send(embeds=[embed1, embed2], view=TarologyView())
     await log_discord(title="🔮 Панель Early Tarology отправлена",
-                      description=f"> Сообщение отправлено в {channel.mention}", color=0x00ff00)
+                      description=f"> Панель отправлена в {channel.mention}", color=0x00ff00)
 
 
 # ============================================================
-# ТИКЕТ-ПАНЕЛЬ
+# Тикет-панель
 # ============================================================
 async def send_ticket_panel():
     from core.bot import bot
