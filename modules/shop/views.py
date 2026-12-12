@@ -60,6 +60,7 @@ class UniversalShopSelect(Select):
                 ))
             options.append(SelectOption(label="Мои покупки", description="Товары, ожидающие оформления", value="my_purchases", emoji=E_BAG))
             options.append(SelectOption(label="История покупок", description="Последние потраченные DC", value="history", emoji=E_HISTORY))
+            options.append(SelectOption(label="Нет в каталоге?", description="Закажем любой товар/услугу через тикет", value="custom_order", emoji=PartialEmoji(name="s3222s21", id=1581328236741140611)))
 
         elif state == "products":
             for it in ctx.get("items", [])[:20]:
@@ -143,10 +144,23 @@ class UniversalShopSelect(Select):
         elif val == "review":
             await inter.response.send_message(
                 f"Перейди в <#{REVIEW_CHANNEL_ID}> и оставь отзыв о покупке.\n"
-                f"За каждый одобренный отзыв мы даём **+15 DC** на баланс.",
+                f"За отзыв можно получить **+15 DC** на баланс.",
                 ephemeral=True,
             )
-
+        elif val == "custom_order":
+            e1 = disnake.Embed(color=6776679)
+            e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581327792031662120/image.png?ex=6b1eb5c5&is=6b1d6445&hm=9ff946223696a5ef1f1b701eaf5aef78456165e8850b9ad6e4affdf5b7c90641&")
+            e2 = disnake.Embed(
+                title="Нет нужного товара в каталоге?",
+                description=(
+                    "> Каталог — это витрина с популярными позициями.\n"
+                    "> В Diamond Shop можно оформить **любой товар или услугу** под запрос.\n\n"
+                    "> Открой тикет и напиши, что нужно: <#1462136361711829053>"
+                ),
+                color=6776679,
+            )
+            e2.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&")
+            await inter.response.send_message(embeds=[e1, e2], ephemeral=True)
 
 class ShopUniversalView(View):
     def __init__(self, state: str, ctx: dict = None):
