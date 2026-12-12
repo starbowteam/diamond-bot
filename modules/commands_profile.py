@@ -648,7 +648,7 @@ class ProfilePanelView(View):
         await show_profile_card(inter, inter.author, show_view=True)
 
     @disnake.ui.button(
-        label="ㅤЧужой профильㅤ",
+        label="ㅤЧужой профиль",
         style=ButtonStyle.gray,
         custom_id="profile_panel:other_profile",
         emoji="<:chyyhak:1581178272862175252>",
