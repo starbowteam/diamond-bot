@@ -874,6 +874,7 @@ class CatalogTypeView(disnake.ui.View):
         self.add_item(CatalogTypeSelect())
 
 CATALOG_OPTIONS = [
+    {"label": "Нет в каталоге?", "description": "Закажем любой товар/услугу через тикет", "emoji": "<:s3222s21:1581328236741140611>", "json_path": os.path.join(CATALOG_DIR, "menu_custom_order.json")},
     {"label": "・Discord", "description": "Покупка Nitro и Boosts ・Статус и величие", "emoji": "<:Discord:1464831837300854936>", "json_path": os.path.join(CATALOG_DIR, "menu_discord.json")},
     {"label": "・Steam", "description": "Пополнение и очки ・Свобода к играм", "emoji": "<:Steam:1464833200416100402>", "json_path": os.path.join(CATALOG_DIR, "menu_steam.json")},
     {"label": "・Telegram", "description": "Звезды и Подарки ・Индивидуальность и защита", "emoji": "<:Telegram:1465720888677896314>", "json_path": os.path.join(CATALOG_DIR, "menu_telegram.json")},
