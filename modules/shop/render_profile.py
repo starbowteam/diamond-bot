@@ -469,8 +469,8 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
     grid_y1 = body_y + 100
     grid_y2 = body_y + body_h - 22
     grid_h = grid_y2 - grid_y1
-    cell_gap = 14
-    cols, rows = 3, 2
+    cell_gap = 10
+    cols, rows = 4, 3
     cell_w = (rx2 - rx1 - cell_gap * (cols - 1)) // cols
     cell_h = (grid_h - cell_gap * (rows - 1)) // rows
 
@@ -505,7 +505,7 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
 
     _draw_footer(d,
                  "Инвентарь • только ваши предметы",
-                 f"Показано {min(len(purchases), 6)} / {len(purchases)}")
+                 f"Показано {min(len(purchases), 12)} / {len(purchases)}")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
@@ -958,7 +958,7 @@ def render_profile_clan(user_id: int, balance: int, clan: dict | None,
         icon_cx = (rx1 + rx2) // 2
         icon_cy = (body_y + 100 + body_y + body_h - 22) // 2 - 30
         _alpha_fill(img, (icon_cx - 55, icon_cy - 55, icon_cx + 55, icon_cy + 55), SILVER, alpha=25, radius=26)
-        _draw_icon(d, icon_cx, icon_cy, I_USERS, 48, SILVER)
+        _draw_icon(d, icon_cx, icon_cy, I_USER, 48, SILVER)
         d.text((icon_cx, icon_cy + 90), "Ты пока не состоишь в клане", font=_font(26), fill=TEXT, anchor="mm")
         d.text((icon_cx, icon_cy + 128), "Вступи в клуб, чтобы участвовать в лиге и получать награды.", font=_font(16), fill=MUTED, anchor="mm")
     else:
@@ -967,9 +967,9 @@ def render_profile_clan(user_id: int, balance: int, clan: dict | None,
 
         # main info cards (no DC amounts)
         cards = [
-            {"label": "Твой клан", "value": clan_name, "icon": I_USERS, "color": SILVER},
+            {"label": "Твой клан", "value": clan_name, "icon": I_USER, "color": SILVER},
             {"label": "Твоя позиция", "value": (f"#{rank}" if rank else "—"), "icon": I_TROPHY, "color": GOLD},
-            {"label": "Участников в топе", "value": str(members_count), "icon": I_HISTORY, "color": BLUE},
+            {"label": "Участников в топе", "value": str(members_count), "icon": I_CHART, "color": BLUE},
             {"label": "Статус", "value": "Участвуешь в лиге", "icon": I_CROWN, "color": GREEN},
         ]
 

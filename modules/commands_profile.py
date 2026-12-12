@@ -64,7 +64,7 @@ def _pad_btn_label(text: str, width: int) -> str:
     return (" " * left) + s + (" " * right)
 
 # одна цифра на все 3 кнопки профиля (ширина каждой)
-PROFILE_BTN_WIDTH = 14
+PROFILE_BTN_WIDTH = 29
 _L_INV = _pad_btn_label("Инвентарь", PROFILE_BTN_WIDTH)
 _L_ACH = _pad_btn_label("Достижения", PROFILE_BTN_WIDTH)
 _L_CLAN = _pad_btn_label("Клан", PROFILE_BTN_WIDTH)
