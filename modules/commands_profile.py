@@ -31,7 +31,7 @@ IMG_ROLES_TOP = "https://cdn.discordapp.com/attachments/1527006158282555412/1551
 PROFILE_BTN_TOTAL = 35
 
 # Суммарная длина подписей 3 кнопок панели профиля (Профиль / Чужой профиль / Подарок)
-PROFILE_PANEL_BTN_TOTAL = 35
+PROFILE_PANEL_BTN_TOTAL = 30
 
 # ============================================================
 # ХЕЛПЕР ПОДПИСЕЙ
