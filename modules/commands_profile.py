@@ -630,44 +630,42 @@ class OtherProfileModal(Modal):
 # ============================================================
 # ПАНЕЛЬ ПРОФИЛЯ
 # ============================================================
-class ProfilePanelSelect(disnake.ui.StringSelect):
-    def __init__(self):
-        options = [
-            SelectOption(label="・Мой профиль",
-                         description="Открыть карточку профиля",
-                         emoji="<:people:1538395694648529009>",
-                         value="profile"),
-            SelectOption(label="・Чужой профиль",
-                         description="Карточка профиля другого пользователя.",
-                         emoji="<:wmore:1552330925684162580>",
-                         value="other_profile"),
-            SelectOption(label="Ежедневный подарок",
-                         description="Забрать подарок в DC",
-                         emoji=PartialEmoji(name="S21", id=1552381035092648026),
-                         value="daily_gift"),
-        ]
-        super().__init__(
-            placeholder="Выберите действие...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="profile_panel_select",
-        )
-
-    async def callback(self, inter):
-        value = inter.data.values[0]
-        if value == "profile":
-            await show_profile_card(inter, inter.author, show_view=True)
-        elif value == "other_profile":
-            await inter.response.send_modal(OtherProfileModal())
-        elif value == "daily_gift":
-            await show_daily_gift(inter)
-
-
+# ============================================================
+# ������ �������
+# ============================================================
 class ProfilePanelView(View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(ProfilePanelSelect())
+
+    @disnake.ui.button(
+        label="ㅤМой профильㅤ",
+        style=ButtonStyle.gray,
+        custom_id="profile_panel:profile",
+        emoji="<:people:1538395694648529009>",
+        row=0,
+    )
+    async def my_profile(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        await show_profile_card(inter, inter.author, show_view=True)
+
+    @disnake.ui.button(
+        label="ㅤЧужой профильㅤ",
+        style=ButtonStyle.gray,
+        custom_id="profile_panel:other_profile",
+        emoji="<:wmore:1552330925684162580>",
+        row=0,
+    )
+    async def other_profile(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        await inter.response.send_modal(OtherProfileModal())
+
+    @disnake.ui.button(
+        label="ㅤЕжедневный подарокㅤ",
+        style=ButtonStyle.gray,
+        custom_id="profile_panel:daily_gift",
+        emoji=PartialEmoji(name="S21", id=1552381035092648026),
+        row=0,
+    )
+    async def daily_gift(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
+        await show_daily_gift(inter)
 
 
 PROFILE_CHANNEL_ID = 1540018373503483934
