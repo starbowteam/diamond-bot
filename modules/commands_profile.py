@@ -638,30 +638,30 @@ class ProfilePanelView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label="ㅤМой профильㅤ",
+        label="ㅤ Профиль ㅤ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:profile",
-        emoji="<:people:1538395694648529009>",
+        emoji="<:svoii:1581178334883356784>",
         row=0,
     )
     async def my_profile(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
         await show_profile_card(inter, inter.author, show_view=True)
 
     @disnake.ui.button(
-        label="ㅤЧужой профильㅤ",
+        label="ㅤ Чужой профиль ㅤ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:other_profile",
-        emoji="<:wmore:1552330925684162580>",
+        emoji="<:chyyhak:1581178272862175252>",
         row=0,
     )
     async def other_profile(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
         await inter.response.send_modal(OtherProfileModal())
 
     @disnake.ui.button(
-        label="ㅤЕжедневный подарокㅤ",
+        label="ㅤ Бонусы ㅤ",
         style=ButtonStyle.gray,
         custom_id="profile_panel:daily_gift",
-        emoji=PartialEmoji(name="S21", id=1552381035092648026),
+        emoji="<:gid1:1555654337953267794>",
         row=0,
     )
     async def daily_gift(self, button: disnake.ui.Button, inter: disnake.MessageInteraction):
