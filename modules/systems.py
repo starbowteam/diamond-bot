@@ -616,8 +616,8 @@ DAILY_DEAL_REFRESH_HOURS = 25
 DAILY_DEAL_DISCOUNT = 30
 DAILY_DEALS_PER_CYCLE = 5
 
-CASINO_MIN_BET = 20
-CASINO_MAX_BET = 4000
+CASINO_MIN_BET = 1
+CASINO_MAX_BET = 10**12
 
 P = "\u3164"
 
@@ -740,8 +740,8 @@ async def _check_casino_achievements(user_id, bet=0, profit=0):
 
 async def _roulette_play(inter, bet, reason="Ставка в рулетке монет"):
     user_id = inter.author.id
-    if bet < CASINO_MIN_BET: return await inter.response.send_message(f"❌ Минимум — **{CASINO_MIN_BET} DC**.", ephemeral=True)
-    if bet > CASINO_MAX_BET: return await inter.response.send_message(f"❌ Максимум — **{CASINO_MAX_BET} DC**.", ephemeral=True)
+    if bet <= 0: return await inter.response.send_message("❌ Ставка должна быть больше 0.", ephemeral=True)
+    pass  # лимит убран
     balance = await get_user_balance(user_id)
     if bet > balance: return await inter.response.send_message(f"❌ Недостаточно DC.\n> **Баланс:** `{balance} DC`\n> **Ставка:** `{bet} DC`", ephemeral=True)
     if not inter.response.is_done(): await inter.response.defer(ephemeral=True)
@@ -782,7 +782,7 @@ async def _roulette_play(inter, bet, reason="Ставка в рулетке мо
 
 class RouletteModal(Modal):
     def __init__(self):
-        super().__init__(title="🎰 Рулетка монет", components=[TextInput(label=f"Ставка ({CASINO_MIN_BET}-{CASINO_MAX_BET} DC)", placeholder=f"От {CASINO_MIN_BET} до {CASINO_MAX_BET}", custom_id="bet", min_length=1, max_length=10)])
+        super().__init__(title="🎰 Рулетка монет", components=[TextInput(label="Ставка (любая сумма)", placeholder="Введите сумму", custom_id="bet", min_length=1, max_length=18)])
     async def callback(self, inter):
         s = inter.text_values["bet"].strip()
         if not s.isdigit(): return await inter.response.send_message("❌ Целое число.", ephemeral=True)
@@ -802,7 +802,7 @@ class RouletteRetryView(View):
     async def repeat(self, inter): await _roulette_play(inter, self.last_bet, reason="Повтор ставки в рулетке")
     async def double(self, inter):
         nb = self.last_bet * 2
-        if nb > CASINO_MAX_BET: return await inter.response.send_message(f"❌ Лимит {CASINO_MAX_BET} DC.", ephemeral=True)
+        pass  # лимит убран
         await _roulette_play(inter, nb, reason="Двойная ставка в рулетке")
 
 BLACKJACK_MIN_BET = CASINO_MIN_BET
@@ -866,8 +866,8 @@ async def _bj_finalize(inter, game, outcome):
 
 async def _blackjack_play(inter, bet, reason="Ставка в блэкджеке"):
     user_id = inter.author.id
-    if bet < BLACKJACK_MIN_BET: return await inter.response.send_message(f"❌ Минимум — **{BLACKJACK_MIN_BET} DC**.", ephemeral=True)
-    if bet > BLACKJACK_MAX_BET: return await inter.response.send_message(f"❌ Максимум — **{BLACKJACK_MAX_BET} DC**.", ephemeral=True)
+    if bet <= 0: return await inter.response.send_message("❌ Ставка должна быть больше 0.", ephemeral=True)
+    pass  # лимит убран
     balance = await get_user_balance(user_id)
     if bet > balance: return await inter.response.send_message(f"❌ Недостаточно DC.\n> **Баланс:** `{balance} DC`", ephemeral=True)
     if not inter.response.is_done(): await inter.response.defer(ephemeral=True)
@@ -894,7 +894,7 @@ async def _blackjack_play(inter, bet, reason="Ставка в блэкджеке
 
 class BlackjackBetModal(Modal):
     def __init__(self):
-        super().__init__(title="Блэкджек — ставка", components=[TextInput(label=f"Ставка ({BLACKJACK_MIN_BET}-{BLACKJACK_MAX_BET} DC)", placeholder=f"От {BLACKJACK_MIN_BET} до {BLACKJACK_MAX_BET}", custom_id="bet", min_length=1, max_length=10)])
+        super().__init__(title="Блэкджек — ставка", components=[TextInput(label="Ставка (любая сумма)", placeholder="Введите сумму", custom_id="bet", min_length=1, max_length=18)])
     async def callback(self, inter):
         s = inter.text_values["bet"].strip()
         if not s.isdigit(): return await inter.response.send_message("❌ Целое число.", ephemeral=True)
@@ -941,7 +941,7 @@ class BlackjackView(View):
         if self.game.get("doubled"): return await inter.response.send_message("⛔ Уже удвоено.", ephemeral=True)
         if len(self.game["player"]) != 2: return await inter.response.send_message("⛔ Только на первых двух.", ephemeral=True)
         uid = self.game["user_id"]; bet = self.game["bet"]
-        if bet * 2 > CASINO_MAX_BET: return await inter.response.send_message(f"❌ Лимит {CASINO_MAX_BET}.", ephemeral=True)
+        pass  # лимит убран
         if (await get_user_balance(uid)) < bet: return await inter.response.send_message(f"❌ Нужно ещё `{bet} DC`.", ephemeral=True)
         if not await remove_dc(uid, bet, "Удвоение в блэкджеке"): return await inter.response.send_message("❌ Ошибка списания.", ephemeral=True)
         self.game["doubled"] = True; self.game["player"].append(self.game["deck"].pop()); await self._stand_logic(inter)
@@ -959,7 +959,7 @@ class BlackjackRetryView(View):
     async def repeat(self, inter): await _blackjack_play(inter, self.last_bet, reason="Повтор в блэкджеке")
     async def double(self, inter):
         nb = self.last_bet * 2
-        if nb > CASINO_MAX_BET: return await inter.response.send_message(f"❌ Лимит {CASINO_MAX_BET} DC.", ephemeral=True)
+        pass  # лимит убран
         await _blackjack_play(inter, nb, reason="Двойная в блэкджеке")
 
 COINFLIP_MIN_BET = CASINO_MIN_BET
@@ -968,8 +968,8 @@ COINFLIP_WIN_MULT = 1.9
 
 async def _coinflip_play(inter, bet, reason="Ставка в монетке"):
     user_id = inter.author.id
-    if bet < COINFLIP_MIN_BET: return await inter.response.send_message(f"❌ Минимум — **{COINFLIP_MIN_BET} DC**.", ephemeral=True)
-    if bet > COINFLIP_MAX_BET: return await inter.response.send_message(f"❌ Максимум — **{COINFLIP_MAX_BET} DC**.", ephemeral=True)
+    if bet <= 0: return await inter.response.send_message("❌ Ставка должна быть больше 0.", ephemeral=True)
+    pass  # лимит убран
     balance = await get_user_balance(user_id)
     if bet > balance: return await inter.response.send_message(f"❌ Недостаточно DC.\n> **Баланс:** `{balance} DC`", ephemeral=True)
     if not inter.response.is_done(): await inter.response.defer(ephemeral=True)
@@ -981,7 +981,7 @@ async def _coinflip_play(inter, bet, reason="Ставка в монетке"):
 
 class CoinflipBetModal(Modal):
     def __init__(self):
-        super().__init__(title="Монетка — ставка", components=[TextInput(label=f"Ставка ({COINFLIP_MIN_BET}-{COINFLIP_MAX_BET} DC)", placeholder=f"От {COINFLIP_MIN_BET} до {COINFLIP_MAX_BET}", custom_id="bet", min_length=1, max_length=10)])
+        super().__init__(title="Монетка — ставка", components=[TextInput(label="Ставка (любая сумма)", placeholder="Введите сумму", custom_id="bet", min_length=1, max_length=18)])
     async def callback(self, inter):
         s = inter.text_values["bet"].strip()
         if not s.isdigit(): return await inter.response.send_message("❌ Целое число.", ephemeral=True)
@@ -1042,7 +1042,7 @@ class CoinflipRetryView(View):
     async def repeat(self, inter): await _coinflip_play(inter, self.last_bet, reason="Повтор в монетке")
     async def double(self, inter):
         nb = self.last_bet * 2
-        if nb > CASINO_MAX_BET: return await inter.response.send_message(f"❌ Лимит {CASINO_MAX_BET} DC.", ephemeral=True)
+        pass  # лимит убран
         await _coinflip_play(inter, nb, reason="Двойная в монетке")
 
 

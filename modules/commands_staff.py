@@ -657,7 +657,7 @@ def _render_tarot_promo(user_id: int) -> io.BytesIO:
         "бонус в Diamond после подтверждения.",
         "",
         "Как получить бонус:",
-        "• Сделай покупку расклада (от 40 ₽).",
+        "• Сделай покупку расклада (от 50Р).",
         "• Получи расклад на интересующую тему.",
         "• Оставь отзыв в Early Tarology и в Diamond.",
         "",
@@ -719,20 +719,24 @@ class TarologySelect(disnake.ui.StringSelect):
                 file = disnake.File(buf, filename=f"tarot_promo_{inter.author.id}.png")
                 embed = disnake.Embed(color=6776679)
                 embed.set_image(url=f"attachment://{file.filename}")
-                await inter.edit_original_response(embed=embed, file=file)
+                await inter.followup.send(embed=embed, file=file, ephemeral=True)
             except Exception as e:
                 logger.warning(f"tarology promo render: {e}")
                 embed = disnake.Embed(
                     title="Подробности о акции",
                     description=(
                         "> Купи расклад в Early Tarology и получи бонус в Diamond после подтверждения.\n\n"
-                        "> Условия: покупка расклада от 40 ₽, получить расклад, оставить отзыв в Early Tarology и в Diamond.\n"
+                        "> Условия: покупка расклада от 50Р, получить расклад, оставить отзыв в Early Tarology и в Diamond.\n"
                         "> Бонус: **500 DC**."
                     ),
                     color=6776679
                 )
                 embed.set_image(url=IMG_STRIPE)
-                await inter.edit_original_response(embed=embed)
+                await inter.followup.send(embed=embed, ephemeral=True)
+            try:
+                await inter.delete_original_response()
+            except Exception:
+                pass
 
 class TarologyView(disnake.ui.View):
     def __init__(self):

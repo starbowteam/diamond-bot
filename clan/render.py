@@ -784,12 +784,7 @@ def render_clan_last(
                 "icon": I_COINS,
                 "color": GREEN,
             },
-            {
-                "label": "Лимит вклада",
-                "value": f"{_fmt(daily_used)} / {_fmt(daily_limit)}",
-                "icon": I_GAUGE,
-                "color": BLUE,
-            },
+
         ],
     )
 
@@ -1463,7 +1458,7 @@ def render_clan_howto(
         {
             "icon": I_COINS,
             "title": "Как пополнять банк",
-            "text": "Покупки, активность, отзывы, бусты, рулетка и квесты дают DC в копилку клана. Лимит ручного/обычного вклада — 500 DC в день.",
+            "text": "Покупки, активность, отзывы, бусты, рулетка и квесты дают DC в копилку клана.",
             "color": GREEN,
             "bg": GREEN_BG,
         },
