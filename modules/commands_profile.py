@@ -28,7 +28,7 @@ IMG_INV_TOP   = "https://cdn.discordapp.com/attachments/1527006158282555412/1551
 IMG_ROLES_TOP = "https://cdn.discordapp.com/attachments/1527006158282555412/1551572020427366481/image.png?ex=6ab2758c&is=6ab1240c&hm=2fec780d4d97c17f705cba8dceac2434a1e521ec92c60d43569f730d613076ca&"
 
 # Суммарная длина подписей 3 кнопок профиля = 19 символов
-PROFILE_BTN_TOTAL = 35
+PROFILE_BTN_TOTAL = 36
 
 # Суммарная длина подписей 3 кнопок панели профиля (Профиль / Чужой профиль / Подарок)
 PROFILE_PANEL_BTN_TOTAL = 32
@@ -54,18 +54,27 @@ def _btn_labels_total(labels, total=PROFILE_BTN_TOTAL):
     return result
 
 
-_L_INV, _L_ROLES, _L_ACH = _btn_labels_total([
-    "Инвентарь",
-    "Кастомные роли",
-    "Достижения",
-])
+def _pad_btn_label(text: str, width: int) -> str:
+    s = f" {text} "
+    if len(s) >= width:
+        return s
+    pad = width - len(s)
+    left = pad // 2
+    right = pad - left
+    return (" " * left) + s + (" " * right)
+
+# одна цифра на все 3 кнопки профиля (ширина каждой)
+PROFILE_BTN_WIDTH = 14
+_L_INV = _pad_btn_label("Инвентарь", PROFILE_BTN_WIDTH)
+_L_ACH = _pad_btn_label("Достижения", PROFILE_BTN_WIDTH)
+_L_CLAN = _pad_btn_label("Клан", PROFILE_BTN_WIDTH)
 
 
 # ============================================================
 # ЭМОДЗИ
 # ============================================================
 EMOJI_INV     = PartialEmoji(name="prize", id=1539657202170859561)
-EMOJI_ROLES   = PartialEmoji(name="image", id=1550869363266027641)
+EMOJI_CLAN    = PartialEmoji(name="banks", id=1556311895106003075)
 EMOJI_ACH     = PartialEmoji(name="shla",  id=1557087851949203600)
 
 
@@ -184,71 +193,6 @@ class ProfileCardView(View):
             await _send_ephemeral_text(inter, f"❌ Ошибка: `{str(e)[:200]}`")
 
     @disnake.ui.button(
-        label=_L_ROLES,
-        style=ButtonStyle.gray,
-        custom_id="pcard:roles",
-        emoji=EMOJI_ROLES,
-        row=0,
-    )
-    async def roles_btn(self, button, inter):
-        try:
-            await inter.response.defer(ephemeral=True)
-        except Exception:
-            pass
-
-        guild = inter.guild
-        member = inter.author
-
-        # 👇 УДАЛЕН ID SALES MANAGER ИЗ ИСКЛЮЧЕНИЙ
-        excluded = set(CONFIG.get("ROLE_IDS", {}).values())
-        excluded.update({
-            1127428607606796290, 1471844291595731016,
-            1471190371181789234, 1457964854441672806, 1423360115335106570,
-            1539523399611580476,
-            1208442450373513277, 1208442449425334372,
-        })
-        limit_role = guild.get_role(1127428607606796290)
-        max_pos = limit_role.position if limit_role else 9999
-
-        custom = []
-        for r in sorted(member.roles, key=lambda x: -x.position):
-            if r.is_default() or r.managed:
-                continue
-            if r.id in excluded:
-                continue
-            if r.position >= max_pos:
-                continue
-            custom.append(r)
-
-        roles_list = [{
-            "id": r.id,
-            "name": r.name,
-            "color": r.color.value if r.color else 0,
-            "position": r.position,
-            "mention": r.mention,
-        } for r in custom[:40]]
-
-        try:
-            from modules.dc import get_user_balance
-            balance = await get_user_balance(inter.author.id)
-        except Exception:
-            balance = get_dc_cache(inter.author.id).get("balance", 0)
-
-        total_spent = _total_spent(inter.author.id)
-
-        try:
-            from modules.shop.render_profile import render_custom_roles
-            buf = await asyncio.to_thread(
-                render_custom_roles,
-                inter.author.id, balance, total_spent, roles_list,
-            )
-            fname = f"roles_{inter.author.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
-            await _send_ephemeral_file(inter, buf, fname)
-        except Exception as e:
-            logger.exception(f"roles_btn: {e}")
-            await _send_ephemeral_text(inter, f"❌ Ошибка: `{str(e)[:200]}`")
-
-    @disnake.ui.button(
         label=_L_ACH,
         style=ButtonStyle.gray,
         custom_id="pcard:achievements",
@@ -271,6 +215,56 @@ class ProfileCardView(View):
 
         await render_category(inter, "base")
 
+
+    @disnake.ui.button(
+        label=_L_CLAN,
+        style=ButtonStyle.gray,
+        custom_id="pcard:clan",
+        emoji=EMOJI_CLAN,
+        row=0,
+    )
+    async def clan_btn(self, button, inter):
+        try:
+            await inter.response.defer(ephemeral=True)
+        except Exception:
+            pass
+
+        try:
+            from modules.shop.render_profile import render_profile_clan
+            from clan.core import get_user_clan, get_user_contribution, get_clan_top, get_current_cycle
+            balance = 0
+            try:
+                from modules.dc import get_user_balance
+                balance = await get_user_balance(inter.author.id)
+            except Exception:
+                balance = get_dc_cache(inter.author.id).get("balance", 0)
+
+            clan = get_user_clan(inter.author.id)
+            contrib = 0
+            rank = None
+            top = []
+            if clan:
+                contrib = get_user_contribution(inter.author.id) or 0
+                top = get_clan_top(clan["id"]) or []
+                for i, row in enumerate(top, start=1):
+                    if int(row.get("user_id", 0)) == inter.author.id:
+                        rank = i
+                        break
+
+            buf = await asyncio.to_thread(
+                render_profile_clan,
+                inter.author.id,
+                balance,
+                clan,
+                contrib,
+                rank,
+                len(top),
+            )
+            fname = f"clan_{inter.author.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
+            await _send_ephemeral_file(inter, buf, fname)
+        except Exception as e:
+            logger.exception(f"clan_btn: {e}")
+            await _send_ephemeral_text(inter, f"❌ Ошибка: `{str(e)[:200]}`")
 
 def _total_spent(user_id: int) -> int:
     total = 0

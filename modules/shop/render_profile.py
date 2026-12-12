@@ -451,43 +451,20 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
     """
     purchases = [{"type": str, "value": str, "date": int}, ...]
     """
-    img, d = _base_canvas(user_id, "инвентарь dc")
+    img, d = _base_canvas(user_id, "Инвентарь")
 
     body_y = 130
     body_h = CANVAS_H - M - PAD_Y - body_y - 40
 
-    left_w = 380
-    gap = 26
-    left_x1 = PAD_X
-    left_x2 = left_x1 + left_w
-    right_x1 = left_x2 + gap
-    right_x2 = CANVAS_W - M - PAD_X
+    panel_x1 = PAD_X
+    panel_x2 = CANVAS_W - M - PAD_X
 
-    _draw_left_panel(
-        img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        balance, total_spent,
-        extra_blocks=[
-            {
-                "label": "Активных товаров",
-                "value": f"{len(purchases)} шт.",
-                "icon": I_BAG,
-                "color": SILVER,
-            },
-            {
-                "label": "Всего потрачено",
-                "value": f"{_fmt(total_spent)} DC",
-                "icon": I_COINS,
-                "color": GREEN,
-            },
-        ],
-    )
-
-    _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=18)
-    rx1 = right_x1 + 26
-    rx2 = right_x2 - 26
+    _draw_stack_panel(img, d, (panel_x1, body_y, panel_x2, body_y + body_h), radius=18)
+    rx1 = panel_x1 + 26
+    rx2 = panel_x2 - 26
 
     _draw_right_head(d, rx1, body_y + 20, rx2,
-                     "Инвентарь", "купленные товары · оформи в тикет")
+                     "Инвентарь", "только ваши предметы и покупки")
 
     grid_y1 = body_y + 100
     grid_y2 = body_y + body_h - 22
@@ -507,14 +484,11 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
                     SILVER, alpha=25, radius=26)
         _draw_icon(d, icon_cx, icon_cy, I_BAG, 48, SILVER)
 
-        d.text((icon_cx, icon_cy + 90), "У тебя пока нет активных покупок",
+        d.text((icon_cx, icon_cy + 90), "В инвентаре пока пусто",
                font=_font(26), fill=TEXT, anchor="mm")
         d.text((icon_cx, icon_cy + 128),
-               "Загляни в каталог — там есть из чего выбрать.",
+               "Купленные товары и предметы появятся здесь.",
                font=_font(16), fill=MUTED, anchor="mm")
-        d.text((icon_cx, icon_cy + 158),
-               "После покупки товар появится здесь и его можно оформить в тикет.",
-               font=_font(14), fill=DIM, anchor="mm")
     else:
         for idx in range(cols * rows):
             r = idx // cols
@@ -530,8 +504,8 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
                 _draw_icon(d, cx + cell_w // 2, cy + cell_h // 2, I_ELLIPSIS, 28, DARK)
 
     _draw_footer(d,
-                 "Выбери товар и открой тикет через «Купить» → Diamond Coins",
-                 f"показано {min(len(purchases), 6)} / {len(purchases)}")
+                 "Инвентарь • только ваши предметы",
+                 f"Показано {min(len(purchases), 6)} / {len(purchases)}")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
@@ -956,6 +930,98 @@ def render_about_coin(user_id: int, balance: int, total_spent: int) -> io.BytesI
         d.text((txx, spend_y + 34 + i * 16), line, font=_font(12), fill=MUTED)
 
     _draw_footer(d, "Все цены указаны в Diamond Coins", "каталог → Diamond Coin")
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    buf.seek(0)
+    return buf
+
+
+def render_profile_clan(user_id: int, balance: int, clan: dict | None,
+                        contribution: int, rank: int | None, members_count: int) -> io.BytesIO:
+    img, d = _base_canvas(user_id, "Клан")
+
+    body_y = 130
+    body_h = CANVAS_H - M - PAD_Y - body_y - 40
+
+    panel_x1 = PAD_X
+    panel_x2 = CANVAS_W - M - PAD_X
+
+    _draw_stack_panel(img, d, (panel_x1, body_y, panel_x2, body_y + body_h), radius=18)
+    rx1 = panel_x1 + 26
+    rx2 = panel_x2 - 26
+
+    if not clan:
+        _draw_right_head(d, rx1, body_y + 20, rx2, "Клан", "ты ещё не в клане")
+        box = (rx1, body_y + 100, rx2, body_y + body_h - 22)
+        _draw_dashed_rect(d, box, 18, (58, 58, 64), dash=12, gap=8, width=2)
+        icon_cx = (rx1 + rx2) // 2
+        icon_cy = (body_y + 100 + body_y + body_h - 22) // 2 - 30
+        _alpha_fill(img, (icon_cx - 55, icon_cy - 55, icon_cx + 55, icon_cy + 55), SILVER, alpha=25, radius=26)
+        _draw_icon(d, icon_cx, icon_cy, I_USERS, 48, SILVER)
+        d.text((icon_cx, icon_cy + 90), "Ты пока не состоишь в клане", font=_font(26), fill=TEXT, anchor="mm")
+        d.text((icon_cx, icon_cy + 128), "Вступи в клуб, чтобы участвовать в лиге и получать награды.", font=_font(16), fill=MUTED, anchor="mm")
+    else:
+        clan_name = str(clan.get("name", "Клан"))
+        _draw_right_head(d, rx1, body_y + 20, rx2, "Клан", clan_name)
+
+        # main info cards (no DC amounts)
+        cards = [
+            {"label": "Твой клан", "value": clan_name, "icon": I_USERS, "color": SILVER},
+            {"label": "Твоя позиция", "value": (f"#{rank}" if rank else "—"), "icon": I_TROPHY, "color": GOLD},
+            {"label": "Участников в топе", "value": str(members_count), "icon": I_HISTORY, "color": BLUE},
+            {"label": "Статус", "value": "Участвуешь в лиге", "icon": I_CROWN, "color": GREEN},
+        ]
+
+        grid_y1 = body_y + 110
+        grid_y2 = body_y + body_h - 22
+        gap = 16
+        cols = 2
+        rows = 2
+        cell_w = (rx2 - rx1 - gap) // cols
+        cell_h = (grid_y2 - grid_y1 - gap) // rows
+
+        for idx, card in enumerate(cards):
+            r = idx // cols
+            c = idx % cols
+            x1 = rx1 + c * (cell_w + gap)
+            y1 = grid_y1 + r * (cell_h + gap)
+            x2 = x1 + cell_w
+            y2 = y1 + cell_h
+            color = card["color"]
+            _alpha_fill(img, (x1, y1, x2, y2), color, alpha=18, radius=16)
+            d.rounded_rectangle((x1, y1, x2, y2), radius=16, outline=_lighten(color, 0.2) + (180,), width=2)
+            d.rounded_rectangle((x1, y1, x1 + 6, y2), radius=3, fill=color + (255,))
+
+            ibx = x1 + 24
+            iby = y1 + 28
+            icon_size = 54
+            _alpha_fill(img, (ibx, iby, ibx + icon_size, iby + icon_size), color, alpha=40, radius=14)
+            d.rounded_rectangle((ibx, iby, ibx + icon_size, iby + icon_size), radius=14, outline=color + (160,), width=2)
+            _draw_icon(d, ibx + icon_size // 2, iby + icon_size // 2 + 1, card["icon"], 24, _lighten(color, 0.35))
+
+            tx = ibx + icon_size + 20
+            d.text((tx, y1 + 28), card["label"].upper(), font=_font(14), fill=MUTED)
+            val = str(card["value"])
+            val_font = _font(34)
+            while _tw(d, val, val_font) > (x2 - tx - 20) and val_font.size > 18:
+                val_font = _font(val_font.size - 2)
+            d.text((tx, y1 + 58), val, font=val_font, fill=TEXT)
+
+            hint = {
+                "Твой клан": "Клуб, за который ты играешь в лиге.",
+                "Твоя позиция": "Место в клане по вкладу в текущем сезоне.",
+                "Участников в топе": "Сколько участников уже внесли вклад.",
+                "Статус": "Вклад в копилку даёт награду в конце сезона.",
+            }.get(card["label"], "")
+            if hint:
+                lines = _wrap(d, hint, _font(14), x2 - tx - 20, 2)
+                yy = y1 + 112
+                for line in lines:
+                    d.text((tx, yy), line, font=_font(14), fill=TEXT_SOFT)
+                    yy += 22
+
+    _draw_footer(d, "Diamond Shop  •  Clan League", "Клан")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
