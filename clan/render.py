@@ -1451,19 +1451,19 @@ def render_clan_howto(
     sep_y = ib_y + icon_size + 34
     d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
-    intro = "Копилка лиги — это общий банк клуба. Каждый участник усиливает его своей активностью, а в конце сезона банк распределяется по месту в топе клуба."
-    iy = sep_y + 22
-    for line in _wrap(d, intro, _font(17), lx2 - lx1 - pad * 2, 4):
-        d.text((lx1 + pad, iy), line, font=_font(17), fill=TEXT_SOFT)
-        iy += 30
+    intro = "Копилка лиги — общий банк клуба. Участники усиливают его активностью, а в конце сезона банк распределяется по месту в топе."
+    iy = sep_y + 18
+    for line in _wrap(d, intro, _font(16), lx2 - lx1 - pad * 2, 3):
+        d.text((lx1 + pad, iy), line, font=_font(16), fill=TEXT_SOFT)
+        iy += 26
 
     info_blocks = [
         {"label": "Суть копилки", "value": "Общий банк всех участников клуба", "icon": I_USERS, "color": PURPLE},
         {"label": "Откуда растёт", "value": "Активность, квесты и игры клуба", "icon": I_COINS, "color": GREEN},
         {"label": "Как получить больше", "value": "Больше вклад и выше место в топе", "icon": I_TROPHY, "color": GOLD},
     ]
-    bb_h = 92
-    bb_gap = 12
+    bb_h = 86
+    bb_gap = 10
     bottom_y = ly2 - pad - bb_h
     for i, blk in enumerate(reversed(info_blocks)):
         by1 = bottom_y - i * (bb_h + bb_gap)
