@@ -1475,9 +1475,13 @@ def render_clan_howto(
         border_color = _lighten(base_color, 0.25)
         _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
         d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color + (210,), width=2)
-        icon_cx = bx1 + 38
-        icon_cy = (by1 + by2) // 2
-        _draw_icon_circle(d, icon_cx, icon_cy, 38, base_color, blk["icon"], icon_color=text_color)
+        icon_size_b = 42
+        ibx = bx1 + 18
+        iby = by1 + (bb_h - icon_size_b) // 2
+        _alpha_fill(img, (ibx, iby, ibx + icon_size_b, iby + icon_size_b), base_color, alpha=55, radius=12)
+        d.rounded_rectangle((ibx, iby, ibx + icon_size_b, iby + icon_size_b), radius=12,
+                            outline=base_color + (180,), width=2)
+        _draw_icon(d, ibx + icon_size_b // 2, iby + icon_size_b // 2 + 1, blk["icon"], 20, text_color)
         d.text((bx1 + 76, by1 + 16), blk["label"], font=_font(14), fill=MUTED)
         d.text((bx1 + 76, by1 + 42), blk["value"], font=_font(20), fill=TEXT)
 
