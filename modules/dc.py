@@ -571,6 +571,18 @@ async def daily_bonus():
         if club_role not in member.roles:
             continue
 
+        # Напоминание о ежедневном подарке, чтобы не пылился
+        try:
+            gift = get_daily_gift_status(member.id)
+            if gift.get("ready"):
+                await member.send(
+                    "🎁 Твой **ежедневный подарок** в Diamond доступен.\n"
+                    "Забери его в профиле: <#1540018373503483934> (кнопка **«Подарок»**), чтобы не пропускать."
+                )
+                await asyncio.sleep(0.2)
+        except Exception:
+            pass
+
         data = get_dc_cache(member.id)
         if data["last_bonus"] >= now - DAILY_BONUS_COOLDOWN:
             continue
@@ -580,7 +592,7 @@ async def daily_bonus():
             continue
 
         await add_dc(
-            member.id, DAILY_CLUB_BONUS, "Ежедневный бонус (Клуб)",
+            member.id, DAILY_CLUB_BONUS, "Ежедневный бонус клуба",
             notify=True, log=False, to_clan_pool=True
         )
 
