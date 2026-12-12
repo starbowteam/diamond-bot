@@ -1441,7 +1441,7 @@ def render_clan_howto(
                   GOLD, BRONZE, alpha=42, radius=22)
     d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
                         radius=22, outline=GOLD + (200,), width=3)
-    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, GOLD_HI)
+    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, _lighten(GOLD, 0.35))
 
     lbl_x = ib_x + icon_size + 20
     d.text((lbl_x, ib_y + 8), "Клубная лига", font=_font(14), fill=MUTED)
