@@ -1839,7 +1839,7 @@ async def send_giveaway_panel():
                             except Exception: pass
                             break
         except Exception: pass
-        e1 = disnake.Embed(title="Управление розыгрышами", description="> Панель для управления всеми розыгрышами сервера.\n\n> **Начать розыгрыш** — создать вручную с настройками.\n> **Шаблонные розыгрыши** — готовые DC-розыгрыши (выдача после отзыва).\n> **Лист розыгрышей** — все текущие и завершённые.\n> **Завершить принудительно** — закрыть досрочно.\n> **Перевыбрать победителя** — реролл после завершения.", color=6776679)
+        e1 = disnake.Embed(title="Управление розыгрышами", description="> Панель для управления всеми розыгрышами сервера. Включает шаблонные розыгрыши и инструменты для них.", color=6776679)
         e1.set_image(url=IMG_STRIPE_GW)
         await ch.send(embed=e1, view=GiveawayPanelView())
     except Exception as e: logger.warning(f"[giveaways] send_giveaway_panel: {e}")

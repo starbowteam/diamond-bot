@@ -155,8 +155,8 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
-            disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить кулдаун подарка (себе или ID)", emoji="🎁", value="reset_daily_gift"),
-            disnake.SelectOption(label="Сброс лимита лутбоксов", description="Сбросить 24ч лимит покупки лутбоксов (себе или ID)", emoji="📦", value="reset_lootbox_limit"),
+            disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить подарок всем + рассылка", emoji="🎁", value="reset_daily_gift"),
+            disnake.SelectOption(label="Сброс лимита лутбоксов", description="Сбросить лимит лутбоксов всем", emoji="📦", value="reset_lootbox_limit"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
@@ -201,10 +201,48 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             return await inter.edit_original_response(content=f"✅ Перезапуск акции выполнен: покупки слота сброшены, рассылка отправлена. Успешно: {ok}, ошибок: {fail}.")
 
         if value == "reset_daily_gift":
-            return await inter.response.send_modal(ResetDailyGiftModal())
+            await inter.response.defer(ephemeral=True)
+            try:
+                cur.execute("DELETE FROM active_items WHERE item_key='daily_gift'")
+                db.commit()
+            except Exception as e:
+                return await inter.edit_original_response(content=f"❌ Ошибка сброса: {str(e)[:180]}")
+            guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
+            if not guild:
+                return await inter.edit_original_response(content="❌ Сервер не найден.")
+            role = guild.get_role(CLUB_ROLE_ID)
+            members = [m for m in (role.members if role else guild.members) if not m.bot]
+            ok = 0
+            fail = 0
+            for m in members:
+                try:
+                    embed = disnake.Embed(
+                        title="🎁 Новый ежедневный подарок!",
+                        description=(
+                            "Твой **ежедневный подарок** снова доступен.\n\n"
+                            "Забери его в профиле, чтобы не пропустить:\n"
+                            "<#1540018373503483934> → кнопка **«Подарок»**"
+                        ),
+                        color=6776679,
+                    )
+                    embed.set_image(url=IMG_STRIPE)
+                    await m.send(embed=embed)
+                    ok += 1
+                except Exception:
+                    fail += 1
+                await asyncio.sleep(0.7)
+            logger.info(f"reset_daily_gift all: ok={ok} fail={fail} by={inter.author.id}")
+            return await inter.edit_original_response(content=f"✅ Ежедневный подарок сброшен для всех. Рассылка: успешно {ok}, ошибок {fail}.")
 
         if value == "reset_lootbox_limit":
-            return await inter.response.send_modal(ResetLootboxLimitModal())
+            await inter.response.defer(ephemeral=True)
+            try:
+                cur.execute("DELETE FROM active_items WHERE item_key LIKE 'lootbox_day:%'")
+                db.commit()
+                await inter.edit_original_response(content="✅ Лимит лутбоксов сброшен для всех.")
+            except Exception as e:
+                await inter.edit_original_response(content=f"❌ Ошибка сброса: {str(e)[:180]}")
+            return
 
         if value == "refund_all_purchases":
             from clan.panels import _RefundAllConfirmView

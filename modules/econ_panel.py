@@ -121,8 +121,8 @@ class EconSelect(ui.StringSelect):
             disnake.SelectOption(label="8. Категории трат", description="Куда игроки больше всего сливают DC", value="expense", emoji="🛒"),
             disnake.SelectOption(label="9. Кит-лист (>100k DC)", description="Игроки, которые могут обрушить рынок", value="whales", emoji="🐋"),
             disnake.SelectOption(label="10. Здоровье экономики", description="Общий вердикт по инфляции", value="health", emoji="🩺"),
-            disnake.SelectOption(label="Выключить скидку", description="Глобальная скидка 0%", value="system_discount_off", emoji="🛑"),
-            disnake.SelectOption(label="Поставить", description="Задать глобальную скидку на всё", value="system_discount_set", emoji="🏷️"),
+            disnake.SelectOption(label="Выключить скидку", description="Глобальная скидка 0%", value="system_discount_off", emoji="<:clear:1538561439491686410>"),
+            disnake.SelectOption(label="Поставить", description="Задать глобальную скидку на всё", value="system_discount_set", emoji="<:restart:1553231421190049813>"),
         ]
         super().__init__(placeholder="Выберите раздел экономики сервера...", min_values=1, max_values=1, options=options, custom_id="econ_panel_select")
 
@@ -266,8 +266,7 @@ def build_econ_embed() -> disnake.Embed:
     e = disnake.Embed(
         title="Экономика Сервера",
         description=(
-            "Начисление по DC-Экономике, ручные операции. Также предоставлена система глобальных скидок\n\n"
-            "> Выберите нужный параметр в меню ниже."
+            "> Начисление по DC-Экономике, ручные операции. Также предоставлена система глобальных скидок."
         ),
         color=0x2b2d31,
     )

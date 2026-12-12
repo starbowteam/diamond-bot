@@ -410,6 +410,46 @@ async def daily_bonus_task():
     except Exception as e:
         logger.exception(f"daily_bonus_task: {e}")
 
+@tasks.loop(hours=6)
+async def daily_gift_reminder_task():
+    await bot.wait_until_ready()
+    try:
+        from core.utils import CONFIG, get_item, give_item, GUILD_ID
+        from modules.dc import get_daily_gift_status
+        guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or GUILD_ID))
+        if not guild:
+            return
+        club_role = guild.get_role(CONFIG["ROLE_IDS"].get("club"))
+        members = [m for m in (club_role.members if club_role else guild.members) if not m.bot]
+        sent = 0
+        for m in members:
+            try:
+                status = get_daily_gift_status(m.id)
+                if not status.get("ready"):
+                    continue
+                # anti-spam: once per 20 hours
+                if get_item(m.id, "daily_gift_reminder") is not None:
+                    continue
+                give_item(m.id, "daily_gift_reminder", hours=20)
+                embed = disnake.Embed(
+                    title="🎁 Ежедневный подарок ждёт тебя",
+                    description=(
+                        "Не забудь забрать **ежедневный подарок**.\n\n"
+                        "Профиль: <#1540018373503483934> → кнопка **«Подарок»**"
+                    ),
+                    color=6776679,
+                )
+                await m.send(embed=embed)
+                sent += 1
+                await asyncio.sleep(0.5)
+            except Exception:
+                pass
+        if sent:
+            logger.info(f"daily_gift_reminder: sent={sent}")
+    except Exception as e:
+        logger.exception(f"daily_gift_reminder_task: {e}")
+
+
 @tasks.loop(minutes=5)
 async def daily_deal_task():
     await bot.wait_until_ready()
@@ -698,6 +738,8 @@ async def on_ready():
             daily_bonus_task.start()
         if not daily_deal_task.is_running():
             daily_deal_task.start()
+        if not daily_gift_reminder_task.is_running():
+            daily_gift_reminder_task.start()
         if not salary_advance_task.is_running():
             salary_advance_task.start()
         if not salary_main_task.is_running():
