@@ -220,7 +220,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                 fail = 0
                 for m in members:
                     try:
-                        e1 = disnake.Embed(color=676767)
+                        e1 = disnake.Embed(color=0x676767)
                         e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
                         e2 = disnake.Embed(
                             title="Ежедневный подарок обновился",
@@ -228,7 +228,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                                 "> Новый ежедневный подарок уже доступен.\n"
                                 "> Загляни в <#1540018373503483934> и забери его кнопкой **«Подарок»**, чтобы не пропустить."
                             ),
-                            color=676767,
+                            color=0x676767,
                         )
                         e2.set_image(url=IMG_STRIPE)
                         await m.send(embeds=[e1, e2])
