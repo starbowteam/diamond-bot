@@ -63,6 +63,7 @@ class UniversalShopSelect(Select):
             options.append(SelectOption(label="История покупок", description="Последние потраченные DC", value="history", emoji=E_HISTORY))
 
         elif state == "products":
+            options.append(SelectOption(label="Нет в каталоге?", description="Закажем любой товар/услугу через тикет", value="custom_order", emoji=PartialEmoji(name="s3222s21", id=1581328236741140611)))
             for it in ctx.get("items", [])[:20]:
                 emoji = CATEGORY_EMOJI.get(ctx["cat_key"])
                 em = it.get("emoji")
