@@ -156,6 +156,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
         options = [
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Сброс ежедневного подарка", description="Сбросить подарок всем + рассылка", emoji="🎁", value="reset_daily_gift"),
+            disnake.SelectOption(label="Сброс таймера подарка", description="Выставить таймер подарка всем на 08:00 МСК", emoji="⏰", value="fix_daily_gift_timer"),
             disnake.SelectOption(label="Сброс лимита лутбоксов", description="Сбросить лимит лутбоксов всем", emoji="📦", value="reset_lootbox_limit"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
         ]
@@ -241,6 +242,25 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             except Exception as e:
                 logger.exception(f"reset_daily_gift broadcast: {e}")
                 return await inter.edit_original_response(content=f"⚠️ Подарок сброшен, но рассылка упала: {str(e)[:180]}")
+
+        if value == "fix_daily_gift_timer":
+            await inter.response.defer(ephemeral=True)
+            try:
+                from core.utils import db, cur
+                from datetime import datetime, timedelta, timezone
+                MSK = timezone(timedelta(hours=3))
+                now_msk = datetime.now(MSK)
+                next_reset = now_msk.replace(hour=8, minute=0, second=0, microsecond=0)
+                if now_msk >= next_reset:
+                    next_reset = next_reset + timedelta(days=1)
+                ts = int(next_reset.timestamp())
+                cur.execute("UPDATE user_items SET expires_at=? WHERE item_key='daily_gift'", (ts,))
+                changed = cur.rowcount
+                db.commit()
+                return await inter.edit_original_response(content=f"✅ Таймер ежедневного подарка выставлен на 08:00 МСК для {changed} записей (следующий сброс: <t:{ts}:F>).")
+            except Exception as e:
+                logger.exception(f"fix_daily_gift_timer: {e}")
+                return await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:180]}")
 
         if value == "reset_lootbox_limit":
             await inter.response.defer(ephemeral=True)
