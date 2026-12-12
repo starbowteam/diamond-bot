@@ -1429,7 +1429,7 @@ def render_clan_howto(
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
-    # Левая панель — что такое копилка (без баланса)
+    # Левая панель — суть копилки лиги
     _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
     lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
     pad = 28
@@ -1444,17 +1444,23 @@ def render_clan_howto(
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, GOLD_HI)
 
     lbl_x = ib_x + icon_size + 20
-    d.text((lbl_x, ib_y + 10), "Копилка клуба", font=_font(14), fill=MUTED)
-    d.text((lbl_x, ib_y + 34), "Общий банк", font=_font(38), fill=TEXT)
-    d.text((lbl_x, ib_y + 78), "клуба", font=_font(22), fill=GOLD)
+    d.text((lbl_x, ib_y + 8), "Клубная лига", font=_font(14), fill=MUTED)
+    d.text((lbl_x, ib_y + 32), "Копилка", font=_font(40), fill=TEXT)
+    d.text((lbl_x, ib_y + 76), "общий банк клуба", font=_font(18), fill=GOLD)
 
     sep_y = ib_y + icon_size + 34
     d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
+    intro = "Копилка лиги — это общий банк клуба. Каждый участник усиливает его своей активностью, а награда зависит от места в клубе."
+    iy = sep_y + 22
+    for line in _wrap(d, intro, _font(17), lx2 - lx1 - pad * 2, 4):
+        d.text((lx1 + pad, iy), line, font=_font(17), fill=TEXT_SOFT)
+        iy += 30
+
     info_blocks = [
-        {"label": "Что это", "value": "Общий банк участников клуба", "icon": I_USERS, "color": PURPLE},
+        {"label": "Суть копилки", "value": "Общий банк всего клуба", "icon": I_USERS, "color": PURPLE},
         {"label": "Как растёт", "value": "От активности участников", "icon": I_COINS, "color": GREEN},
-        {"label": "Зачем", "value": "Больше вклад — больше награда", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Главное", "value": "Выше место — больше награда", "icon": I_TROPHY, "color": GOLD},
     ]
     bb_h = 92
     bb_gap = 12
@@ -1475,34 +1481,34 @@ def render_clan_howto(
         d.text((bx1 + 76, by1 + 16), blk["label"], font=_font(14), fill=MUTED)
         d.text((bx1 + 76, by1 + 42), blk["value"], font=_font(20), fill=TEXT)
 
-    # Правая панель — награды
+    # Правая панель — награды лиги
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Награды копилки клуба",
-                     "За вклад в общий банк")
+                     "Награды клубной лиги",
+                     "Чем выше вклад и место, тем ценнее доля")
 
     cards = [
         {
             "icon": I_TROPHY,
-            "title": "Топ-1",
-            "text": "Получает награду с множителем x7.00 от своей доли в копилке клуба.",
+            "title": "Топ-1 лиги",
+            "text": "Лидер клуба получает самую большую награду — множитель x7.00 от своей доли в копилке.",
             "color": GOLD,
             "bg": GOLD_BG,
         },
         {
             "icon": I_TROPHY,
             "title": "Топ-2 и Топ-3",
-            "text": "Топ-2 получает x5.00, Топ-3 получает x3.00.",
+            "text": "Призовые места тоже получают усиленную награду: Топ-2 — x5.00, Топ-3 — x3.00.",
             "color": SILVER,
             "bg": SILVER_BG,
         },
         {
             "icon": I_COINS,
-            "title": "Остальные участники",
-            "text": "Получают награду с множителем x1.50 за вклад в общий банк клуба.",
+            "title": "Остальные участники клуба",
+            "text": "Каждый участник, внесший вклад в копилку, получает награду с множителем x1.50.",
             "color": GREEN,
             "bg": GREEN_BG,
         },
