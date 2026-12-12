@@ -494,18 +494,35 @@ async def claim_daily_gift(user_id: int) -> dict:
     reward = _pick_daily_gift_reward()
     granted = await _grant_daily_gift_reward(user_id, reward)
 
+    # cooldown until next 08:00 MSK (gift schedule)
+    now_msk = datetime.now(MSK)
+    next_reset = now_msk.replace(hour=8, minute=0, second=0, microsecond=0)
+    if now_msk >= next_reset:
+        next_reset = next_reset + timedelta(days=1)
+    seconds_to_reset = max(60, int((next_reset - now_msk).total_seconds()))
+    duration_hours = max(1, int((seconds_to_reset + 3599) // 3600))
+
     clear_item(user_id, DAILY_GIFT_ITEM_KEY)
     activate_item(
         user_id,
         DAILY_GIFT_ITEM_KEY,
         "gift",
         value=int(granted.get("amount") or 0),
-        duration_hours=DAILY_GIFT_COOLDOWN_HOURS,
+        duration_hours=duration_hours,
         uses=-1,
     )
 
+    # точное время до 08:00 МСК
+    try:
+        from core.utils import db, cur
+        cur.execute("UPDATE user_items SET expires_at=? WHERE user_id=? AND item_key=?",
+                    (int(next_reset.timestamp()), user_id, DAILY_GIFT_ITEM_KEY))
+        db.commit()
+    except Exception:
+        pass
+
     item = get_item(user_id, DAILY_GIFT_ITEM_KEY)
-    next_ts = item["expires_at"] if item else (now + DAILY_GIFT_COOLDOWN_SECONDS)
+    next_ts = item["expires_at"] if item else int(next_reset.timestamp())
 
     return {
         "ok": True,

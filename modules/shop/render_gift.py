@@ -528,7 +528,7 @@ def render_daily_gift(
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
-    sub_title = "можно забирать раз в 24 часа" if ok else "вернись после таймера"
+    sub_title = "новый подарок каждый день в 08:00 МСК" if ok else "новый подарок будет в 08:00 МСК"
     _draw_right_head(d, rx1, body_y + 22, rx2, "ЕЖЕДНЕВНЫЙ ПОДАРОК", sub_title)
 
     content_y1 = body_y + 118
@@ -550,7 +550,7 @@ def render_daily_gift(
 
     if ok:
         extra = f" (дубль: {result.get('fallback_from')})" if result.get("fallback_from") else ""
-        hint_text = f"Выпало: {reward_display}{extra}. Следующий подарок — через 24 часа."
+        hint_text = f"Выпало: {reward_display}{extra}. Следующий подарок — завтра в 08:00 МСК."
     else:
         hint_text = "Призы: 10–100 DC или скидка 2%. Крупные призы выпадают реже."
     _draw_hint(img, d, (rx1, hint_y1, rx2, hint_y2), hint_text)
@@ -558,7 +558,7 @@ def render_daily_gift(
     from datetime import datetime as _dt
     now_msk = _dt.now(timezone(timedelta(hours=3)))
     stamp = now_msk.strftime("%d.%m.%Y %H:%M")
-    _draw_footer(d, f"Ежедневный подарок • обновлено {stamp} МСК", "1 / 24ч")
+    _draw_footer(d, f"Ежедневный подарок • обновлено {stamp} МСК", "08:00 МСК")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
