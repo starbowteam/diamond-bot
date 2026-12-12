@@ -393,6 +393,59 @@ async def review_counter_task():
     await bot.wait_until_ready()
     await update_review_counter(silent=False)
 
+_LAST_GIFT_RESET_DATE = None
+
+@tasks.loop(minutes=1)
+async def daily_gift_reset_task():
+    # Daily gift reset+broadcast at 08:00 MSK
+    global _LAST_GIFT_RESET_DATE
+    await bot.wait_until_ready()
+    try:
+        now_msk = datetime.now(MSK)
+        if now_msk.hour != 8 or now_msk.minute != 0:
+            return
+        today = now_msk.date()
+        if _LAST_GIFT_RESET_DATE == today:
+            return
+        _LAST_GIFT_RESET_DATE = today
+
+        from core.utils import CONFIG, GUILD_ID, db, cur
+        from bonus.core import CLUB_ROLE_ID
+
+        cur.execute("DELETE FROM user_items WHERE item_key='daily_gift'")
+        cur.execute("DELETE FROM user_items WHERE item_key='daily_gift_reminder'")
+        db.commit()
+
+        guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or GUILD_ID))
+        if not guild:
+            return
+        role = guild.get_role(CLUB_ROLE_ID)
+        members = [m for m in (role.members if role else guild.members) if not m.bot]
+        ok = 0
+        fail = 0
+        for m in members:
+            try:
+                e1 = disnake.Embed(color=0x676767)
+                e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
+                e2 = disnake.Embed(
+                    title="Ежедневный подарок обновился",
+                    description=(
+                        "> Новый ежедневный подарок уже доступен.\n"
+                        "> Загляни в <#1540018373503483934> и забери его кнопкой **«Подарок»**, чтобы не пропустить."
+                    ),
+                    color=0x676767,
+                )
+                e2.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&")
+                await m.send(embeds=[e1, e2])
+                ok += 1
+            except Exception:
+                fail += 1
+            await asyncio.sleep(0.7)
+        logger.info(f"daily_gift_reset 08:00 MSK: ok={ok} fail={fail}")
+    except Exception as e:
+        logger.exception(f"daily_gift_reset_task: {e}")
+
+
 @tasks.loop(minutes=1)
 async def daily_bonus_task():
     global _LAST_BONUS_DATE
@@ -738,6 +791,8 @@ async def on_ready():
             daily_bonus_task.start()
         if not daily_deal_task.is_running():
             daily_deal_task.start()
+        if not daily_gift_reset_task.is_running():
+            daily_gift_reset_task.start()
         if not salary_advance_task.is_running():
             salary_advance_task.start()
         if not salary_main_task.is_running():
