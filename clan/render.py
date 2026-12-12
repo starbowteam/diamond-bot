@@ -1417,7 +1417,7 @@ def render_clan_top(
 def render_clan_howto(
     user_id: int, balance: int,
 ) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "КАК ЭТО РАБОТАЕТ")
+    img, d = _base_canvas(user_id, "О наградах лиги")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -1429,45 +1429,82 @@ def render_clan_howto(
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
-    _draw_left_panel(
-        img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        balance,
-        extra_blocks=[
-            {"label": "СЕЗОН", "value": "28 дней", "icon": I_CLOCK, "color": GOLD},
-            {"label": "ИТОГ", "value": "28.10 • 20:00 МСК", "icon": I_CALENDAR, "color": BLUE},
-            {"label": "ЛИМИТ В ДЕНЬ", "value": "500 DC", "icon": I_WARN, "color": RED},
-        ],
-    )
+    # Левая панель — что такое копилка (без баланса)
+    _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
+    lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
+    pad = 28
 
+    icon_size = 84
+    ib_x = lx1 + pad
+    ib_y = ly1 + pad
+    _gradient_box(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
+                  GOLD, AMBER_DIM, alpha=42, radius=22)
+    d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
+                        radius=22, outline=GOLD + (200,), width=3)
+    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, GOLD_HI)
+
+    lbl_x = ib_x + icon_size + 20
+    d.text((lbl_x, ib_y + 10), "Копилка клуба", font=_font(14), fill=MUTED)
+    d.text((lbl_x, ib_y + 34), "Общий банк", font=_font(38), fill=TEXT)
+    d.text((lbl_x, ib_y + 78), "клуба", font=_font(22), fill=GOLD)
+
+    sep_y = ib_y + icon_size + 34
+    d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
+
+    info_blocks = [
+        {"label": "Что это", "value": "Общий банк участников клуба", "icon": I_USERS, "color": PURPLE},
+        {"label": "Как растёт", "value": "От активности участников", "icon": I_COINS, "color": GREEN},
+        {"label": "Зачем", "value": "Больше вклад — больше награда", "icon": I_TROPHY, "color": GOLD},
+    ]
+    bb_h = 92
+    bb_gap = 12
+    bottom_y = ly2 - pad - bb_h
+    for i, blk in enumerate(reversed(info_blocks)):
+        by1 = bottom_y - i * (bb_h + bb_gap)
+        by2 = by1 + bb_h
+        bx1 = lx1 + pad
+        bx2 = lx2 - pad
+        base_color = blk.get("color", SILVER)
+        text_color = _lighten(base_color, 0.45)
+        border_color = _lighten(base_color, 0.25)
+        _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
+        d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color + (210,), width=2)
+        icon_cx = bx1 + 38
+        icon_cy = (by1 + by2) // 2
+        _draw_icon_circle(d, icon_cx, icon_cy, 38, base_color, blk["icon"], icon_color=text_color)
+        d.text((bx1 + 76, by1 + 16), blk["label"], font=_font(14), fill=MUTED)
+        d.text((bx1 + 76, by1 + 42), blk["value"], font=_font(20), fill=TEXT)
+
+    # Правая панель — награды
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "КАК РАБОТАЕТ КЛАН",
-                     "вклады • квесты • награды за сезон")
+                     "Награды копилки клуба",
+                     "За вклад в общий банк")
 
     cards = [
         {
-            "icon": I_USERS,
-            "title": "Вступление",
-            "text": "Участник с ролью покупателя получает клан автоматически. Баланс и распределение кланов можно посмотреть в панели.",
-            "color": PURPLE,
-            "bg": PURPLE_BG,
-        },
-        {
-            "icon": I_COINS,
-            "title": "Как пополнять банк",
-            "text": "Покупки, активность, отзывы, бусты, рулетка и квесты дают DC в копилку клана.",
-            "color": GREEN,
-            "bg": GREEN_BG,
+            "icon": I_TROPHY,
+            "title": "Топ-1",
+            "text": "Получает награду с множителем x7.00 от своей доли в копилке клуба.",
+            "color": GOLD,
+            "bg": GOLD_BG,
         },
         {
             "icon": I_TROPHY,
-            "title": "Награды сезона",
-            "text": "Сезон длится 28 дней. Топ-1: x7.00 • Топ-2: x5.00 • Топ-3: x3.00 • остальные: x1.50. Выплата — по итогу сезона.",
-            "color": GOLD,
-            "bg": GOLD_BG,
+            "title": "Топ-2 и Топ-3",
+            "text": "Топ-2 получает x5.00, Топ-3 получает x3.00.",
+            "color": SILVER,
+            "bg": SILVER_BG,
+        },
+        {
+            "icon": I_COINS,
+            "title": "Остальные участники",
+            "text": "Получают награду с множителем x1.50 за вклад в общий банк клуба.",
+            "color": GREEN,
+            "bg": GREEN_BG,
         },
     ]
 
@@ -1501,7 +1538,7 @@ def render_clan_howto(
         for li, line in enumerate(lines):
             d.text((tx, cy + 72 + li * 30), line, font=_font(16), fill=TEXT_SOFT)
 
-    _draw_footer(d, "Diamond Shop  •  Clan League", "как это работает")
+    _draw_footer(d, "Diamond Shop  •  Clan League", "О наградах лиги")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)

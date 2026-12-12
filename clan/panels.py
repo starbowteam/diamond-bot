@@ -325,10 +325,10 @@ class ClanPoolView(View):
         await _send_clan_screen(inter, buf, f"clan_top_{inter.author.id}.png")
 
     @disnake.ui.button(
-        label=f"{P}Как это работает{P}",
+        label=f"{P}О наградах лиги{P}",
         style=ButtonStyle.gray,
         custom_id="clan_pool:howto",
-        emoji=EMOJI_HOWTO
+        emoji="<:gid1:1555654337953267794>"
     )
     async def howto(self, button, inter: disnake.MessageInteraction):
         await on_panel_click_quest_hook(inter.author.id)
