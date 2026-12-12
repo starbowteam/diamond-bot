@@ -552,7 +552,7 @@ def render_daily_gift(
         extra = f" (дубль: {result.get('fallback_from')})" if result.get("fallback_from") else ""
         hint_text = f"Выпало: {reward_display}{extra}. Следующий подарок — через 24 часа."
     else:
-        hint_text = "Призы: 10–100 DC, скидка 2% или Пробный кейс (I). Крупные призы выпадают реже."
+        hint_text = "Призы: 10–100 DC или скидка 2%. Крупные призы выпадают реже."
     _draw_hint(img, d, (rx1, hint_y1, rx2, hint_y2), hint_text)
 
     from datetime import datetime as _dt

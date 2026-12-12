@@ -360,9 +360,8 @@ DAILY_GIFT_COOLDOWN_HOURS = 24
 DAILY_GIFT_COOLDOWN_SECONDS = DAILY_GIFT_COOLDOWN_HOURS * 3600
 
 DAILY_GIFT_POOL = [
-    {"kind": "dc", "weight": 84, "min": 10, "max": 100, "name": "Diamond Coins"},
+    {"kind": "dc", "weight": 90, "min": 10, "max": 100, "name": "Diamond Coins"},
     {"kind": "discount", "weight": 10, "value": "2", "name": "Скидка 2%"},
-    {"kind": "case", "weight": 6, "case_num": 1, "name": "Пробный кейс (I)", "display": "Пробный кейс (I уровень)"},
 ]
 
 def get_daily_gift_status(user_id: int) -> dict:
