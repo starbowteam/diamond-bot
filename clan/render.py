@@ -1451,16 +1451,16 @@ def render_clan_howto(
     sep_y = ib_y + icon_size + 34
     d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
-    intro = "Копилка лиги — это общий банк клуба. Каждый участник усиливает его своей активностью, а награда зависит от места в клубе."
+    intro = "Копилка лиги — это общий банк клуба. Каждый участник усиливает его своей активностью, а в конце сезона банк распределяется по месту в топе клуба."
     iy = sep_y + 22
     for line in _wrap(d, intro, _font(17), lx2 - lx1 - pad * 2, 4):
         d.text((lx1 + pad, iy), line, font=_font(17), fill=TEXT_SOFT)
         iy += 30
 
     info_blocks = [
-        {"label": "Суть копилки", "value": "Общий банк всего клуба", "icon": I_USERS, "color": PURPLE},
-        {"label": "Как растёт", "value": "От активности участников", "icon": I_COINS, "color": GREEN},
-        {"label": "Главное", "value": "Выше место — больше награда", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Суть копилки", "value": "Общий банк всех участников клуба", "icon": I_USERS, "color": PURPLE},
+        {"label": "Откуда растёт", "value": "Активность, квесты и игры клуба", "icon": I_COINS, "color": GREEN},
+        {"label": "Как получить больше", "value": "Больше вклад и выше место в топе", "icon": I_TROPHY, "color": GOLD},
     ]
     bb_h = 92
     bb_gap = 12
@@ -1498,21 +1498,21 @@ def render_clan_howto(
         {
             "icon": I_TROPHY,
             "title": "Топ-1 лиги",
-            "text": "Лидер клуба получает самую большую награду — множитель x7.00 от своей доли в копилке.",
+            "text": "Лидер клуба забирает максимальную награду — x7.00 от своей доли в копилке. Чем больше личный вклад, тем больше итоговая выплата.",
             "color": GOLD,
             "bg": GOLD_BG,
         },
         {
             "icon": I_TROPHY,
             "title": "Топ-2 и Топ-3",
-            "text": "Призовые места тоже получают усиленную награду: Топ-2 — x5.00, Топ-3 — x3.00.",
+            "text": "Призовые места получают усиленные множители: Топ-2 — x5.00, Топ-3 — x3.00. Высокое место в топе клуба заметно увеличивает награду.",
             "color": SILVER,
             "bg": SILVER_BG,
         },
         {
             "icon": I_COINS,
             "title": "Остальные участники клуба",
-            "text": "Каждый участник, внесший вклад в копилку, получает награду с множителем x1.50.",
+            "text": "Каждый участник, который вносил вклад в копилку, получает награду с множителем x1.50. Даже без топ-места вклад в клуб окупается.",
             "color": GREEN,
             "bg": GREEN_BG,
         },
@@ -1544,7 +1544,7 @@ def render_clan_howto(
         tx = ib_x + icon_size + 22
         d.text((tx, cy + 24), card["title"], font=_font(30), fill=TEXT)
 
-        lines = _wrap(d, card["text"], _font(16), rx2 - tx - 28, 3)
+        lines = _wrap(d, card["text"], _font(16), rx2 - tx - 28, 4)
         for li, line in enumerate(lines):
             d.text((tx, cy + 72 + li * 30), line, font=_font(16), fill=TEXT_SOFT)
 
