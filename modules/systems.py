@@ -612,7 +612,7 @@ ACTIONS_DIR = os.path.join(BASE_DIR, "actions")
 DAILY_DEAL_FILE = os.path.join(DATA_DIR, "daily_deal.json")
 ROULETTE_STATS_FILE = os.path.join(DATA_DIR, "roulette_stats.json")
 
-DAILY_DEAL_REFRESH_HOURS = 25
+DAILY_DEAL_REFRESH_HOURS = 24
 DAILY_DEAL_DISCOUNT = 30
 DAILY_DEALS_PER_CYCLE = 5
 
@@ -643,7 +643,13 @@ def generate_random_deal(discount):
         "category_label": catalog[cat_key]["label"],
     }
 
-def _current_deal_slot(): return int(time.time() // (DAILY_DEAL_REFRESH_HOURS * 3600))
+def _current_deal_slot():
+    now = datetime.now(MSK)
+    day = now.date()
+    if now.hour < 6:
+        day = (now - timedelta(days=1)).date()
+    # слот меняется раз в сутки в 06:00 МСК
+    return int(datetime(day.year, day.month, day.day, 6, 0, tzinfo=MSK).timestamp())
 
 def refresh_daily_deal(force=False):
     slot = _current_deal_slot()
