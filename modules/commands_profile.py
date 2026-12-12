@@ -54,24 +54,15 @@ def _btn_labels_total(labels, total=PROFILE_BTN_TOTAL):
     return result
 
 
-def _pad_btn_label(text: str, width: int) -> str:
-    s = f" {text} "
-    if len(s) >= width:
-        return s
-    pad = width - len(s)
-    left = pad // 2
-    right = pad - left
-    return (" " * left) + s + (" " * right)
-
-# одна цифра на все 3 кнопки профиля (ширина каждой)
-PROFILE_BTN_WIDTH = 46
-_L_INV = _pad_btn_label("Инвентарь", PROFILE_BTN_WIDTH)
-_L_ACH = _pad_btn_label("Достижения", PROFILE_BTN_WIDTH)
-_L_CLAN = _pad_btn_label("Клан", PROFILE_BTN_WIDTH)
+# одна общая длина для всех 3 кнопки профиля
+PROFILE_BTN_TOTAL = 46
+_L_INV, _L_ACH, _L_CLAN = _btn_labels_total([
+    "Инвентарь",
+    "Достижения",
+    "Клан",
+], total=PROFILE_BTN_TOTAL)
 
 
-# ============================================================
-# ЭМОДЗИ
 # ============================================================
 EMOJI_INV     = PartialEmoji(name="prize", id=1539657202170859561)
 EMOJI_CLAN    = PartialEmoji(name="banks", id=1556311895106003075)
@@ -231,7 +222,10 @@ class ProfileCardView(View):
 
         try:
             from modules.shop.render_profile import render_profile_clan
-            from clan.core import get_user_clan, get_user_contribution, get_clan_top, get_current_cycle
+            from clan.core import (
+                get_user_clan, get_user_contribution, get_clan_top,
+                get_current_cycle, get_clan_members_count, get_season_title,
+            )
             balance = 0
             try:
                 from modules.dc import get_user_balance
@@ -242,7 +236,18 @@ class ProfileCardView(View):
             clan = get_user_clan(inter.author.id)
             contrib = 0
             rank = None
-            top = []
+            members_count = 0
+            season_title = ""
+            avatar_bytes = None
+            try:
+                avatar_bytes = await inter.author.display_avatar.replace(size=256, format="png").read()
+            except Exception:
+                avatar_bytes = None
+
+            cycle = get_current_cycle()
+            if cycle:
+                season_title = get_season_title(cycle.get("number", 0))
+
             if clan:
                 contrib = get_user_contribution(inter.author.id) or 0
                 top = get_clan_top(clan["id"]) or []
@@ -250,15 +255,21 @@ class ProfileCardView(View):
                     if int(row.get("user_id", 0)) == inter.author.id:
                         rank = i
                         break
+                try:
+                    members_count = get_clan_members_count(clan["id"])
+                except Exception:
+                    members_count = len(top)
 
             buf = await asyncio.to_thread(
                 render_profile_clan,
                 inter.author.id,
-                balance,
+                inter.author.display_name,
+                avatar_bytes,
                 clan,
                 contrib,
                 rank,
-                len(top),
+                members_count,
+                season_title,
             )
             fname = f"clan_{inter.author.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
             await _send_ephemeral_file(inter, buf, fname)
