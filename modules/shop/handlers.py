@@ -636,13 +636,36 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
                 "weight": max(weight, 0.01),
             })
 
+    # DC prizes (fixed limits per box price)
+    dc_ranges = {
+        100: (30, 150),
+        200: (80, 300),
+        400: (150, 600),
+        500: (200, 800),
+        800: (300, 1200),
+        1000: (400, 1500),
+    }
+    dc_min, dc_max = dc_ranges.get(int(price_paid), (max(10, int(price_paid * 0.3)), max(20, int(price_paid * 1.5))))
+    # a few DC outcomes so amount feels varied but within limits
+    for _ in range(4):
+        amount = random.randint(dc_min, dc_max)
+        candidates.append({
+            "cat_key": "dc",
+            "item_key": f"dc_{amount}",
+            "item": {"name": f"{amount} DC", "price": amount, "description": "Diamond Coins"},
+            "name": f"{amount} DC",
+            "price": amount,
+            "weight": 1.15,
+            "dc_amount": amount,
+        })
+
     if not candidates:
         refund = max(10, int(price_paid * 0.5))
-        await add_dc(user_id, refund, "Лутбокс: компенсация (нет доступных призов)", notify=False, log=False)
+        await add_dc(user_id, refund, "Лутбокс: компенсация", notify=False, log=False)
         return {
             "display_name": f"Компенсация {refund} DC",
             "result_cat": "mystery",
-            "result_item": {"name": f"Компенсация {refund} DC", "price": refund, "description": "Нет доступных новых призов"},
+            "result_item": {"name": f"Компенсация {refund} DC", "price": refund, "description": "Компенсация"},
             "auto_role_given": False,
             "added_to_inventory": False,
             "compensation": refund,
@@ -665,7 +688,13 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
     auto_role_given = False
     added_to_inventory = False
 
-    if cat_key.startswith("roles") and item.get("role_id"):
+    if cat_key == "dc":
+        dc_amount = int(chosen.get("dc_amount") or item.get("price") or 0)
+        await add_dc(user_id, dc_amount, "Лутбокс: выигрыш DC", notify=False, log=False, to_clan_pool=True)
+        name = f"{dc_amount} DC"
+        item = {"name": name, "price": dc_amount, "description": "Diamond Coins"}
+        added_to_inventory = False
+    elif cat_key.startswith("roles") and item.get("role_id"):
         try:
             guild = getattr(member, "guild", None)
             role = guild.get_role(int(item["role_id"])) if guild else None
