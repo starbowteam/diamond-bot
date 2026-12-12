@@ -204,38 +204,43 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             await inter.response.defer(ephemeral=True)
             try:
                 from core.utils import db, cur
+                from bonus.core import CLUB_ROLE_ID
                 cur.execute("DELETE FROM user_items WHERE item_key='daily_gift'")
                 cur.execute("DELETE FROM user_items WHERE item_key='daily_gift_reminder'")
                 db.commit()
             except Exception as e:
                 return await inter.edit_original_response(content=f"❌ Ошибка сброса: {str(e)[:180]}")
-            guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
-            if not guild:
-                return await inter.edit_original_response(content="❌ Сервер не найден.")
-            role = guild.get_role(CLUB_ROLE_ID)
-            members = [m for m in (role.members if role else guild.members) if not m.bot]
-            ok = 0
-            fail = 0
-            for m in members:
-                try:
-                    e1 = disnake.Embed(color=676767)
-                    e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
-                    e2 = disnake.Embed(
-                        title="Ежедневный подарок обновился",
-                        description=(
-                            "> Новый ежедневный подарок уже доступен.\n"
-                            "> Загляни в <#1540018373503483934> и забери его кнопкой **«Подарок»**, чтобы не пропустить."
-                        ),
-                        color=676767,
-                    )
-                    e2.set_image(url=IMG_STRIPE)
-                    await m.send(embeds=[e1, e2])
-                    ok += 1
-                except Exception:
-                    fail += 1
-                await asyncio.sleep(0.7)
-            logger.info(f"reset_daily_gift all: ok={ok} fail={fail} by={inter.author.id}")
-            return await inter.edit_original_response(content=f"✅ Ежедневный подарок сброшен для всех. Рассылка: успешно {ok}, ошибок {fail}.")
+            try:
+                guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
+                if not guild:
+                    return await inter.edit_original_response(content="❌ Сервер не найден.")
+                role = guild.get_role(CLUB_ROLE_ID)
+                members = [m for m in (role.members if role else guild.members) if not m.bot]
+                ok = 0
+                fail = 0
+                for m in members:
+                    try:
+                        e1 = disnake.Embed(color=676767)
+                        e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
+                        e2 = disnake.Embed(
+                            title="Ежедневный подарок обновился",
+                            description=(
+                                "> Новый ежедневный подарок уже доступен.\n"
+                                "> Загляни в <#1540018373503483934> и забери его кнопкой **«Подарок»**, чтобы не пропустить."
+                            ),
+                            color=676767,
+                        )
+                        e2.set_image(url=IMG_STRIPE)
+                        await m.send(embeds=[e1, e2])
+                        ok += 1
+                    except Exception:
+                        fail += 1
+                    await asyncio.sleep(0.7)
+                logger.info(f"reset_daily_gift all: ok={ok} fail={fail} by={inter.author.id}")
+                return await inter.edit_original_response(content=f"✅ Ежедневный подарок сброшен для всех. Рассылка: успешно {ok}, ошибок {fail}.")
+            except Exception as e:
+                logger.exception(f"reset_daily_gift broadcast: {e}")
+                return await inter.edit_original_response(content=f"⚠️ Подарок сброшен, но рассылка упала: {str(e)[:180]}")
 
         if value == "reset_lootbox_limit":
             await inter.response.defer(ephemeral=True)
