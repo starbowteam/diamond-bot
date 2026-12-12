@@ -345,31 +345,13 @@ class ClanSeasonView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=f"{P}Вклады{P}",
+        label=f"{P}Аркада{P}",
         style=ButtonStyle.gray,
         custom_id="clan_season:deposits",
-        emoji=EMOJI_DEPOSITS
+        emoji=EMOJI_SLOTS
     )
     async def deposits(self, button, inter: disnake.MessageInteraction):
-        await on_panel_click_quest_hook(inter.author.id)
-        balance = await _get_balance(inter.author.id)
-
-        clans_data = []
-        for c in get_all_clans():
-            bank = get_clan_bank(c["id"])
-            members = get_clan_members_count(c["id"])
-            top = get_clan_top(c["id"], limit=1)
-            leader_id = top[0]["user_id"] if top else None
-            leader = f"@{_guild_name(inter, leader_id)}" if leader_id else "—"
-            clans_data.append({"clan": c, "bank": bank, "members": members, "leader": leader})
-
-        try:
-            buf = render_clan_deposits(inter.author.id, balance, clans_data)
-        except Exception as e:
-            logger.exception(f"render_clan_deposits: {e}")
-            return await inter.response.send_message(f"❌ Ошибка рендера: `{str(e)[:200]}`", ephemeral=True)
-
-        await _send_clan_screen(inter, buf, f"clan_dep_{inter.author.id}.png")
+        await _send_arcade(inter)
 
     @disnake.ui.button(
         label=f"{P}Испытания{P}",
@@ -426,6 +408,31 @@ class ClanSeasonView(View):
 
         await _send_clan_screen(inter, buf, f"clan_pool_{inter.author.id}.png")
 
+
+async def _send_arcade(inter: disnake.MessageInteraction):
+    await on_panel_click_quest_hook(inter.author.id)
+    e1 = disnake.Embed(color=6776679)
+    e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581162802230329446/image.png?ex=6b1e1c1c&is=6b1cca9c&hm=e156132265fb064f23346ee1d333048a995caf356037dfa96ee360dec05dafd8&")
+    e2 = disnake.Embed(
+        title="Аркада",
+        description="> Выбери игру, чтобы сыграть.\n> Все выигрыши — 100% суммы в копилку клана.",
+        color=6776679
+    )
+    e2.set_image(url=IMG_STRIPE)
+    view = View(timeout=300)
+    select = Select(
+        placeholder="В какую игру хочешь сыграть?",
+        options=[
+            SelectOption(label="Рулетка", description="Ставь Diamond Coins на удачу!", emoji=EMOJI_ROULETTE, value="roulette"),
+            SelectOption(label="Блэкджек", description="21 очко - классика казино!", emoji=EMOJI_BLACKJACK, value="blackjack"),
+            SelectOption(label="Монетка", description="Орел или решка? Угадай!", emoji=EMOJI_COINFLIP, value="coinflip"),
+        ],
+        custom_id="clan_games_select"
+    )
+    select.callback = _clan_games_select_callback
+    view.add_item(select)
+    await inter.response.send_message(embeds=[e1, e2], view=view, ephemeral=True)
+
 class ClanGamesView(View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -437,34 +444,7 @@ class ClanGamesView(View):
         emoji=EMOJI_SLOTS
     )
     async def slots(self, button, inter: disnake.MessageInteraction):
-        await on_panel_click_quest_hook(inter.author.id)
-
-        e1 = disnake.Embed(color=6776679)
-        e1.set_image(url=IMG_SLOTS_TOP)
-
-        e2 = disnake.Embed(
-            title="Игровые автоматы",
-            description=(
-                "> Выбери игру, чтобы сыграть.\n"
-                "> Все выигрыши — 100% суммы в копилку клана."
-            ),
-            color=6776679
-        )
-        e2.set_image(url=IMG_STRIPE)
-
-        view = View(timeout=300)
-        select = Select(
-            placeholder="В какую игру хочешь сыграть?",
-            options=[
-                SelectOption(label="Рулетка", description="Поставь Diamond Coins на удачу!", emoji=EMOJI_ROULETTE, value="roulette"),
-                SelectOption(label="Блэкджек", description="21 очко — классика казино!", emoji=EMOJI_BLACKJACK, value="blackjack"),
-                SelectOption(label="Монетка", description="Орёл или решка? Быстрая игра!", emoji=EMOJI_COINFLIP, value="coinflip"),
-            ],
-            custom_id="clan_games_select"
-        )
-        select.callback = _clan_games_select_callback
-        view.add_item(select)
-        await inter.response.send_message(embeds=[e1, e2], view=view, ephemeral=True)
+        await _send_arcade(inter)
 
 async def _clan_games_select_callback(inter: disnake.MessageInteraction):
     value = inter.data.values[0]
