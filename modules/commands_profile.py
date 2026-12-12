@@ -30,6 +30,9 @@ IMG_ROLES_TOP = "https://cdn.discordapp.com/attachments/1527006158282555412/1551
 # Суммарная длина подписей 3 кнопок профиля = 19 символов
 PROFILE_BTN_TOTAL = 35
 
+# Суммарная длина подписей 3 кнопок панели профиля (Профиль / Чужой профиль / Подарок)
+PROFILE_PANEL_BTN_TOTAL = 35
+
 # ============================================================
 # ХЕЛПЕР ПОДПИСЕЙ
 # ============================================================
@@ -633,12 +636,18 @@ class OtherProfileModal(Modal):
 # ============================================================
 # ������ �������
 # ============================================================
+_P_PROFILE, _P_OTHER, _P_GIFT = _btn_labels_total(
+    ["Профиль", "Чужой профиль", "Подарок"],
+    total=PROFILE_PANEL_BTN_TOTAL,
+)
+
+
 class ProfilePanelView(View):
     def __init__(self):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=" Профиль ",
+        label=_P_PROFILE,
         style=ButtonStyle.gray,
         custom_id="profile_panel:profile",
         emoji="<:svoii:1581178334883356784>",
@@ -648,7 +657,7 @@ class ProfilePanelView(View):
         await show_profile_card(inter, inter.author, show_view=True)
 
     @disnake.ui.button(
-        label=" Чужой профиль ",
+        label=_P_OTHER,
         style=ButtonStyle.gray,
         custom_id="profile_panel:other_profile",
         emoji="<:chyyhak:1581178272862175252>",
@@ -658,7 +667,7 @@ class ProfilePanelView(View):
         await inter.response.send_modal(OtherProfileModal())
 
     @disnake.ui.button(
-        label=" Подарок ",
+        label=_P_GIFT,
         style=ButtonStyle.gray,
         custom_id="profile_panel:daily_gift",
         emoji="<:gid1:1555654337953267794>",
