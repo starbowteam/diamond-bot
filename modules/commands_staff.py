@@ -719,7 +719,7 @@ class TarologySelect(disnake.ui.StringSelect):
                 file = disnake.File(buf, filename=f"tarot_promo_{inter.author.id}.png")
                 embed = disnake.Embed(color=6776679)
                 embed.set_image(url=f"attachment://{file.filename}")
-                await inter.edit_original_response(embed=embed, file=file)
+                await inter.followup.send(embed=embed, file=file, ephemeral=True)
             except Exception as e:
                 logger.warning(f"tarology promo render: {e}")
                 embed = disnake.Embed(
@@ -732,7 +732,11 @@ class TarologySelect(disnake.ui.StringSelect):
                     color=6776679
                 )
                 embed.set_image(url=IMG_STRIPE)
-                await inter.edit_original_response(embed=embed)
+                await inter.followup.send(embed=embed, ephemeral=True)
+            try:
+                await inter.delete_original_response()
+            except Exception:
+                pass
 
 class TarologyView(disnake.ui.View):
     def __init__(self):
