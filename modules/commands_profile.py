@@ -64,7 +64,7 @@ def _pad_btn_label(text: str, width: int) -> str:
     return (" " * left) + s + (" " * right)
 
 # одна цифра на все 3 кнопки профиля (ширина каждой)
-PROFILE_BTN_WIDTH = 29
+PROFILE_BTN_WIDTH = 46
 _L_INV = _pad_btn_label("Инвентарь", PROFILE_BTN_WIDTH)
 _L_ACH = _pad_btn_label("Достижения", PROFILE_BTN_WIDTH)
 _L_CLAN = _pad_btn_label("Клан", PROFILE_BTN_WIDTH)
@@ -171,7 +171,7 @@ class ProfileCardView(View):
 
         purchases = await get_user_purchases(inter.author.id, only_unused=False)
         # Показываем все покупки (включая скидки/one-time), чтобы было видно куплено/использовано
-        filtered = list(purchases)
+        filtered = [p for p in purchases if not p.get('used')]
 
         try:
             from modules.dc import get_user_balance

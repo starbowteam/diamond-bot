@@ -207,6 +207,13 @@ def _alpha_fill(base, box, color, alpha=30, radius=0):
     base.paste(layer, (x1, y1), layer)
 
 
+def _lighten(c, a=0.4):
+    a = max(0, min(1, a))
+    return (min(int(c[0] + (255 - c[0]) * a), 255),
+            min(int(c[1] + (255 - c[1]) * a), 255),
+            min(int(c[2] + (255 - c[2]) * a), 255))
+
+
 def _gradient_box(base, box, c1, c2, alpha=30, radius=0, horizontal=True):
     x1, y1, x2, y2 = box
     w, h = x2 - x1, y2 - y1
