@@ -738,8 +738,6 @@ async def on_ready():
             daily_bonus_task.start()
         if not daily_deal_task.is_running():
             daily_deal_task.start()
-        if not daily_gift_reminder_task.is_running():
-            daily_gift_reminder_task.start()
         if not salary_advance_task.is_running():
             salary_advance_task.start()
         if not salary_main_task.is_running():

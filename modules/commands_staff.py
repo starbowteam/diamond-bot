@@ -204,6 +204,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             await inter.response.defer(ephemeral=True)
             try:
                 cur.execute("DELETE FROM active_items WHERE item_key='daily_gift'")
+                cur.execute("DELETE FROM active_items WHERE item_key='daily_gift_reminder'")
                 db.commit()
             except Exception as e:
                 return await inter.edit_original_response(content=f"❌ Ошибка сброса: {str(e)[:180]}")
@@ -216,17 +217,18 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             fail = 0
             for m in members:
                 try:
-                    embed = disnake.Embed(
-                        title="🎁 Новый ежедневный подарок!",
+                    e1 = disnake.Embed(color=676767)
+                    e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
+                    e2 = disnake.Embed(
+                        title="Ежедневный подарок обновился",
                         description=(
-                            "Твой **ежедневный подарок** снова доступен.\n\n"
-                            "Забери его в профиле, чтобы не пропустить:\n"
-                            "<#1540018373503483934> → кнопка **«Подарок»**"
+                            "> Появился новый ежедневный подарок — забери его, пока не забыл.\n\n"
+                            "> Открывай <#1540018373503483934> и нажимай кнопку **«Подарок»**."
                         ),
-                        color=6776679,
+                        color=676767,
                     )
-                    embed.set_image(url=IMG_STRIPE)
-                    await m.send(embed=embed)
+                    e2.set_image(url=IMG_STRIPE)
+                    await m.send(embeds=[e1, e2])
                     ok += 1
                 except Exception:
                     fail += 1
