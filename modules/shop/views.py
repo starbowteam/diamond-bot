@@ -148,19 +148,18 @@ class UniversalShopSelect(Select):
                 ephemeral=True,
             )
         elif val == "custom_order":
-            e1 = disnake.Embed(color=6776679)
-            e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581327792031662120/image.png?ex=6b1eb5c5&is=6b1d6445&hm=9ff946223696a5ef1f1b701eaf5aef78456165e8850b9ad6e4affdf5b7c90641&")
-            e2 = disnake.Embed(
-                title="Нет нужного товара в каталоге?",
-                description=(
-                    "> Каталог — это витрина с популярными позициями.\n"
-                    "> В Diamond Shop можно оформить **любой товар или услугу** под запрос.\n\n"
-                    "> Открой тикет и напиши, что нужно: <#1462136361711829053>"
-                ),
-                color=6776679,
-            )
-            e2.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&")
-            await inter.response.send_message(embeds=[e1, e2], ephemeral=True)
+            from core.utils import load_json
+            import os
+            data = load_json(os.path.join("catalog", "menu_custom_order.json"), {})
+            embeds = []
+            for e in data.get("embeds", []):
+                try:
+                    embeds.append(disnake.Embed.from_dict(e))
+                except Exception:
+                    pass
+            if not embeds:
+                embeds = [disnake.Embed(title="Нет нужного товара в каталоге?", description="> Открой тикет: <#1462136361711829053>", color=6776679)]
+            await inter.response.send_message(embeds=embeds, ephemeral=True)
 
 class ShopUniversalView(View):
     def __init__(self, state: str, ctx: dict = None):
