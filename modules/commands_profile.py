@@ -263,6 +263,7 @@ class ProfileCardView(View):
             # estimate possible payout
             try:
                 if cycle:
+                    from core.utils import cur
                     cycle_id = cycle["id"]
                     bank = get_clan_bank(clan["id"], cycle_id)
                     rows = cur.execute(
