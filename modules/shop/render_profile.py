@@ -462,7 +462,7 @@ def render_inventory(user_id: int, balance: int, total_spent: int,
 
     avail_top = 130
     avail_bottom = CANVAS_H - M - PAD_Y - 40
-    body_h = 640
+    body_h = 660
     body_y = avail_top + max(0, (avail_bottom - avail_top - body_h) // 2)
 
     panel_x1 = PAD_X
@@ -1069,18 +1069,20 @@ def render_profile_clan(user_id: int, username: str, avatar_bytes: bytes | None,
             d.text((rx1 + 18, yy), line, font=_font(20), fill=TEXT)
             yy += 28
 
-        grid_y = content_y + desc_h + 12
-        card_gap = 10
+        grid_y = content_y + desc_h + 10
+        card_gap = 8
         cols = 2
         card_w = (rx2 - rx1 - card_gap) // cols
-        card_h = 108
+        card_h = 96
         info_cards = [
-            {"label": "Сезон", "value": season_title or "Текущий сезон", "hint": "4 недели. В конце сезона — выплаты.", "icon": I_CROWN, "color": GOLD},
+            {"label": "Сезон", "value": season_title or "Текущий сезон", "hint": "4 недели. Итоги и награды — в конце сезона.", "icon": I_CROWN, "color": GOLD},
             {"label": "Награда сезона", "value": "Доля клановой копилки", "hint": "Зависит от места клана и твоего вклада.", "icon": I_GIFT, "color": GREEN},
-            {"label": "Бонусы топ-3", "value": "+7%  +5%  +3%", "hint": "Бонус к выплате для топ-1 / топ-2 / топ-3.", "icon": I_TROPHY, "color": SILVER},
-            {"label": "Твой возможный бонус", "value": possible_bonus or "x1.5", "hint": "Текущий множитель по твоей позиции.", "icon": I_BOLT, "color": BLUE},
-            {"label": "Возможная выплата", "value": (f"{possible_payout} DC" if possible_payout > 0 else "Пока нет"), "hint": "Предварительно по текущей копилке и вкладам.", "icon": I_COINS, "color": GOLD},
-            {"label": "Как участвовать", "value": "Вкладывай в копилку", "hint": "Выбери клан и делай вклады через панель клана.", "icon": I_USER, "color": PURPLE},
+            {"label": "Твой возможный бонус", "value": possible_bonus or "x1.5", "hint": "Текущий множитель по твоей позиции в клане.", "icon": I_BOLT, "color": BLUE},
+            {"label": "Возможная выплата", "value": (f"{possible_payout} DC" if possible_payout > 0 else "Пока нет"), "hint": "Предварительный расчёт по текущим вкладам.", "icon": I_COINS, "color": GOLD},
+            {"label": "Бонусы топ-3", "value": "+7%  +5%  +3%", "hint": "Топ-1/2/3 по вкладу получают бонус к выплате.", "icon": I_TROPHY, "color": SILVER},
+            {"label": "Правила лиги", "value": "Вклад от 50 DC", "hint": "Для выплаты нужен мин. вклад. Не выходи до конца сезона.", "icon": I_INFO, "color": RED},
+            {"label": "Аркада клана", "value": "Игры и ставки", "hint": "Рулетка, блэкджек, монетка — в панели клана.", "icon": I_DICE, "color": PURPLE},
+            {"label": "Цель на сезон", "value": "Держи топ и вклад", "hint": "Цель: попасть в топ-3 и пополнять копилку регулярно.", "icon": I_CHART, "color": GREEN},
         ]
         for idx, card in enumerate(info_cards):
             r = idx // cols
@@ -1092,32 +1094,24 @@ def render_profile_clan(user_id: int, username: str, avatar_bytes: bytes | None,
             color = card["color"]
             _alpha_fill(img, (x1, y1, x2, y2), color, alpha=12, radius=14)
             d.rounded_rectangle((x1, y1, x2, y2), radius=14, outline=_lighten(color, 0.16) + (130,), width=2)
-            ibx = x1 + 16
-            iby = y1 + 16
-            isz = 40
+            ibx = x1 + 14
+            iby = y1 + 14
+            isz = 36
             _alpha_fill(img, (ibx, iby, ibx+isz, iby+isz), color, alpha=28, radius=10)
             d.rounded_rectangle((ibx, iby, ibx+isz, iby+isz), radius=10, outline=color + (120,), width=1)
-            _draw_icon(d, ibx + isz//2, iby + isz//2 + 1, card["icon"], 18, _lighten(color, 0.35))
-            tx = ibx + isz + 14
-            d.text((tx, y1 + 14), card["label"].upper(), font=_font(11), fill=MUTED)
+            _draw_icon(d, ibx + isz//2, iby + isz//2 + 1, card["icon"], 16, _lighten(color, 0.35))
+            tx = ibx + isz + 12
+            d.text((tx, y1 + 12), card["label"].upper(), font=_font(10), fill=MUTED)
             val = card["value"]
-            vf = _font(21)
-            while _tw(d, val, vf) > (x2 - tx - 14) and vf.size > 14:
+            vf = _font(19)
+            while _tw(d, val, vf) > (x2 - tx - 12) and vf.size > 13:
                 vf = _font(vf.size - 1)
-            d.text((tx, y1 + 32), val, font=vf, fill=TEXT)
-            hint_lines = _wrap(d, card["hint"], _font(12), x2 - tx - 14, 2)
-            hy = y1 + 66
+            d.text((tx, y1 + 28), val, font=vf, fill=TEXT)
+            hint_lines = _wrap(d, card["hint"], _font(11), x2 - tx - 12, 2)
+            hy = y1 + 58
             for line in hint_lines:
-                d.text((tx, hy), line, font=_font(12), fill=TEXT_SOFT)
-                hy += 18
-
-        note_y = grid_y + 3 * card_h + card_gap * 2 + 8
-        NOTE_H = 33
-        note_h = NOTE_H
-        if note_y + note_h <= body_y + body_h - 18:
-            d.rounded_rectangle((rx1, note_y, rx2, note_y + note_h), radius=10, outline=STACK_BRD + (255,), width=1)
-            note = "Выплата наград — в конце сезона. Итог зависит от места клана и твоего вклада."
-            d.text((rx1 + 14, note_y + (note_h - 14)//2), _ellipsis(d, note, _font(13), rx2 - rx1 - 28), font=_font(13), fill=MUTED)
+                d.text((tx, hy), line, font=_font(11), fill=TEXT_SOFT)
+                hy += 16
 
     footer = "Diamond Shop  •  Clan League"
     _draw_footer(d, footer, season_title or "Клан")
