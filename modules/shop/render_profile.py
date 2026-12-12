@@ -946,7 +946,8 @@ def render_about_coin(user_id: int, balance: int, total_spent: int) -> io.BytesI
 
 def render_profile_clan(user_id: int, username: str, avatar_bytes: bytes | None,
                         clan: dict | None, contribution: int, rank: int | None,
-                        members_count: int, season_title: str = "") -> io.BytesIO:
+                        members_count: int, season_title: str = "",
+                        possible_payout: int = 0, possible_bonus: str = "x1.50") -> io.BytesIO:
     img, d = _base_canvas(user_id, "Клан")
 
     body_y = 130
@@ -955,148 +956,129 @@ def render_profile_clan(user_id: int, username: str, avatar_bytes: bytes | None,
     panel_x1 = PAD_X
     panel_x2 = CANVAS_W - M - PAD_X
 
-    left_w = 430
-    gap = 26
+    left_w = 420
+    gap = 20
     left_x1 = panel_x1
     left_x2 = left_x1 + left_w
     right_x1 = left_x2 + gap
     right_x2 = panel_x2
 
-    # panels
     _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=18)
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=18)
 
-    # LEFT: avatar + person + clan summary
-    lx1 = left_x1 + 24
-    lx2 = left_x2 - 24
-    _draw_right_head(d, lx1, body_y + 20, lx2, "Профиль", "клановая лига")
+    # LEFT
+    lx1 = left_x1 + 22
+    lx2 = left_x2 - 22
+    _draw_right_head(d, lx1, body_y + 18, lx2, "Профиль", "клановая лига")
 
-    # avatar
-    av_size = 170
+    av_size = 150
     av_x = left_x1 + (left_w - av_size) // 2
-    av_y = body_y + 105
+    av_y = body_y + 96
     av_box = (av_x, av_y, av_x + av_size, av_y + av_size)
-    # glow/border
-    _alpha_fill(img, (av_x-6, av_y-6, av_x+av_size+6, av_y+av_size+6), SILVER, alpha=18, radius=30)
-    d.rounded_rectangle((av_x-4, av_y-4, av_x+av_size+4, av_y+av_size+4), radius=28, outline=SILVER + (120,), width=2)
+    d.rounded_rectangle((av_x-3, av_y-3, av_x+av_size+3, av_y+av_size+3), radius=26, outline=SILVER + (110,), width=2)
     avatar_drawn = False
     if avatar_bytes:
         try:
             av = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA").resize((av_size, av_size), Image.LANCZOS)
             mask = Image.new("L", (av_size, av_size), 0)
-            ImageDraw.Draw(mask).rounded_rectangle((0, 0, av_size, av_size), radius=24, fill=255)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, av_size, av_size), radius=22, fill=255)
             img.paste(av, (av_x, av_y), mask)
             avatar_drawn = True
         except Exception:
             avatar_drawn = False
     if not avatar_drawn:
-        _alpha_fill(img, av_box, SILVER, alpha=28, radius=24)
-        _draw_icon(d, av_x + av_size//2, av_y + av_size//2 + 2, I_USER, 64, SILVER_HI)
+        _alpha_fill(img, av_box, SILVER, alpha=20, radius=22)
+        _draw_icon(d, av_x + av_size//2, av_y + av_size//2 + 2, I_USER, 56, SILVER_HI)
 
-    # name
     name = (username or "Пользователь").strip()
-    name_font = _font(28)
-    while _tw(d, name, name_font) > (left_w - 56) and name_font.size > 18:
+    name_font = _font(26)
+    while _tw(d, name, name_font) > (left_w - 48) and name_font.size > 16:
         name_font = _font(name_font.size - 2)
     nw = _tw(d, name, name_font)
-    d.text((left_x1 + (left_w - nw)//2, av_y + av_size + 20), name, font=name_font, fill=TEXT)
+    d.text((left_x1 + (left_w - nw)//2, av_y + av_size + 16), name, font=name_font, fill=TEXT)
     uid_text = f"ID: {user_id}"
-    uw = _tw(d, uid_text, _font(14))
-    d.text((left_x1 + (left_w - uw)//2, av_y + av_size + 58), uid_text, font=_font(14), fill=MUTED)
+    uw = _tw(d, uid_text, _font(13))
+    d.text((left_x1 + (left_w - uw)//2, av_y + av_size + 48), uid_text, font=_font(13), fill=MUTED)
 
-    # clan badge block
-    badge_y = av_y + av_size + 100
-    badge_h = 86
+    # clan summary
     clan_name = str(clan.get("name", "Без клана")) if clan else "Не в клане"
-    clan_emoji = str(clan.get("emoji", "•")) if clan else "—"
     clan_color = tuple(int((int(clan.get("color", 0xC6D0E0)) >> (8*i)) & 255) for i in (2,1,0)) if clan else SILVER_DIM
-    _alpha_fill(img, (lx1, badge_y, lx2, badge_y + badge_h), clan_color, alpha=24, radius=16)
-    d.rounded_rectangle((lx1, badge_y, lx2, badge_y + badge_h), radius=16, outline=_lighten(clan_color, 0.15) + (170,), width=2)
-    d.rounded_rectangle((lx1, badge_y, lx1+6, badge_y + badge_h), radius=3, fill=clan_color + (255,))
-    d.text((lx1 + 22, badge_y + 14), "ТВОЙ КЛАН", font=_font(13), fill=MUTED)
-    cn_font = _font(26)
-    cn_text = clan_name
-    while _tw(d, cn_text, cn_font) > (lx2 - lx1 - 44) and cn_font.size > 16:
+    badge_y = av_y + av_size + 84
+    badge_h = 74
+    _alpha_fill(img, (lx1, badge_y, lx2, badge_y + badge_h), clan_color, alpha=16, radius=14)
+    d.rounded_rectangle((lx1, badge_y, lx2, badge_y + badge_h), radius=14, outline=_lighten(clan_color, 0.15) + (150,), width=2)
+    d.text((lx1 + 18, badge_y + 12), "ТВОЙ КЛАН", font=_font(12), fill=MUTED)
+    cn_font = _font(24)
+    while _tw(d, clan_name, cn_font) > (lx2 - lx1 - 36) and cn_font.size > 15:
         cn_font = _font(cn_font.size - 2)
-    d.text((lx1 + 22, badge_y + 38), cn_text, font=cn_font, fill=TEXT)
+    d.text((lx1 + 18, badge_y + 34), clan_name, font=cn_font, fill=TEXT)
 
-    # mini stats
-    stat_y = badge_y + badge_h + 18
-    stat_h = 78
-    stat_gap = 12
+    # compact stats
+    stat_y = badge_y + badge_h + 12
+    stat_h = 68
+    stat_gap = 10
     stat_w = (lx2 - lx1 - stat_gap) // 2
     stats = [
         ("Позиция", f"#{rank}" if rank else "—", I_TROPHY, GOLD),
         ("Участников", str(members_count) if clan else "—", I_CHART, BLUE),
+        ("Бонус", possible_bonus or "x1.5", I_BOLT, GREEN),
+        ("Выплата", f"{possible_payout} DC" if possible_payout > 0 else "—", I_GIFT, SILVER),
     ]
     for i, (label, value, icon, color) in enumerate(stats):
-        sx1 = lx1 + i * (stat_w + stat_gap)
+        r = i // 2
+        c = i % 2
+        sx1 = lx1 + c * (stat_w + stat_gap)
+        sy1 = stat_y + r * (stat_h + stat_gap)
         sx2 = sx1 + stat_w
-        _alpha_fill(img, (sx1, stat_y, sx2, stat_y + stat_h), color, alpha=18, radius=14)
-        d.rounded_rectangle((sx1, stat_y, sx2, stat_y + stat_h), radius=14, outline=_lighten(color, 0.2) + (150,), width=2)
-        _draw_icon(d, sx1 + 24, stat_y + 39, icon, 20, _lighten(color, 0.35))
-        d.text((sx1 + 52, stat_y + 14), label.upper(), font=_font(12), fill=MUTED)
-        d.text((sx1 + 52, stat_y + 36), value, font=_font(24), fill=TEXT)
+        sy2 = sy1 + stat_h
+        _alpha_fill(img, (sx1, sy1, sx2, sy2), color, alpha=14, radius=12)
+        d.rounded_rectangle((sx1, sy1, sx2, sy2), radius=12, outline=_lighten(color, 0.18) + (130,), width=2)
+        _draw_icon(d, sx1 + 20, sy1 + 34, icon, 18, _lighten(color, 0.35))
+        d.text((sx1 + 44, sy1 + 12), label.upper(), font=_font(11), fill=MUTED)
+        vf = _font(22)
+        while _tw(d, value, vf) > (sx2 - sx1 - 54) and vf.size > 14:
+            vf = _font(vf.size - 1)
+        d.text((sx1 + 44, sy1 + 32), value, font=vf, fill=TEXT)
 
-    # status
-    status_y = stat_y + stat_h + 18
-    status_h = body_y + body_h - 24 - status_y
-    if status_h > 60:
-        _alpha_fill(img, (lx1, status_y, lx2, status_y + status_h), GREEN if clan else SILVER, alpha=14, radius=14)
-        d.rounded_rectangle((lx1, status_y, lx2, status_y + status_h), radius=14, outline=STACK_BRD + (255,), width=2)
-        d.text((lx1 + 18, status_y + 14), "СТАТУС", font=_font(13), fill=MUTED)
-        if clan:
-            st = "В лиге • вклад засчитан" if (contribution or 0) > 0 else "В лиге • вклад ещё не внесён"
-        else:
-            st = "Вступи в клуб, чтобы участвовать"
-        lines = _wrap(d, st, _font(18), lx2 - lx1 - 36, 2)
-        yy = status_y + 40
-        for line in lines:
-            d.text((lx1 + 18, yy), line, font=_font(18), fill=TEXT_SOFT)
-            yy += 28
-
-    # RIGHT: clan details
-    rx1 = right_x1 + 26
-    rx2 = right_x2 - 26
+    # RIGHT
+    rx1 = right_x1 + 22
+    rx2 = right_x2 - 22
     title = clan_name if clan else "Клановая лига"
     sub = season_title or "информация о клане"
-    _draw_right_head(d, rx1, body_y + 20, rx2, title, sub)
+    _draw_right_head(d, rx1, body_y + 18, rx2, title, sub)
 
-    content_y = body_y + 96
+    content_y = body_y + 90
     if not clan:
         box = (rx1, content_y, rx2, body_y + body_h - 22)
-        _draw_dashed_rect(d, box, 18, (58, 58, 64), dash=12, gap=8, width=2)
+        d.rounded_rectangle(box, radius=16, outline=STACK_BRD + (255,), width=2)
         icon_cx = (rx1 + rx2) // 2
-        icon_cy = (content_y + body_y + body_h - 22) // 2 - 30
-        _alpha_fill(img, (icon_cx - 55, icon_cy - 55, icon_cx + 55, icon_cy + 55), SILVER, alpha=25, radius=26)
-        _draw_icon(d, icon_cx, icon_cy, I_USER, 48, SILVER)
-        d.text((icon_cx, icon_cy + 90), "Ты пока не состоишь в клане", font=_font(28), fill=TEXT, anchor="mm")
-        d.text((icon_cx, icon_cy + 130), "Вступи в клуб, чтобы участвовать в лиге и получать награды.", font=_font(16), fill=MUTED, anchor="mm")
+        icon_cy = (content_y + body_y + body_h - 22) // 2 - 20
+        _draw_icon(d, icon_cx, icon_cy, I_USER, 46, SILVER)
+        d.text((icon_cx, icon_cy + 72), "Ты не в клане", font=_font(28), fill=TEXT, anchor="mm")
     else:
         desc = str(clan.get("description") or "Участники клуба соревнуются за место в сезоне и награды из клановой копилки.")
-        # description block
-        desc_h = 118
-        _alpha_fill(img, (rx1, content_y, rx2, content_y + desc_h), clan_color, alpha=16, radius=16)
-        d.rounded_rectangle((rx1, content_y, rx2, content_y + desc_h), radius=16, outline=_lighten(clan_color, 0.12) + (150,), width=2)
-        d.rounded_rectangle((rx1, content_y, rx1+6, content_y + desc_h), radius=3, fill=clan_color + (255,))
-        d.text((rx1 + 22, content_y + 16), "О КЛАНЕ", font=_font(13), fill=MUTED)
-        lines = _wrap(d, desc, _font(22), rx2 - rx1 - 44, 2)
-        yy = content_y + 46
+        desc_h = 92
+        _alpha_fill(img, (rx1, content_y, rx2, content_y + desc_h), clan_color, alpha=12, radius=14)
+        d.rounded_rectangle((rx1, content_y, rx2, content_y + desc_h), radius=14, outline=_lighten(clan_color, 0.12) + (130,), width=2)
+        d.text((rx1 + 18, content_y + 14), "О КЛАНЕ", font=_font(12), fill=MUTED)
+        lines = _wrap(d, desc, _font(20), rx2 - rx1 - 36, 2)
+        yy = content_y + 40
         for line in lines:
-            d.text((rx1 + 22, yy), line, font=_font(22), fill=TEXT)
-            yy += 32
+            d.text((rx1 + 18, yy), line, font=_font(20), fill=TEXT)
+            yy += 28
 
-        # info grid
-        grid_y = content_y + desc_h + 18
-        card_gap = 14
+        grid_y = content_y + desc_h + 12
+        card_gap = 10
         cols = 2
         card_w = (rx2 - rx1 - card_gap) // cols
-        card_h = 122
+        card_h = 108
         info_cards = [
-            {"label": "Сезон", "value": season_title or "Текущий сезон", "hint": "Сезон длится 4 недели. В конце — выплаты по результатам.", "icon": I_CROWN, "color": GOLD},
-            {"label": "Награда сезона", "value": "Доля клановой копилки", "hint": "Чем выше место клана и твой вклад — тем больше награда.", "icon": I_GIFT, "color": GREEN},
-            {"label": "Бонусы топ-3", "value": "+7%  +5%  +3%", "hint": "Бонус к выплате для топ-1 / топ-2 / топ-3 по вкладу в клане.", "icon": I_TROPHY, "color": SILVER},
-            {"label": "Как участвовать", "value": "Вкладывай в копилку", "hint": "Вступи в клуб, выбери клан и делай вклады через панель клана.", "icon": I_BOLT, "color": BLUE},
+            {"label": "Сезон", "value": season_title or "Текущий сезон", "hint": "4 недели. В конце сезона — выплаты.", "icon": I_CROWN, "color": GOLD},
+            {"label": "Награда сезона", "value": "Доля клановой копилки", "hint": "Зависит от места клана и твоего вклада.", "icon": I_GIFT, "color": GREEN},
+            {"label": "Бонусы топ-3", "value": "+7%  +5%  +3%", "hint": "Бонус к выплате для топ-1 / топ-2 / топ-3.", "icon": I_TROPHY, "color": SILVER},
+            {"label": "Твой возможный бонус", "value": possible_bonus or "x1.5", "hint": "Текущий множитель по твоей позиции.", "icon": I_BOLT, "color": BLUE},
+            {"label": "Возможная выплата", "value": (f"{possible_payout} DC" if possible_payout > 0 else "Пока нет"), "hint": "Предварительно по текущей копилке и вкладам.", "icon": I_COINS, "color": GOLD},
+            {"label": "Как участвовать", "value": "Вкладывай в копилку", "hint": "Выбери клан и делай вклады через панель клана.", "icon": I_USER, "color": PURPLE},
         ]
         for idx, card in enumerate(info_cards):
             r = idx // cols
@@ -1106,36 +1088,34 @@ def render_profile_clan(user_id: int, username: str, avatar_bytes: bytes | None,
             x2 = x1 + card_w
             y2 = y1 + card_h
             color = card["color"]
-            _alpha_fill(img, (x1, y1, x2, y2), color, alpha=14, radius=16)
-            d.rounded_rectangle((x1, y1, x2, y2), radius=16, outline=_lighten(color, 0.18) + (140,), width=2)
-            d.rounded_rectangle((x1, y1, x1+5, y2), radius=3, fill=color + (255,))
-            ibx = x1 + 18
-            iby = y1 + 20
-            isz = 44
-            _alpha_fill(img, (ibx, iby, ibx+isz, iby+isz), color, alpha=34, radius=12)
-            d.rounded_rectangle((ibx, iby, ibx+isz, iby+isz), radius=12, outline=color + (150,), width=2)
-            _draw_icon(d, ibx + isz//2, iby + isz//2 + 1, card["icon"], 20, _lighten(color, 0.35))
-            tx = ibx + isz + 16
-            d.text((tx, y1 + 16), card["label"].upper(), font=_font(12), fill=MUTED)
+            _alpha_fill(img, (x1, y1, x2, y2), color, alpha=12, radius=14)
+            d.rounded_rectangle((x1, y1, x2, y2), radius=14, outline=_lighten(color, 0.16) + (130,), width=2)
+            ibx = x1 + 16
+            iby = y1 + 16
+            isz = 40
+            _alpha_fill(img, (ibx, iby, ibx+isz, iby+isz), color, alpha=28, radius=10)
+            d.rounded_rectangle((ibx, iby, ibx+isz, iby+isz), radius=10, outline=color + (120,), width=1)
+            _draw_icon(d, ibx + isz//2, iby + isz//2 + 1, card["icon"], 18, _lighten(color, 0.35))
+            tx = ibx + isz + 14
+            d.text((tx, y1 + 14), card["label"].upper(), font=_font(11), fill=MUTED)
             val = card["value"]
-            vf = _font(24)
-            while _tw(d, val, vf) > (x2 - tx - 16) and vf.size > 15:
+            vf = _font(21)
+            while _tw(d, val, vf) > (x2 - tx - 14) and vf.size > 14:
                 vf = _font(vf.size - 1)
-            d.text((tx, y1 + 36), val, font=vf, fill=TEXT)
-            hint_lines = _wrap(d, card["hint"], _font(13), x2 - tx - 16, 2)
-            hy = y1 + 72
+            d.text((tx, y1 + 32), val, font=vf, fill=TEXT)
+            hint_lines = _wrap(d, card["hint"], _font(12), x2 - tx - 14, 2)
+            hy = y1 + 66
             for line in hint_lines:
-                d.text((tx, hy), line, font=_font(13), fill=TEXT_SOFT)
-                hy += 20
+                d.text((tx, hy), line, font=_font(12), fill=TEXT_SOFT)
+                hy += 18
 
-        # bottom note
-        note_y = grid_y + 2 * card_h + card_gap + 14
-        note_h = body_y + body_h - 22 - note_y
-        if note_h > 40:
-            _alpha_fill(img, (rx1, note_y, rx2, note_y + note_h), SILVER, alpha=10, radius=14)
-            d.rounded_rectangle((rx1, note_y, rx2, note_y + note_h), radius=14, outline=STACK_BRD + (255,), width=2)
+        note_y = grid_y + 3 * card_h + card_gap * 2 + 8
+        NOTE_H = 33
+        note_h = NOTE_H
+        if note_y + note_h <= body_y + body_h - 18:
+            d.rounded_rectangle((rx1, note_y, rx2, note_y + note_h), radius=10, outline=STACK_BRD + (255,), width=1)
             note = "Выплата наград — в конце сезона. Итог зависит от места клана и твоего вклада."
-            d.text((rx1 + 18, note_y + (note_h - 18)//2), _ellipsis(d, note, _font(15), rx2 - rx1 - 36), font=_font(15), fill=TEXT_SOFT)
+            d.text((rx1 + 14, note_y + (note_h - 14)//2), _ellipsis(d, note, _font(13), rx2 - rx1 - 28), font=_font(13), fill=MUTED)
 
     footer = "Diamond Shop  •  Clan League"
     _draw_footer(d, footer, season_title or "Клан")

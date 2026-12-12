@@ -225,19 +225,20 @@ class ProfileCardView(View):
             from clan.core import (
                 get_user_clan, get_user_contribution, get_clan_top,
                 get_current_cycle, get_clan_members_count, get_season_title,
+                get_clan_bank, TOP_BONUSES, MIN_CONTRIB_FOR_PAYOUT,
             )
-            balance = 0
-            try:
-                from modules.dc import get_user_balance
-                balance = await get_user_balance(inter.author.id)
-            except Exception:
-                balance = get_dc_cache(inter.author.id).get("balance", 0)
+            import math as _math
 
             clan = get_user_clan(inter.author.id)
+            if not clan:
+                return await _send_ephemeral_text(inter, "❌ Вы не состоите в клане. Вступите в клуб и выберите клан, чтобы открыть эту вкладку.")
+
             contrib = 0
             rank = None
             members_count = 0
             season_title = ""
+            possible_bonus = "x1.50"
+            possible_payout = 0
             avatar_bytes = None
             try:
                 avatar_bytes = await inter.author.display_avatar.replace(size=256, format="png").read()
@@ -248,17 +249,68 @@ class ProfileCardView(View):
             if cycle:
                 season_title = get_season_title(cycle.get("number", 0))
 
-            if clan:
-                contrib = get_user_contribution(inter.author.id) or 0
-                top = get_clan_top(clan["id"]) or []
-                for i, row in enumerate(top, start=1):
-                    if int(row.get("user_id", 0)) == inter.author.id:
-                        rank = i
-                        break
-                try:
-                    members_count = get_clan_members_count(clan["id"])
-                except Exception:
-                    members_count = len(top)
+            contrib = get_user_contribution(inter.author.id) or 0
+            top = get_clan_top(clan["id"]) or []
+            for i, row in enumerate(top, start=1):
+                if int(row.get("user_id", 0)) == inter.author.id:
+                    rank = i
+                    break
+            try:
+                members_count = get_clan_members_count(clan["id"])
+            except Exception:
+                members_count = len(top)
+
+            # estimate possible payout
+            try:
+                if cycle:
+                    cycle_id = cycle["id"]
+                    bank = get_clan_bank(clan["id"], cycle_id)
+                    rows = cur.execute(
+                        "SELECT user_id, joined_at FROM clan_members WHERE clan_id=? AND left_at IS NULL",
+                        (clan["id"],)
+                    ).fetchall()
+                    members = []
+                    for r in rows:
+                        uid = r["user_id"]
+                        try:
+                            from clan.core import is_hard_excluded
+                            if is_hard_excluded(uid):
+                                continue
+                        except Exception:
+                            pass
+                        c_row = cur.execute(
+                            "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions WHERE cycle_id=? AND user_id=?",
+                            (cycle_id, uid)
+                        ).fetchone()
+                        cval = (c_row["s"] or 0) if c_row else 0
+                        joined_at = r["joined_at"] or cycle["started_at"]
+                        cycle_len = max(cycle["ends_at"] - cycle["started_at"], 1)
+                        days_inside = max(cycle["ends_at"] - max(joined_at, cycle["started_at"]), 0)
+                        weight = days_inside / cycle_len
+                        members.append({"user_id": uid, "contrib": cval, "weight": weight})
+                    sorted_members = sorted(members, key=lambda x: -x["contrib"])
+                    top_ids = [m["user_id"] for m in sorted_members[:3]]
+                    total_eff = 0.0
+                    my_eff = 0.0
+                    my_bonus = 1.5
+                    for m in members:
+                        eligible = m["contrib"] >= MIN_CONTRIB_FOR_PAYOUT
+                        if m["user_id"] in top_ids and eligible:
+                            bonus = TOP_BONUSES[top_ids.index(m["user_id"])]
+                        else:
+                            bonus = 1.5
+                        eff = (m["weight"] * bonus) if eligible else 0.0
+                        total_eff += eff
+                        if m["user_id"] == inter.author.id:
+                            my_eff = eff
+                            my_bonus = bonus
+                    if contrib >= MIN_CONTRIB_FOR_PAYOUT and total_eff > 0:
+                        possible_payout = _math.floor(bank * my_eff / total_eff)
+                    else:
+                        possible_payout = 0
+                    possible_bonus = f"x{my_bonus:g}"
+            except Exception:
+                logger.exception("clan_btn payout estimate")
 
             buf = await asyncio.to_thread(
                 render_profile_clan,
@@ -270,6 +322,8 @@ class ProfileCardView(View):
                 rank,
                 members_count,
                 season_title,
+                possible_payout,
+                possible_bonus,
             )
             fname = f"clan_{inter.author.id}_{int(datetime.now(timezone.utc).timestamp())}.png"
             await _send_ephemeral_file(inter, buf, fname)
