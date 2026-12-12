@@ -144,7 +144,7 @@ class ResetLootboxLimitModal(disnake.ui.Modal):
         await inter.response.defer(ephemeral=True)
         try:
             from core.utils import db, cur
-            cur.execute("DELETE FROM active_items WHERE user_id=? AND item_key LIKE 'lootbox_day:%'", (int(target_id),))
+            cur.execute("DELETE FROM user_items WHERE user_id=? AND item_key LIKE 'lootbox_day:%'", (int(target_id),))
             db.commit()
             await inter.edit_original_response(content=f"✅ Лимит лутбоксов сброшен для <@{target_id}> (`{target_id}`).")
         except Exception as e:
@@ -204,8 +204,8 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             await inter.response.defer(ephemeral=True)
             try:
                 from core.utils import db, cur
-                cur.execute("DELETE FROM active_items WHERE item_key='daily_gift'")
-                cur.execute("DELETE FROM active_items WHERE item_key='daily_gift_reminder'")
+                cur.execute("DELETE FROM user_items WHERE item_key='daily_gift'")
+                cur.execute("DELETE FROM user_items WHERE item_key='daily_gift_reminder'")
                 db.commit()
             except Exception as e:
                 return await inter.edit_original_response(content=f"❌ Ошибка сброса: {str(e)[:180]}")
@@ -241,7 +241,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             await inter.response.defer(ephemeral=True)
             try:
                 from core.utils import db, cur
-                cur.execute("DELETE FROM active_items WHERE item_key LIKE 'lootbox_day:%'")
+                cur.execute("DELETE FROM user_items WHERE item_key LIKE 'lootbox_day:%'")
                 db.commit()
                 await inter.edit_original_response(content="✅ Лимит лутбоксов сброшен для всех.")
             except Exception as e:
