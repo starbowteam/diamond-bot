@@ -649,7 +649,7 @@ class ProfilePanelView(View):
         super().__init__(timeout=None)
 
     @disnake.ui.button(
-        label=_pad_btn_label("Профиль", 18),
+        label=_pad_btn_label("Профиль", 24),
         style=ButtonStyle.gray,
         custom_id="profile_panel:profile",
         emoji="<:svoii:1581178334883356784>",
@@ -659,7 +659,7 @@ class ProfilePanelView(View):
         await show_profile_card(inter, inter.author, show_view=True)
 
     @disnake.ui.button(
-        label=_pad_btn_label("Чужой профиль", 18),
+        label=_pad_btn_label("Чужой профиль", 24),
         style=ButtonStyle.gray,
         custom_id="profile_panel:other_profile",
         emoji="<:chyyhak:1581178272862175252>",
@@ -669,7 +669,7 @@ class ProfilePanelView(View):
         await inter.response.send_modal(OtherProfileModal())
 
     @disnake.ui.button(
-        label=_pad_btn_label("Подарок", 15),
+        label=_pad_btn_label("Подарок", 24),
         style=ButtonStyle.gray,
         custom_id="profile_panel:daily_gift",
         emoji="<:gid1:1555654337953267794>",
