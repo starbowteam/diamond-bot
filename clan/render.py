@@ -1458,9 +1458,9 @@ def render_clan_howto(
         iy += 26
 
     info_blocks = [
-        {"label": "Суть копилки", "value": "Общий банк всех участников клуба", "icon": I_USERS, "color": PURPLE},
-        {"label": "Откуда растёт", "value": "Активность, квесты и игры клуба", "icon": I_COINS, "color": GREEN},
-        {"label": "Как получить больше", "value": "Больше вклад и выше место в топе", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Суть копилки", "value": "Общий банк всех участников ", "icon": I_USERS, "color": PURPLE},
+        {"label": "Откуда растёт", "value": "Активность, квесты и игры ", "icon": I_COINS, "color": GREEN},
+        {"label": "Как получить больше", "value": "Больше вклад и выше место ", "icon": I_TROPHY, "color": GOLD},
     ]
     bb_h = 86
     bb_gap = 10
