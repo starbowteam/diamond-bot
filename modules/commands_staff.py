@@ -733,10 +733,7 @@ class TarologySelect(disnake.ui.StringSelect):
                 )
                 embed.set_image(url=IMG_STRIPE)
                 await inter.followup.send(embed=embed, ephemeral=True)
-            try:
-                await inter.delete_original_response()
-            except Exception:
-                pass
+            pass
 
 class TarologyView(disnake.ui.View):
     def __init__(self):
