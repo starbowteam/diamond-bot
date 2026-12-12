@@ -622,9 +622,9 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
             diff = abs(it_price - price_paid)
             weight = 1.0 / (1.0 + (diff / max(price_paid, 1)))
             if it_price > int(price_paid * 1.6):
-                weight *= 0.15
+                weight *= 0.35
             elif it_price > price_paid:
-                weight *= 0.45
+                weight *= 0.75
             if it_price <= 0:
                 weight *= 0.2
             candidates.append({
@@ -759,16 +759,6 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         except Exception:
             pass
 
-    lootbox_reserved = False
-    if item.get("lootbox") or cat_key == "mystery":
-        from core.utils import get_item, activate_item
-        loot_key = f"lootbox_day:{item_key}"
-        if get_item(user_id, loot_key):
-            return await inter.response.send_message(
-                "⛔ Этот лутбокс можно открыть только 1 раз в сутки. Попробуй завтра.",
-                ephemeral=True,
-            )
-
     await inter.response.defer(ephemeral=True)
 
     balance = await get_user_balance(user_id)
@@ -777,30 +767,13 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
             content=f"❌ Недостаточно DC.\n> **Нужно:** `{price} DC`\n> **У тебя:** `{balance} DC`"
         )
 
-    if item.get("lootbox") or cat_key == "mystery":
-        from core.utils import get_item, activate_item
-        loot_key = f"lootbox_day:{item_key}"
-        # повторная проверка после defer
-        if get_item(user_id, loot_key):
-            return await inter.edit_original_response(
-                content="⛔ Этот лутбокс можно открыть только 1 раз в сутки. Попробуй завтра."
-            )
-        activate_item(user_id, loot_key, "cooldown", value=1, duration_hours=24, uses=1)
-        lootbox_reserved = True
-
     success = await remove_dc(user_id, price, f"Покупка: {name}")
     if not success:
-        if lootbox_reserved:
-            try:
-                from core.utils import clear_item
-                clear_item(user_id, f"lootbox_day:{item_key}")
-            except Exception:
-                pass
         return await inter.edit_original_response(
             content="❌ Не удалось списать DC. Попробуй ещё раз."
         )
 
-    # Лутбокс: выдаём случайный приз вместо самого бокса
+    # Лутбокс: выдаём случайный приз сразу после покупки
     lootbox_result = None
     if item.get("lootbox") or cat_key == "mystery":
         lootbox_result = await _open_lootbox(user_id, member, price, item)
