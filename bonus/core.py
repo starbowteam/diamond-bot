@@ -5,6 +5,7 @@
 import os
 import time
 import asyncio
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 import disnake
@@ -12,6 +13,7 @@ import disnake
 from core.utils import (
     CONFIG, DATA_DIR, logger, db, cur, load_json, save_json,
 )
+from core.schedule import MSK_OFFSET_HOURS, DEAL_RESET_HOUR, DEAL_RESET_MINUTE
 
 # ============================================================
 # КОНСТАНТЫ
@@ -22,7 +24,8 @@ ADVERTISER_ROLE_ID     = 1457964854441672806   # роль «Адвертисер
 SUPREME_USER_ID        = 796293832751972352    # доступ без роли
 
 DEAL_PING_ROLE_ID      = 1127428607606796290   # пинг в анонсе акции
-DEAL_SLOT_SECONDS      = 25 * 3600
+MSK                    = timezone(timedelta(hours=MSK_OFFSET_HOURS))
+PROFILE_CHANNEL_ID     = 1540018373503483934   # канал с панелью профиля
 
 
 # ============================================================
@@ -60,12 +63,14 @@ def build_deal_dm_embed(deal: dict) -> disnake.Embed:
     original = int((deal or {}).get("original_price", 0) or 0)
     new_price = int((deal or {}).get("new_price", 0) or 0)
     embed = disnake.Embed(
-        title="Новая скидка на товар!",
+        title="Акция дня и ежедневный подарок",
         description=(
-            f"> Сейчас проходит скидка на товар - **{name}**.\n"
-            f"Цена по скидке - **{new_price} DC**. Цена без скидки - **{original} DC**.\n\n"
-            f"Хочешь купить? Жми на кнопку ниже!\n\n"
-            f"`Следующее обновление акции через день!`"
+            f"> 🔥 **Акция дня:** скидка на товар — **{name}**.\n"
+            f"> Цена по скидке — **{new_price} DC**, без скидки — **{original} DC**.\n"
+            f"> Хочешь забрать по скидке — жми кнопку ниже.\n\n"
+            f"> 🎁 **Ежедневный подарок** уже ждёт тебя.\n"
+            f"> Забери его в профиле: <#{PROFILE_CHANNEL_ID}> → кнопка **«Подарок»**.\n\n"
+            f"`Акция дня и ежедневный подарок обновляются каждый день в 00:00 МСК`"
         ),
         color=6776679,
     )
@@ -73,7 +78,12 @@ def build_deal_dm_embed(deal: dict) -> disnake.Embed:
     return embed
 
 def current_deal_slot() -> int:
-    return int(time.time() // DEAL_SLOT_SECONDS)
+    """Слот акции дня — сутки по МСК, смена в 00:00 (core/schedule.py)."""
+    now = datetime.now(MSK)
+    reset = now.replace(hour=DEAL_RESET_HOUR, minute=DEAL_RESET_MINUTE, second=0, microsecond=0)
+    if now < reset:
+        reset = reset - timedelta(days=1)
+    return int(reset.timestamp())
 
 
 def has_bought_deal(user_id: int, slot: int) -> bool:
@@ -122,7 +132,7 @@ def _save_announce_state(state: dict):
 
 async def announce_deal_change(bot, deal: dict):
     state = _load_announce_state()
-    slot = int(time.time() // DEAL_SLOT_SECONDS)
+    slot = current_deal_slot()
 
     if state.get("slot") == slot:
         return

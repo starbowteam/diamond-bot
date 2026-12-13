@@ -36,6 +36,7 @@ from core.utils import (
     log_discord, get_dc_cache, save_dc_cache, sync_dc_to_json,
     get_item, get_active_items, activate_item, consume_use, clear_item,
 )
+from core.schedule import DEAL_RESET_HOUR, DEAL_RESET_MINUTE
 
 from modules.dc import (
     add_dc, remove_dc, add_purchase,
@@ -644,12 +645,12 @@ def generate_random_deal(discount):
     }
 
 def _current_deal_slot():
+    # слот меняется раз в сутки в 00:00 МСК (см. core/schedule.py)
     now = datetime.now(MSK)
-    day = now.date()
-    if now.hour < 6:
-        day = (now - timedelta(days=1)).date()
-    # слот меняется раз в сутки в 06:00 МСК
-    return int(datetime(day.year, day.month, day.day, 6, 0, tzinfo=MSK).timestamp())
+    reset = now.replace(hour=DEAL_RESET_HOUR, minute=DEAL_RESET_MINUTE, second=0, microsecond=0)
+    if now < reset:
+        reset = reset - timedelta(days=1)
+    return int(reset.timestamp())
 
 def refresh_daily_deal(force=False):
     slot = _current_deal_slot()

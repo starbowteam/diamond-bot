@@ -22,6 +22,7 @@ from core.utils import (
     update_user_roles,
     activate_item, get_item, clear_item,
 )
+from core.schedule import MSK_OFFSET_HOURS, GIFT_RESET_HOUR, GIFT_RESET_MINUTE
 
 IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&"
 IMG_UNUSED = "https://cdn.discordapp.com/attachments/1527006158282555412/1568106139848015882/image.png?ex=6aee9c25&is=6aed4aa5&hm=87e34b069b3a8d8d8fb1d1a27327d730514eac53e1d887930af63129a805875e&"
@@ -32,7 +33,7 @@ CLAN_SHARE = 1.0
 # ============================================================
 # 👇 ЕЖЕДНЕВНЫЙ КЛУБНЫЙ БОНУС
 # ============================================================
-MSK = timezone(timedelta(hours=3))
+MSK = timezone(timedelta(hours=MSK_OFFSET_HOURS))
 
 DAILY_CLUB_BONUS = 10          # было 3 DC
 DAILY_BONUS_COOLDOWN = 86400   # раз в сутки
@@ -356,8 +357,38 @@ async def daily_activity_payout():
 # ЕЖЕДНЕВНЫЙ ПОДАРОК
 # ============================================================
 DAILY_GIFT_ITEM_KEY = "daily_gift"
-DAILY_GIFT_COOLDOWN_HOURS = 24
-DAILY_GIFT_COOLDOWN_SECONDS = DAILY_GIFT_COOLDOWN_HOURS * 3600
+
+def next_daily_gift_reset_ts(now_msk: Optional[datetime] = None) -> int:
+    """Ближайший сброс подарка — 00:00 МСК (сегодня или завтра)."""
+    now_msk = now_msk or datetime.now(MSK)
+    next_reset = now_msk.replace(hour=GIFT_RESET_HOUR, minute=GIFT_RESET_MINUTE, second=0, microsecond=0)
+    if now_msk >= next_reset:
+        next_reset = next_reset + timedelta(days=1)
+    return int(next_reset.timestamp())
+
+
+def align_daily_gift_timers() -> int:
+    """Переводит активные кулдауны подарка на график 00:00 МСК.
+
+    Меняет только ещё активные кулдауны; уже истёкшие не трогает.
+    """
+    try:
+        ts = next_daily_gift_reset_ts()
+        now = int(time.time())
+        cur.execute(
+            "UPDATE user_items SET expires_at=? WHERE item_key=? AND expires_at>?",
+            (ts, DAILY_GIFT_ITEM_KEY, now),
+        )
+        changed = cur.rowcount
+        db.commit()
+        return changed
+    except Exception as e:
+        logger.warning(f"align_daily_gift_timers: {e}")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return 0
 
 DAILY_GIFT_POOL = [
     {"kind": "dc", "weight": 90, "min": 10, "max": 100, "name": "Diamond Coins"},
@@ -494,12 +525,9 @@ async def claim_daily_gift(user_id: int) -> dict:
     reward = _pick_daily_gift_reward()
     granted = await _grant_daily_gift_reward(user_id, reward)
 
-    # cooldown until next 08:00 MSK (gift schedule)
-    now_msk = datetime.now(MSK)
-    next_reset = now_msk.replace(hour=8, minute=0, second=0, microsecond=0)
-    if now_msk >= next_reset:
-        next_reset = next_reset + timedelta(days=1)
-    seconds_to_reset = max(60, int((next_reset - now_msk).total_seconds()))
+    # кулдаун до ближайших 00:00 МСК
+    next_ts = next_daily_gift_reset_ts()
+    seconds_to_reset = max(60, next_ts - int(time.time()))
     duration_hours = max(1, int((seconds_to_reset + 3599) // 3600))
 
     clear_item(user_id, DAILY_GIFT_ITEM_KEY)
@@ -512,17 +540,17 @@ async def claim_daily_gift(user_id: int) -> dict:
         uses=-1,
     )
 
-    # точное время до 08:00 МСК
+    # точное время до 00:00 МСК
     try:
         from core.utils import db, cur
         cur.execute("UPDATE user_items SET expires_at=? WHERE user_id=? AND item_key=?",
-                    (int(next_reset.timestamp()), user_id, DAILY_GIFT_ITEM_KEY))
+                    (int(next_ts), user_id, DAILY_GIFT_ITEM_KEY))
         db.commit()
     except Exception:
         pass
 
     item = get_item(user_id, DAILY_GIFT_ITEM_KEY)
-    next_ts = item["expires_at"] if item else int(next_reset.timestamp())
+    next_ts = item["expires_at"] if item else next_ts
 
     return {
         "ok": True,

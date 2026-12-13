@@ -14,6 +14,13 @@ from core.salary import (
     SALARY_ADVANCE_DAY,
     SALARY_PAYDAY,
 )
+from core.schedule import (
+    MSK_OFFSET_HOURS,
+    GIFT_RESET_HOUR, GIFT_RESET_MINUTE,
+    ACTIVITY_PAYOUT_HOUR, ACTIVITY_PAYOUT_MINUTE,
+    UNUSED_REMINDER_HOUR, UNUSED_REMINDER_MINUTE,
+    DAILY_BONUS_HOUR, DAILY_BONUS_MINUTE,
+)
 from core.utils import (
     CONFIG, FILES, logger, db, cur,
     load_json, save_json, now_ts,
@@ -69,7 +76,7 @@ def get_review_reward(count: int) -> int:
     return REVIEW_REWARD_DEFAULT
 
 WELCOME_BONUS_DC = 50
-MSK = timezone(timedelta(hours=3))
+MSK = timezone(timedelta(hours=MSK_OFFSET_HOURS))
 
 IMG_STRIPE = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&"
 IMG_ORDER_PAID = "https://cdn.discordapp.com/attachments/1527006158282555412/1568108629658439761/image.png?ex=6aee9e77&is=6aed4cf7&hm=e0c0b2dceadc5edcac43fe753290a362b4834110b7435333245ace3532a15cce&"
@@ -397,51 +404,28 @@ _LAST_GIFT_RESET_DATE = None
 
 @tasks.loop(minutes=1)
 async def daily_gift_reset_task():
-    # Daily gift reset+broadcast at 08:00 MSK
+    # Ежедневный подарок сбрасывается в 00:00 МСК.
+    # Отдельную рассылку не шлём: упоминание подарка уже есть в ЛС об акции дня.
     global _LAST_GIFT_RESET_DATE
     await bot.wait_until_ready()
     try:
         now_msk = datetime.now(MSK)
-        if now_msk.hour != 8 or now_msk.minute != 0:
+        if now_msk.hour != GIFT_RESET_HOUR or now_msk.minute != GIFT_RESET_MINUTE:
             return
         today = now_msk.date()
         if _LAST_GIFT_RESET_DATE == today:
             return
         _LAST_GIFT_RESET_DATE = today
 
-        from core.utils import CONFIG, GUILD_ID, db, cur
-        from bonus.core import CLUB_ROLE_ID
+        from core.utils import db, cur
 
-        cur.execute("DELETE FROM user_items WHERE item_key='daily_gift'")
+        cur.execute(
+            "DELETE FROM user_items WHERE item_key='daily_gift' AND expires_at<=?",
+            (int(time.time()),),
+        )
         cur.execute("DELETE FROM user_items WHERE item_key='daily_gift_reminder'")
         db.commit()
-
-        guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or GUILD_ID))
-        if not guild:
-            return
-        role = guild.get_role(CLUB_ROLE_ID)
-        members = [m for m in (role.members if role else guild.members) if not m.bot]
-        ok = 0
-        fail = 0
-        for m in members:
-            try:
-                e1 = disnake.Embed(color=0x676767)
-                e1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1581272376061198476/image.png?ex=6b1e8229&is=6b1d30a9&hm=f1b5b74b55b2cd2e422452afed79b408535ab399f2ff731afb83ea4568c40044&")
-                e2 = disnake.Embed(
-                    title="Ежедневный подарок обновился",
-                    description=(
-                        "> Новый ежедневный подарок уже доступен.\n"
-                        "> Загляни в <#1540018373503483934> и забери его кнопкой **«Подарок»**, чтобы не пропустить."
-                    ),
-                    color=0x676767,
-                )
-                e2.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6abdd8e3&is=6abc8763&hm=103c4a69ce7a0e770b41ad99b7b1fcfab93163979bbe3f15b435645bcbb7e098&")
-                await m.send(embeds=[e1, e2])
-                ok += 1
-            except Exception:
-                fail += 1
-            await asyncio.sleep(0.7)
-        logger.info(f"daily_gift_reset 08:00 MSK: ok={ok} fail={fail}")
+        logger.info("daily_gift_reset 00:00 MSK: cooldowns cleared")
     except Exception as e:
         logger.exception(f"daily_gift_reset_task: {e}")
 
@@ -452,7 +436,7 @@ async def daily_bonus_task():
     await bot.wait_until_ready()
     try:
         now_msk = datetime.now(MSK)
-        if now_msk.hour != 23 or now_msk.minute != 59:
+        if now_msk.hour != DAILY_BONUS_HOUR or now_msk.minute != DAILY_BONUS_MINUTE:
             return
         today = now_msk.date()
         if _LAST_BONUS_DATE == today:
@@ -543,7 +527,7 @@ async def unused_purchase_reminder_task():
     await bot.wait_until_ready()
     try:
         now_msk = datetime.now(MSK)
-        if now_msk.hour != 12 or now_msk.minute != 0:
+        if now_msk.hour != UNUSED_REMINDER_HOUR or now_msk.minute != UNUSED_REMINDER_MINUTE:
             return
         today = now_msk.date()
         if _LAST_REMINDER_DATE == today:
@@ -559,7 +543,7 @@ async def daily_activity_payout_task():
     await bot.wait_until_ready()
     try:
         now_msk = datetime.now(MSK)
-        if now_msk.hour != 0 or now_msk.minute != 0:
+        if now_msk.hour != ACTIVITY_PAYOUT_HOUR or now_msk.minute != ACTIVITY_PAYOUT_MINUTE:
             return
         today = now_msk.date()
         if _LAST_PAYOUT_DATE == today:
@@ -784,6 +768,14 @@ async def on_ready():
             logger.info("🎁 Бонусы: акция дня + рефералы в «Рабочем»")
         except Exception as e:
             logger.exception(f"init bonus/referrals: {e}")
+
+        try:
+            from modules.dc import align_daily_gift_timers
+            _aligned = align_daily_gift_timers()
+            if _aligned:
+                logger.info(f"daily_gift timers aligned to 00:00 MSK: {_aligned}")
+        except Exception as e:
+            logger.warning(f"align daily gift timers: {e}")
 
         if not review_counter_task.is_running():
             review_counter_task.start()
