@@ -218,9 +218,11 @@ async def try_pay_salary() -> bool:
 
 _banner_gen = 0
 
-# Позиция счётчика отзывов на баннере add/new_banner.gif (1280x720).
-# Значения сняты инструментом banner_tool.html.
+# Опорный холст, в котором сняты координаты banner_tool.html.
+# Любой исходный GIF (1280x720, 1920x1080 и т.д.) масштабируется от него.
 BANNER_SOURCE_SIZE = (1280, 720)
+BANNER_STATE_PATH = os.path.join(DATA_DIR, "banner_state.json")
+_banner_lock = asyncio.Lock()
 BANNER_TEXT_LAYOUT = {
     "x": 391.8,
     "y": 367.9,
@@ -265,12 +267,16 @@ async def update_review_counter(silent: bool = False):
                 color=0xff0000
             )
 
-def _render_banner_text(font_path: str, text: str, scale: float):
-    """Готовит повёрнутый текст счётчика для наложения на кадр."""
+def _render_banner_text(font_path: str, text: str, sx: float, sy: float):
+    """Готовит повёрнутый текст счётчика для наложения на кадр.
+
+    sx/sy — масштаб от опорного холста 1280x720 (banner_tool.html),
+    поэтому позиция не зависит от исходного размера GIF.
+    """
     from PIL import Image, ImageDraw, ImageFont
 
     layout = BANNER_TEXT_LAYOUT
-    font_size = max(1, int(round(layout["size"] * scale)))
+    font_size = max(1, int(round(layout["size"] * sy)))
     font = ImageFont.truetype(font_path, font_size)
     pad = int(font_size * 0.8) + 2
     bbox = font.getbbox(text)
@@ -286,7 +292,7 @@ def _render_banner_text(font_path: str, text: str, scale: float):
     oy = cy - (bbox[1] + bbox[3]) / 2
     dx, dy = layout["stroke_offset"]
     draw.text(
-        (ox + dx * scale, oy + dy * scale),
+        (ox + dx * sx, oy + dy * sy),
         text, font=font, fill=layout["stroke"], anchor="la",
     )
     draw.text((ox, oy), text, font=font, fill=layout["color"], anchor="la")
@@ -301,40 +307,51 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
     from PIL import Image, ImageSequence
     import io
 
-    img = Image.open(gif_path)
-    original_frames = [frame.convert("RGBA") for frame in ImageSequence.Iterator(img)]
-    original_duration = img.info.get('duration', 100)
-    orig_w, orig_h = img.size
+    with Image.open(gif_path) as src:
+        src_w, src_h = src.size
+        duration = int(src.info.get("duration", 100) or 100)
+        loop = int(src.info.get("loop", 0) or 0)
 
-    configs = [
-        {"w": 960, "h": 540, "colors": 128, "step": 1},
-        {"w": 960, "h": 540, "colors": 64,  "step": 1},
-        {"w": 960, "h": 540, "colors": 64,  "step": 2},
-        {"w": 800, "h": 450, "colors": 64,  "step": 2},
-        {"w": 640, "h": 360, "colors": 64,  "step": 2},
-        {"w": 640, "h": 360, "colors": 32,  "step": 3},
-        {"w": 480, "h": 270, "colors": 32,  "step": 3},
+    # (output width, colors, frame step). Сначала максимальное разрешение,
+    # потом жертвуем цветами/частотой кадров ради лимита Discord.
+    ladder = [
+        (1280, 128, 2),
+        (1280, 64, 2),
+        (960, 128, 1),
+        (960, 64, 1),
+        (960, 64, 2),
+        (800, 64, 2),
+        (640, 64, 2),
+        (640, 32, 3),
+        (480, 32, 3),
     ]
 
-    for cfg in configs:
+    ref_w, ref_h = BANNER_SOURCE_SIZE
+
+    for out_w, colors, step in ladder:
+        if out_w > src_w:
+            continue
+
+        out_h = max(2, int(round(out_w * src_h / float(src_w))))
+        sx = out_w / float(ref_w)
+        sy = out_h / float(ref_h)
+
+        overlay = _render_banner_text(font_path, str(review_count), sx, sy)
+        ox = int(round(BANNER_TEXT_LAYOUT["x"] * sx - overlay.width / 2))
+        oy = int(round(BANNER_TEXT_LAYOUT["y"] * sy - overlay.height / 2))
+
         frames = []
-        scale = min(cfg["w"] / float(orig_w), cfg["h"] / float(orig_h))
-        overlay = _render_banner_text(font_path, str(review_count), scale)
-        for i, frame in enumerate(original_frames):
-            if i % cfg["step"] != 0:
-                continue
-
-            f = frame.copy()
-            f.thumbnail((cfg["w"], cfg["h"]), Image.LANCZOS)
-
-            ox = int(round(BANNER_TEXT_LAYOUT["x"] * scale - overlay.width / 2))
-            oy = int(round(BANNER_TEXT_LAYOUT["y"] * scale - overlay.height / 2))
-            if ox >= 0 and oy >= 0:
-                f.alpha_composite(overlay, (ox, oy))
-            else:
-                f.paste(overlay, (ox, oy), overlay)
-
-            frames.append(f.convert("P", palette=Image.ADAPTIVE, colors=cfg["colors"]))
+        # Кадры читаем по одному: 1920x1080x150 в RGBA — это больше гигабайта.
+        with Image.open(gif_path) as img:
+            for i, frame in enumerate(ImageSequence.Iterator(img)):
+                if i % step != 0:
+                    continue
+                f = frame.convert("RGBA").resize((out_w, out_h), Image.LANCZOS)
+                if ox >= 0 and oy >= 0:
+                    f.alpha_composite(overlay, (ox, oy))
+                else:
+                    f.paste(overlay, (ox, oy), overlay)
+                frames.append(f.convert("P", palette=Image.ADAPTIVE, colors=colors))
 
         if not frames:
             continue
@@ -342,68 +359,88 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
         buf = io.BytesIO()
         frames[0].save(
             buf, format="GIF", save_all=True, append_images=frames[1:],
-            loop=0, duration=original_duration * cfg["step"],
+            loop=loop, duration=max(20, duration * step),
             optimize=True, disposal=2
         )
         gif_bytes = buf.getvalue()
         size_mb = len(gif_bytes) / (1024 * 1024)
 
         logger.info(
-            f"Тест сжатия {cfg['w']}x{cfg['h']}, {cfg['colors']} цв., "
-            f"шаг {cfg['step']}: {size_mb:.2f} MB"
+            f"Тест сжатия {out_w}x{out_h}, {colors} цв., "
+            f"шаг {step}: {size_mb:.2f} MB"
         )
 
         if size_mb <= 9.5:
-            return gif_bytes, cfg
+            return gif_bytes, {"w": out_w, "h": out_h, "colors": colors, "step": step}
 
     return None, None
 
 async def update_server_banner(review_count: int, silent: bool = False):
-    try:
-        gif_path = os.path.join(ADD_DIR, "new_banner.gif")
-        font_path = os.path.join(ADD_DIR, "Fredoka_One.ttf")
+    async with _banner_lock:
+        try:
+            gif_path = os.path.join(ADD_DIR, "new_banner.gif")
+            font_path = os.path.join(ADD_DIR, "Fredoka_One.ttf")
 
-        if not os.path.exists(gif_path) or not os.path.exists(font_path):
-            logger.warning("update_server_banner: new_banner.gif или шрифт не найдены")
-            return
+            if not os.path.exists(gif_path) or not os.path.exists(font_path):
+                logger.warning("update_server_banner: new_banner.gif или шрифт не найдены")
+                return
 
-        guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
-        if not guild:
-            return
+            guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
+            if not guild:
+                return
 
-        best_gif_bytes, used_config = await asyncio.to_thread(
-            _process_banner_gif, gif_path, font_path, review_count
-        )
-
-        if not best_gif_bytes:
-            logger.error("update_server_banner: все варианты сжатия GIF весят > 9.5MB")
-            return
-
-        await guild.edit(banner=best_gif_bytes)
-        logger.info(
-            f"✅ Баннер обновлён (GIF+текст, сжатие: "
-            f"{used_config['w']}x{used_config['h']}, шаг {used_config['step']})"
-        )
-
-        if not silent:
-            await log_discord(
-                title="🖼️ Анимированный баннер обновлён",
-                description=(
-                    f"> **Файл:** `{os.path.basename(gif_path)}`\n"
-                    f"> **Количество отзывов:** `{review_count}`\n"
-                    f"> **Сжатие:** {used_config['w']}x{used_config['h']} "
-                    f"({used_config['colors']} цв.)"
-                ),
-                color=0x00aaff
+            best_gif_bytes, used_config = await asyncio.to_thread(
+                _process_banner_gif, gif_path, font_path, review_count
             )
 
-    except disnake.HTTPException as e:
-        logger.error(f"❌ Discord отклонил GIF: {e.text if hasattr(e, 'text') else e}")
-    except Exception as e:
-        logger.exception(f"update_server_banner: ошибка при обработке GIF: {e}")
+            if not best_gif_bytes:
+                logger.error("update_server_banner: все варианты сжатия GIF весят > 9.5MB")
+                return
 
-    except Exception as e:
-        logger.exception("Banner update error: %s", e)
+            import hashlib
+            digest = hashlib.sha256(best_gif_bytes).hexdigest()
+            state = load_json(BANNER_STATE_PATH, {})
+
+            if guild.banner is None:
+                logger.warning("Баннер сервера сейчас пуст — восстанавливаю")
+
+            # Не дёргаем Discord зря: тот же файл и баннер на месте.
+            # Если баннер сбросили вручную — guild.banner пустой и мы его вернём.
+            if state.get("sha256") == digest and guild.banner is not None:
+                logger.info("Баннер без изменений — обновление не требуется")
+                return
+
+            await guild.edit(banner=best_gif_bytes)
+            save_json(BANNER_STATE_PATH, {
+                "sha256": digest,
+                "count": int(review_count),
+                "w": used_config["w"],
+                "h": used_config["h"],
+                "colors": used_config["colors"],
+                "step": used_config["step"],
+                "updated_at": int(time.time()),
+            })
+            logger.info(
+                f"✅ Баннер обновлён (GIF+текст, сжатие: "
+                f"{used_config['w']}x{used_config['h']}, шаг {used_config['step']})"
+            )
+
+            if not silent:
+                await log_discord(
+                    title="🖼️ Анимированный баннер обновлён",
+                    description=(
+                        f"> **Файл:** `{os.path.basename(gif_path)}`\n"
+                        f"> **Количество отзывов:** `{review_count}`\n"
+                        f"> **Сжатие:** {used_config['w']}x{used_config['h']} "
+                        f"({used_config['colors']} цв.)"
+                    ),
+                    color=0x00aaff
+                )
+
+        except disnake.HTTPException as e:
+            logger.error(f"❌ Discord отклонил GIF: {e.text if hasattr(e, 'text') else e}")
+        except Exception as e:
+            logger.exception(f"update_server_banner: ошибка при обработке GIF: {e}")
 
 @tasks.loop(hours=24)
 async def review_counter_task():
