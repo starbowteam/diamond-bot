@@ -280,14 +280,21 @@ def _render_banner_text(font_path: str, text: str, scale: float):
     layer = Image.new("RGBA", (tw + pad * 2, th + pad * 2), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
     cx, cy = layer.width / 2, layer.height / 2
+    # Центрируем именно глифы (bbox), а не метрики шрифта — так центр
+    # совпадает с координатой из banner_tool.html.
+    ox = cx - (bbox[0] + bbox[2]) / 2
+    oy = cy - (bbox[1] + bbox[3]) / 2
     dx, dy = layout["stroke_offset"]
     draw.text(
-        (cx + dx * scale, cy + dy * scale),
-        text, font=font, fill=layout["stroke"], anchor="mm",
+        (ox + dx * scale, oy + dy * scale),
+        text, font=font, fill=layout["stroke"], anchor="la",
     )
-    draw.text((cx, cy), text, font=font, fill=layout["color"], anchor="mm")
+    draw.text((ox, oy), text, font=font, fill=layout["color"], anchor="la")
     # PIL при положительном угле поворачивает против часовой — как HTML при минусе.
-    return layer.rotate(-layout["angle"], resample=Image.BICUBIC, expand=True)
+    rotated = layer.rotate(-layout["angle"], resample=Image.BICUBIC, expand=True)
+    # Обрезаем прозрачные поля: центр картинки = центр текста = (x, y).
+    bb = rotated.getbbox()
+    return rotated.crop(bb) if bb else rotated
 
 
 def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
@@ -353,83 +360,47 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
 
 async def update_server_banner(review_count: int, silent: bool = False):
     try:
-        from PIL import Image, ImageDraw, ImageFont
-        import io
-
-        gif_paths = [
-            os.path.join(ADD_DIR, "banner.gif"),
-            os.path.join(ADD_DIR, "copy_5B91850B-07EB-4E52-8E1C-96BDDEDE928C.gif")
-        ]
-
+        gif_path = os.path.join(ADD_DIR, "new_banner.gif")
         font_path = os.path.join(ADD_DIR, "Fredoka_One.ttf")
 
-        for gif_path in gif_paths:
-            if os.path.exists(gif_path) and os.path.exists(font_path):
-                try:
-                    guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
-                    if not guild:
-                        return
-
-                    best_gif_bytes, used_config = await asyncio.to_thread(
-                        _process_banner_gif, gif_path, font_path, review_count
-                    )
-
-                    if best_gif_bytes:
-                        await guild.edit(banner=best_gif_bytes)
-                        logger.info(
-                            f"✅ Баннер обновлён (GIF+текст, сжатие: "
-                            f"{used_config['w']}x{used_config['h']}, шаг {used_config['step']})"
-                        )
-
-                        if not silent:
-                            await log_discord(
-                                title="🖼️ Анимированный баннер обновлён",
-                                description=(
-                                    f"> **Файл:** `{os.path.basename(gif_path)}`\n"
-                                    f"> **Количество отзывов:** `{review_count}`\n"
-                                    f"> **Сжатие:** {used_config['w']}x{used_config['h']} "
-                                    f"({used_config['colors']} цв.)"
-                                ),
-                                color=0x00aaff
-                            )
-                        return
-                    else:
-                        logger.error(
-                            "update_server_banner: все варианты сжатия GIF весят > 9.5MB"
-                        )
-
-                except disnake.HTTPException as e:
-                    logger.error(f"❌ Discord отклонил GIF: {e.text if hasattr(e, 'text') else e}")
-                except Exception as e:
-                    logger.exception(f"update_server_banner: ошибка при обработке GIF: {e}")
-
-        base_path = os.path.join(ADD_DIR, "banner.png")
-        output_path = os.path.join(DATA_DIR, "banner_ready.png")
-
-        if not os.path.exists(base_path) or not os.path.exists(font_path):
-            logger.warning("update_server_banner: banner.png или шрифт не найдены")
+        if not os.path.exists(gif_path) or not os.path.exists(font_path):
+            logger.warning("update_server_banner: new_banner.gif или шрифт не найдены")
             return
-
-        img = Image.open(base_path).convert("RGBA")
-        draw = ImageDraw.Draw(img)
-        font = ImageFont.truetype(font_path, 400)
-        draw.text((594, 540), str(review_count), font=font, fill=(255, 255, 255), anchor="mm")
-        img.save(output_path)
 
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
         if not guild:
             return
 
-        with open(output_path, "rb") as f:
-            await guild.edit(banner=f.read())
+        best_gif_bytes, used_config = await asyncio.to_thread(
+            _process_banner_gif, gif_path, font_path, review_count
+        )
 
-        logger.info("Баннер обновлён (статичный PNG)")
+        if not best_gif_bytes:
+            logger.error("update_server_banner: все варианты сжатия GIF весят > 9.5MB")
+            return
+
+        await guild.edit(banner=best_gif_bytes)
+        logger.info(
+            f"✅ Баннер обновлён (GIF+текст, сжатие: "
+            f"{used_config['w']}x{used_config['h']}, шаг {used_config['step']})"
+        )
+
         if not silent:
             await log_discord(
-                title="🖼️ Баннер обновлён",
-                description=f"> **Количество отзывов:** `{review_count}`",
+                title="🖼️ Анимированный баннер обновлён",
+                description=(
+                    f"> **Файл:** `{os.path.basename(gif_path)}`\n"
+                    f"> **Количество отзывов:** `{review_count}`\n"
+                    f"> **Сжатие:** {used_config['w']}x{used_config['h']} "
+                    f"({used_config['colors']} цв.)"
+                ),
                 color=0x00aaff
             )
+
+    except disnake.HTTPException as e:
+        logger.error(f"❌ Discord отклонил GIF: {e.text if hasattr(e, 'text') else e}")
+    except Exception as e:
+        logger.exception(f"update_server_banner: ошибка при обработке GIF: {e}")
 
     except Exception as e:
         logger.exception("Banner update error: %s", e)
