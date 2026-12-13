@@ -225,7 +225,7 @@ BANNER_STATE_PATH = os.path.join(DATA_DIR, "banner_state.json")
 _banner_lock = asyncio.Lock()
 BANNER_TEXT_LAYOUT = {
     "x": 391.8,
-    "y": 367.9,
+    "y": 360.0,
     "size": 279,
     "angle": -16.1,          # как в HTML-инструменте: минус = против часовой
     "stroke_offset": (4.0, 4.0),
