@@ -303,6 +303,17 @@ def _render_banner_text(font_path: str, text: str, sx: float, sy: float):
     return rotated.crop(bb) if bb else rotated
 
 
+def _source_sha256(path: str) -> str:
+    """Хеш исходного файла — чтобы заметить замену new_banner.gif."""
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
     from PIL import Image, ImageSequence
     import io
@@ -312,13 +323,12 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
         duration = int(src.info.get("duration", 100) or 100)
         loop = int(src.info.get("loop", 0) or 0)
 
-    # (output width, colors, frame step). Сначала максимальное разрешение,
-    # потом жертвуем цветами/частотой кадров ради лимита Discord.
+    # Discord отдаёт серверный баннер в 960x540, поэтому начинаем ровно с
+    # этого размера и с полной частотой кадров. Дальше жертвуем качеством
+    # ради лимита в 10 МБ.
     ladder = [
-        (1280, 128, 2),
-        (1280, 64, 2),
-        (960, 128, 1),
         (960, 64, 1),
+        (960, 128, 1),
         (960, 64, 2),
         (800, 64, 2),
         (640, 64, 2),
@@ -327,11 +337,10 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
     ]
 
     ref_w, ref_h = BANNER_SOURCE_SIZE
+    budget_mb = 9.0  # запас до лимита Discord в 10 МБ
 
     for out_w, colors, step in ladder:
-        if out_w > src_w:
-            continue
-
+        out_w = min(out_w, src_w)
         out_h = max(2, int(round(out_w * src_h / float(src_w))))
         sx = out_w / float(ref_w)
         sy = out_h / float(ref_h)
@@ -360,22 +369,110 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
         frames[0].save(
             buf, format="GIF", save_all=True, append_images=frames[1:],
             loop=loop, duration=max(20, duration * step),
-            optimize=True, disposal=2
+            optimize=True, disposal=1
         )
         gif_bytes = buf.getvalue()
         size_mb = len(gif_bytes) / (1024 * 1024)
 
         logger.info(
-            f"Тест сжатия {out_w}x{out_h}, {colors} цв., "
-            f"шаг {step}: {size_mb:.2f} MB"
+            f"GIF {out_w}x{out_h}, {colors} цв., шаг {step}: {size_mb:.2f} MB"
         )
 
-        if size_mb <= 9.5:
+        if size_mb <= budget_mb:
             return gif_bytes, {"w": out_w, "h": out_h, "colors": colors, "step": step}
 
     return None, None
 
-async def update_server_banner(review_count: int, silent: bool = False):
+def _render_static_banner(gif_path: str, font_path: str, review_count: int, out_w: int = 960) -> bytes:
+    """Первый кадр + счётчик -> PNG. Запасной вариант, если GIF не проходит."""
+    from PIL import Image
+    import io
+
+    with Image.open(gif_path) as src:
+        src_w, src_h = src.size
+        frame = src.convert("RGBA")
+
+    out_h = max(2, int(round(out_w * src_h / float(src_w))))
+    frame = frame.resize((out_w, out_h), Image.LANCZOS)
+
+    sx = out_w / float(BANNER_SOURCE_SIZE[0])
+    sy = out_h / float(BANNER_SOURCE_SIZE[1])
+    overlay = _render_banner_text(font_path, str(review_count), sx, sy)
+    ox = int(round(BANNER_TEXT_LAYOUT["x"] * sx - overlay.width / 2))
+    oy = int(round(BANNER_TEXT_LAYOUT["y"] * sy - overlay.height / 2))
+    frame.alpha_composite(overlay, (ox, oy))
+
+    buf = io.BytesIO()
+    frame.convert("RGB").save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+async def _apply_banner(guild, payload: bytes, kind: str) -> bool:
+    size_mb = len(payload) / (1024 * 1024)
+    try:
+        updated = await guild.edit(banner=payload)
+    except disnake.HTTPException as e:
+        logger.error(
+            f"❌ Discord отклонил {kind} ({size_mb:.2f} MB): "
+            f"{getattr(e, 'text', e)}"
+        )
+        return False
+    except Exception as e:
+        logger.exception(f"_apply_banner ({kind}): {e}")
+        return False
+
+    applied = getattr(updated, "banner", None) is not None
+    logger.info(
+        f"Ответ Discord на {kind} ({size_mb:.2f} MB): "
+        f"banner={'есть' if applied else 'НЕТ'}"
+    )
+    if not applied:
+        return False
+
+    # Discord обрабатывает ассет асинхронно. Если обработка не удалась,
+    # баннер молча обнуляется — именно это выглядит как «баннер сбросился».
+    await asyncio.sleep(6)
+    try:
+        fresh = await bot.fetch_guild(guild.id)
+        applied = fresh.banner is not None
+    except Exception as e:
+        logger.warning(f"Проверка баннера после {kind}: {e}")
+        return True
+    if not applied:
+        logger.warning(f"⚠️ Discord сбросил баннер после загрузки {kind} ({size_mb:.2f} MB)")
+    return applied
+
+
+async def _verify_banner_later(guild_id: int, digest: str, count: int, source: str):
+    """Проверяет баннер через минуту после загрузки GIF.
+
+    Discord обрабатывает анимированный ассет асинхронно и при неудаче молча
+    обнуляет баннер. В этом случае переключаемся на статичный PNG и больше
+    не пытаемся ставить GIF для этого файла.
+    """
+    await asyncio.sleep(60)
+    try:
+        fresh = await bot.fetch_guild(guild_id)
+    except Exception as e:
+        logger.warning(f"_verify_banner_later: не удалось проверить баннер: {e}")
+        return
+
+    if fresh.banner is not None:
+        return
+
+    state = load_json(BANNER_STATE_PATH, {})
+    if state.get("digest") != digest:
+        return  # баннер уже перезалили другим апдейтом
+
+    logger.warning(
+        "Баннер исчез после обработки GIF — запоминаю и ставлю статичный PNG"
+    )
+    state["gif_broken_source"] = source
+    save_json(BANNER_STATE_PATH, state)
+    await update_server_banner(count, silent=True, force=True)
+
+
+async def update_server_banner(review_count: int, silent: bool = False, force: bool = False):
     async with _banner_lock:
         try:
             gif_path = os.path.join(ADD_DIR, "new_banner.gif")
@@ -385,62 +482,192 @@ async def update_server_banner(review_count: int, silent: bool = False):
                 logger.warning("update_server_banner: new_banner.gif или шрифт не найдены")
                 return
 
-            guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
-            if not guild:
+            cached = bot.get_guild(int(CONFIG["GUILD_ID"]))
+            if not cached:
                 return
 
-            best_gif_bytes, used_config = await asyncio.to_thread(
-                _process_banner_gif, gif_path, font_path, review_count
+            # Кэш гильдии может отставать, а нам важно знать, есть ли баннер
+            # на самом деле: от этого зависит, нужно ли обновление.
+            try:
+                guild = await bot.fetch_guild(cached.id)
+            except Exception as e:
+                logger.warning(f"update_server_banner: не удалось получить гильдию: {e}")
+                guild = cached
+
+            features = set(guild.features or [])
+            state = load_json(BANNER_STATE_PATH, {})
+            currently_set = guild.banner is not None
+
+            logger.info(
+                f"Баннер: tier={guild.premium_tier}, "
+                f"BANNER={'BANNER' in features}, "
+                f"ANIMATED_BANNER={'ANIMATED_BANNER' in features}, "
+                f"сейчас={'есть' if currently_set else 'НЕТ'}"
             )
 
-            if not best_gif_bytes:
-                logger.error("update_server_banner: все варианты сжатия GIF весят > 9.5MB")
+            # Без 2 уровня буста серверной баннер не существует.
+            if "BANNER" not in features:
+                logger.warning(
+                    "update_server_banner: баннер недоступен — серверу нужен 2 уровень буста"
+                )
                 return
 
-            import hashlib
-            digest = hashlib.sha256(best_gif_bytes).hexdigest()
-            state = load_json(BANNER_STATE_PATH, {})
+            source = _source_sha256(gif_path)
+            gif_broken = state.get("gif_broken_source") == source
+            want_gif = ("ANIMATED_BANNER" in features) and not gif_broken
+            expected_kind = "gif" if want_gif else "png"
 
-            if guild.banner is None:
-                logger.warning("Баннер сервера сейчас пуст — восстанавливаю")
-
-            # Не дёргаем Discord зря: тот же файл и баннер на месте.
-            # Если баннер сбросили вручную — guild.banner пустой и мы его вернём.
-            if state.get("sha256") == digest and guild.banner is not None:
+            # Быстрая проверка до тяжёлой сборки GIF: если счётчик, файл и
+            # формат те же, а баннер на месте — делать нечего.
+            if (
+                not force
+                and currently_set
+                and state.get("count") == int(review_count)
+                and state.get("source") == source
+                and state.get("kind") == expected_kind
+            ):
                 logger.info("Баннер без изменений — обновление не требуется")
                 return
 
-            await guild.edit(banner=best_gif_bytes)
-            save_json(BANNER_STATE_PATH, {
-                "sha256": digest,
+            payload = None
+            used_config = None
+            kind = "gif"
+
+            if want_gif:
+                payload, used_config = await asyncio.to_thread(
+                    _process_banner_gif, gif_path, font_path, review_count
+                )
+            elif "ANIMATED_BANNER" in features:
+                logger.info(
+                    "Анимированный баннер сбрасывался на этом файле — "
+                    "ставлю статичный кадр"
+                )
+            else:
+                logger.info(
+                    "Анимированный баннер недоступен (нужен 3 уровень буста) — "
+                    "ставлю статичный кадр"
+                )
+
+            if not payload:
+                if want_gif:
+                    logger.info("GIF не собрался под лимит — ставлю статичный кадр")
+                payload = await asyncio.to_thread(
+                    _render_static_banner, gif_path, font_path, review_count
+                )
+                used_config = {"w": 960, "h": 540, "colors": 0, "step": 1}
+                kind = "png"
+
+            import hashlib
+
+            digest = hashlib.sha256(payload).hexdigest()
+
+            if (
+                not force
+                and currently_set
+                and state.get("digest") == digest
+                and state.get("kind") == kind
+            ):
+                logger.info("Баннер без изменений — обновление не требуется")
+                return
+
+            if not currently_set:
+                logger.warning("Баннер сервера сейчас пуст — восстанавливаю")
+
+            applied = await _apply_banner(guild, payload, kind)
+
+            if not applied and kind == "gif":
+                logger.warning("GIF не удержался — перехожу на статичный PNG")
+                payload = await asyncio.to_thread(
+                    _render_static_banner, gif_path, font_path, review_count
+                )
+                used_config = {"w": 960, "h": 540, "colors": 0, "step": 1}
+                kind = "png"
+                digest = hashlib.sha256(payload).hexdigest()
+                applied = await _apply_banner(guild, payload, kind)
+
+            if not applied:
+                logger.error(
+                    "update_server_banner: Discord не сохранил ни GIF, ни PNG. "
+                    f"tier={guild.premium_tier}, features={sorted(features)}"
+                )
+                return
+
+            new_state = {
+                "digest": digest,
+                "kind": kind,
                 "count": int(review_count),
                 "w": used_config["w"],
                 "h": used_config["h"],
                 "colors": used_config["colors"],
                 "step": used_config["step"],
+                "source": source,
                 "updated_at": int(time.time()),
-            })
+            }
+            if (want_gif and kind != "gif") or gif_broken:
+                # Запоминаем, что на этом файле GIF не выжил. Пока файл не
+                # заменят, не трогаем баннер анимацией (иначе он будет
+                # пропадать после каждой загрузки).
+                new_state["gif_broken_source"] = source
+
+            save_json(BANNER_STATE_PATH, new_state)
+            size_mb = len(payload) / (1024 * 1024)
             logger.info(
-                f"✅ Баннер обновлён (GIF+текст, сжатие: "
-                f"{used_config['w']}x{used_config['h']}, шаг {used_config['step']})"
+                f"✅ Баннер обновлён ({kind}, "
+                f"{used_config['w']}x{used_config['h']}, {size_mb:.2f} MB)"
             )
+
+            if kind == "gif":
+                # Discord может выбросить ассет уже после ответа API.
+                asyncio.create_task(
+                    _verify_banner_later(guild.id, digest, int(review_count), source)
+                )
 
             if not silent:
                 await log_discord(
-                    title="🖼️ Анимированный баннер обновлён",
+                    title="🖼️ Баннер обновлён",
                     description=(
                         f"> **Файл:** `{os.path.basename(gif_path)}`\n"
                         f"> **Количество отзывов:** `{review_count}`\n"
-                        f"> **Сжатие:** {used_config['w']}x{used_config['h']} "
-                        f"({used_config['colors']} цв.)"
+                        f"> **Формат:** {kind.upper()}, "
+                        f"{used_config['w']}x{used_config['h']} ({size_mb:.2f} MB)"
                     ),
                     color=0x00aaff
                 )
 
         except disnake.HTTPException as e:
-            logger.error(f"❌ Discord отклонил GIF: {e.text if hasattr(e, 'text') else e}")
+            logger.error(f"❌ Discord отклонил баннер: {e.text if hasattr(e, 'text') else e}")
         except Exception as e:
-            logger.exception(f"update_server_banner: ошибка при обработке GIF: {e}")
+            logger.exception(f"update_server_banner: ошибка: {e}")
+
+
+@tasks.loop(minutes=10)
+async def banner_watchdog_task():
+    # Страховка: если Discord или ручное действие очистили баннер — возвращаем
+    # его, не дожидаясь нового отзыва.
+    await bot.wait_until_ready()
+    try:
+        guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
+        if not guild:
+            return
+        fresh = await bot.fetch_guild(guild.id)
+        if fresh.banner is not None:
+            return
+        logger.warning("Баннер сервера пуст — восстанавливаю")
+        state = load_json(BANNER_STATE_PATH, {})
+        # Пустой баннер сразу после GIF-загрузки = Discord не принял анимацию.
+        # Больше не пытаемся: ставим статичный кадр, пока файл не заменят.
+        if state.get("kind") == "gif" and state.get("source"):
+            state["gif_broken_source"] = state["source"]
+            save_json(BANNER_STATE_PATH, state)
+            logger.warning("Последняя загрузка была GIF — переключаюсь на PNG")
+        count = state.get("count")
+        if count:
+            await update_server_banner(int(count), silent=True, force=True)
+        else:
+            await update_review_counter(silent=True)
+    except Exception as e:
+        logger.warning(f"banner_watchdog_task: {e}")
+
 
 @tasks.loop(hours=24)
 async def review_counter_task():
@@ -860,6 +1087,8 @@ async def on_ready():
             unused_purchase_reminder_task.start()
         if not daily_activity_payout_task.is_running():
             daily_activity_payout_task.start()
+        if not banner_watchdog_task.is_running():
+            banner_watchdog_task.start()
             
         if not process_ticket_updates_task.is_running():
             process_ticket_updates_task.start(bot)
