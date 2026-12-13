@@ -16,6 +16,7 @@ from core.salary import (
 )
 from core.schedule import (
     MSK_OFFSET_HOURS,
+    DEAL_RESET_HOUR, DEAL_RESET_MINUTE,
     GIFT_RESET_HOUR, GIFT_RESET_MINUTE,
     ACTIVITY_PAYOUT_HOUR, ACTIVITY_PAYOUT_MINUTE,
     UNUSED_REMINDER_HOUR, UNUSED_REMINDER_MINUTE,
@@ -217,6 +218,19 @@ async def try_pay_salary() -> bool:
 
 _banner_gen = 0
 
+# Позиция счётчика отзывов на баннере add/new_banner.gif (1280x720).
+# Значения сняты инструментом banner_tool.html.
+BANNER_SOURCE_SIZE = (1280, 720)
+BANNER_TEXT_LAYOUT = {
+    "x": 391.8,
+    "y": 367.9,
+    "size": 279,
+    "angle": -16.1,          # как в HTML-инструменте: минус = против часовой
+    "stroke_offset": (4.0, 4.0),
+    "color": (255, 255, 255, 255),
+    "stroke": (0, 0, 0, 153),  # rgba(0,0,0,0.6)
+}
+
 async def schedule_banner_update():
     global _banner_gen
     _banner_gen += 1
@@ -251,13 +265,39 @@ async def update_review_counter(silent: bool = False):
                 color=0xff0000
             )
 
+def _render_banner_text(font_path: str, text: str, scale: float):
+    """Готовит повёрнутый текст счётчика для наложения на кадр."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    layout = BANNER_TEXT_LAYOUT
+    font_size = max(1, int(round(layout["size"] * scale)))
+    font = ImageFont.truetype(font_path, font_size)
+    pad = int(font_size * 0.8) + 2
+    bbox = font.getbbox(text)
+    tw = max(1, bbox[2] - bbox[0])
+    th = max(1, bbox[3] - bbox[1])
+
+    layer = Image.new("RGBA", (tw + pad * 2, th + pad * 2), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    cx, cy = layer.width / 2, layer.height / 2
+    dx, dy = layout["stroke_offset"]
+    draw.text(
+        (cx + dx * scale, cy + dy * scale),
+        text, font=font, fill=layout["stroke"], anchor="mm",
+    )
+    draw.text((cx, cy), text, font=font, fill=layout["color"], anchor="mm")
+    # PIL при положительном угле поворачивает против часовой — как HTML при минусе.
+    return layer.rotate(-layout["angle"], resample=Image.BICUBIC, expand=True)
+
+
 def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
-    from PIL import Image, ImageDraw, ImageFont, ImageSequence
+    from PIL import Image, ImageSequence
     import io
 
     img = Image.open(gif_path)
     original_frames = [frame.convert("RGBA") for frame in ImageSequence.Iterator(img)]
     original_duration = img.info.get('duration', 100)
+    orig_w, orig_h = img.size
 
     configs = [
         {"w": 960, "h": 540, "colors": 128, "step": 1},
@@ -271,6 +311,8 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
 
     for cfg in configs:
         frames = []
+        scale = min(cfg["w"] / float(orig_w), cfg["h"] / float(orig_h))
+        overlay = _render_banner_text(font_path, str(review_count), scale)
         for i, frame in enumerate(original_frames):
             if i % cfg["step"] != 0:
                 continue
@@ -278,15 +320,12 @@ def _process_banner_gif(gif_path: str, font_path: str, review_count: int):
             f = frame.copy()
             f.thumbnail((cfg["w"], cfg["h"]), Image.LANCZOS)
 
-            draw = ImageDraw.Draw(f)
-
-            font_size = int(f.height * 0.37)
-            font = ImageFont.truetype(font_path, font_size)
-            x = int(f.width * 0.31)
-            y = int(f.height * 0.50)
-
-            draw.text((x + 4, y + 4), str(review_count), font=font, fill=(0, 0, 0, 150), anchor="mm")
-            draw.text((x, y), str(review_count), font=font, fill=(255, 255, 255), anchor="mm")
+            ox = int(round(BANNER_TEXT_LAYOUT["x"] * scale - overlay.width / 2))
+            oy = int(round(BANNER_TEXT_LAYOUT["y"] * scale - overlay.height / 2))
+            if ox >= 0 and oy >= 0:
+                f.alpha_composite(overlay, (ox, oy))
+            else:
+                f.paste(overlay, (ox, oy), overlay)
 
             frames.append(f.convert("P", palette=Image.ADAPTIVE, colors=cfg["colors"]))
 
@@ -487,21 +526,32 @@ async def daily_gift_reminder_task():
         logger.exception(f"daily_gift_reminder_task: {e}")
 
 
-@tasks.loop(minutes=5)
+_LAST_DEAL_DATE = None
+
+@tasks.loop(minutes=1)
 async def daily_deal_task():
+    global _LAST_DEAL_DATE
     await bot.wait_until_ready()
     try:
-        before = load_json(os.path.join(DATA_DIR, "daily_deal.json"), {})
+        now_msk = datetime.now(MSK)
+        # Строго 00:00 МСК — никаких анонсов при запуске/рестарте.
+        if now_msk.hour != DEAL_RESET_HOUR or now_msk.minute != DEAL_RESET_MINUTE:
+            return
+        today = now_msk.date()
+        if _LAST_DEAL_DATE == today:
+            return
+        _LAST_DEAL_DATE = today
+
         deal = refresh_daily_deal()
-        after = load_json(os.path.join(DATA_DIR, "daily_deal.json"), {})
-        if before.get("slot") != after.get("slot"):
-            if deal:
-                logger.info(f"Товар дня: {deal['item_data']['name']}")
-                try:
-                    from bonus.core import announce_deal_change
-                    await announce_deal_change(bot, deal)
-                except Exception as e:
-                    logger.warning(f"deal announce: {e}")
+        if deal:
+            logger.info(f"Товар дня: {deal['item_data']['name']}")
+            try:
+                from bonus.core import announce_deal_change
+                await announce_deal_change(bot, deal)
+            except Exception as e:
+                logger.warning(f"deal announce: {e}")
+        else:
+            logger.info("Товар дня: акция не настроена")
     except Exception as e:
         logger.exception(f"daily_deal_task error: {e}")
 
@@ -776,6 +826,15 @@ async def on_ready():
                 logger.info(f"daily_gift timers aligned to 00:00 MSK: {_aligned}")
         except Exception as e:
             logger.warning(f"align daily gift timers: {e}")
+
+        try:
+            # Тихо приводим акцию к текущим суткам (без ЛС-рассылки):
+            # восстановление после рестарта, когда 00:00 МСК было пропущено.
+            _deal = refresh_daily_deal()
+            if _deal:
+                logger.info(f"Акция дня на текущие сутки: {_deal['item_data']['name']}")
+        except Exception as e:
+            logger.warning(f"refresh deal on ready: {e}")
 
         if not review_counter_task.is_running():
             review_counter_task.start()
