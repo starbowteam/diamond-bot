@@ -1,0 +1,18 @@
+{
+  "slot": 1797109200,
+  "item": {
+    "cat_key": "design",
+    "item_key": "character",
+    "item_data": {
+      "name": "Персонаж в стилистике Diamond",
+      "price": 850,
+      "description": "Уникальный арт-персонаж в стилистике Даймонда"
+    },
+    "original_price": 850,
+    "discount": 15,
+    "new_price": 722,
+    "category_label": " Дизайн от Diamond"
+  },
+  "counter": 1,
+  "updated_at": 1797185219
+}

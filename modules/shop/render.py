@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Pillow-рендер витрины DC-Shop."""
 import io
 import os
@@ -1192,7 +1192,7 @@ def render_daily_deal(user_id, balance, total_spent, deal, hours_left):
         d.text((icon_cx, box[1] + 130), "Акции сегодня пока нет",
                font=_font(20), fill=TEXT, anchor="mm")
         d.text((icon_cx, box[1] + 156),
-               "Каждый день выбираем один товар и даём скидку до 30%.",
+               "Каждый день выбираем один товар и даём скидку 15%.",
                font=_font(14), fill=MUTED, anchor="mm")
         extra_y = body_y + 240
     else:
@@ -1213,7 +1213,7 @@ def render_daily_deal(user_id, balance, total_spent, deal, hours_left):
 
     tiles = [
         ("ОБНОВЛЕНИЕ", "Каждый день", I_CLOCK, BLUE),
-        ("СКИДКА ДО", "30%", I_TAG, SILVER),
+        ("Скидка", "15%", I_TAG, SILVER),
         ("ОДИН ТОВАР", "На выбор", I_CUBE, PURPLE),
     ]
     for i, (k, v, icon, color) in enumerate(tiles):
@@ -1553,3 +1553,4 @@ def render_success(user_id, balance, total_spent, outcome):
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
     return buf
+
