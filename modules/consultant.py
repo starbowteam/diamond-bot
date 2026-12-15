@@ -2351,7 +2351,7 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
         order_id = generate_receipt_id()
         safe_product_display = str(product_display or "").strip() or "Товар"
         buf = await asyncio.to_thread(
-            generate_receipt_png, manager_name="Consultant", customer_name=user_name or "Клиент",
+            generate_receipt_png, manager_name="???????????", customer_name=user_name or "Клиент",
             product_name=safe_product_display, amount=amount, discount_percent=int(discount), order_id=order_id,
         )
         file = disnake.File(buf, filename=f"receipt_{order_id}.png")
@@ -2370,7 +2370,15 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
             color=COLOR_GREY,
         )
         embed.set_image(url=f"attachment://receipt_{order_id}.png")
-        message = await channel.send(embed=embed, file=file, view=ReceiptView())
+        message = None
+        try:
+            webhooks = await channel.webhooks()
+            wh = next((w for w in webhooks if (w.user and w.user.id == channel.guild.me.id and w.name == "???????????")), None)
+            if wh is None:
+                wh = await channel.create_webhook(name="???????????")
+            message = await wh.send(embed=embed, file=file, view=ReceiptView(), username="???????????", wait=True)
+        except Exception:
+            message = await channel.send(embed=embed, file=file, view=ReceiptView())
         return total, order_id, message
     except Exception as e:
         ai_logger.exception(f"send_invoice: {e}")
