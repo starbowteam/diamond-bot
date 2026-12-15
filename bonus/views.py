@@ -90,7 +90,7 @@ class DealView(View):
             except Exception as e:
                 logger.warning(f"deal DM lootbox open: {e}")
                 await add_purchase(inter.author.id, cat_key, name)
-        elif cat_key == "roles" and role_id:
+        elif role_id and str(cat_key).startswith("roles"):
             kind = "role"
             try:
                 role = guild.get_role(int(role_id))
@@ -230,7 +230,7 @@ class DealDMView(View):
                 lootbox_result = await _open_lootbox(inter.author.id, member, price, item)
                 kind = "lootbox"
                 result_name = str(lootbox_result.get("display_name", name) or name)
-            elif cat_key == "roles" and role_id:
+            elif role_id and str(cat_key).startswith("roles"):
                 kind = "role"
                 role = guild.get_role(int(role_id))
                 if role and role not in member.roles:
