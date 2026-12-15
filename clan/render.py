@@ -1044,7 +1044,7 @@ def render_clan_bank(
     to_top3: int,
     top3: List[Dict],
 ) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "???? / ????")
+    img, d = _base_canvas(user_id, "клан / банк")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -1060,34 +1060,33 @@ def render_clan_bank(
     light = _clan_light(clan)
     border = _lighten(dark, 0.3)
 
-    # ????? ??????: ??? "???? ??????"
+    # Левая панель: без "Твой баланс"
     _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
     lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
     pad = 28
 
-    d.text((lx1 + pad, ly1 + pad), "???? ????", font=_font(14), fill=MUTED)
+    d.text((lx1 + pad, ly1 + pad), "ТВОЙ КЛАН", font=_font(14), fill=MUTED)
     clan_name = str(clan.get("name", "-")).upper()
     name_font = _font(30)
     while _tw(d, clan_name, name_font) > (lx2 - lx1 - pad * 2) and name_font.size > 20:
         name_font = _font(name_font.size - 2)
     d.text((lx1 + pad, ly1 + pad + 24), clan_name, font=name_font, fill=light)
 
-    # ???????? ????? ???????
     status_y = ly1 + 102
     status_h = 126
     _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), dark, dark, alpha=28, radius=18)
     d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=border + (190,), width=2)
     d.rounded_rectangle((lx1 + pad + 4, status_y + 14, lx1 + pad + 8, status_y + status_h - 14), radius=2, fill=dark + (255,))
     _draw_icon(d, lx1 + pad + 34, status_y + 34, I_TROPHY, 20, light)
-    d.text((lx1 + pad + 58, status_y + 22), "???? ????? ? ?????", font=_font(13), fill=MUTED)
-    rank_text = f"#{my_rank}" if my_rank else "?"
+    d.text((lx1 + pad + 58, status_y + 22), "ТВОЁ МЕСТО В КЛАНЕ", font=_font(13), fill=MUTED)
+    rank_text = f"#{my_rank}" if my_rank else "—"
     d.text((lx1 + pad + 58, status_y + 46), rank_text, font=_font(34), fill=SILVER_HI)
-    d.text((lx1 + pad + 24, status_y + 92), f"???? ?????: {_fmt(my_contrib)} DC", font=_font(16), fill=SILVER)
+    d.text((lx1 + pad + 24, status_y + 92), f"Твой вклад: {_fmt(my_contrib)} DC", font=_font(16), fill=SILVER)
 
     blocks = [
-        {"label": "??? ?????", "value": f"{_fmt(my_contrib)} DC", "icon": I_HAND, "color": GREEN},
-        {"label": "?? ???-3", "value": (f"+{_fmt(to_top3)} DC" if to_top3 else "??? ? ???-3"), "icon": I_CHART, "color": BLUE if to_top3 else GOLD},
-        {"label": "??????????", "value": f"{members}", "icon": I_USERS, "color": SILVER},
+        {"label": "Мой вклад", "value": f"{_fmt(my_contrib)} DC", "icon": I_HAND, "color": GREEN},
+        {"label": "До топ-3", "value": (f"+{_fmt(to_top3)} DC" if to_top3 else "Уже в топ-3"), "icon": I_CHART, "color": BLUE if to_top3 else GOLD},
+        {"label": "Участников", "value": f"{members}", "icon": I_USERS, "color": SILVER},
     ]
     bb_h = 92
     bb_gap = 12
@@ -1112,16 +1111,15 @@ def render_clan_bank(
         d.text((ib2_x + icon_size + 18, by1 + 18), blk["label"], font=_font(14), fill=MUTED)
         d.text((ib2_x + icon_size + 18, by1 + 44), str(blk["value"]), font=_font(24), fill=text_color)
 
-    # ?????? ??????
+    # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "???? ?????",
-                     "???? ????? ? ??????? ?????")
+                     "Банк клана",
+                     "Твой вклад и текущий сезон")
 
-    # Hero: ??? ??????? ????? ? ??? ???????
     hero_y = body_y + 112
     hero_h = 196
     _gradient_box(img, (rx1, hero_y, rx2, hero_y + hero_h), dark, dark, alpha=24, radius=20)
@@ -1150,16 +1148,15 @@ def render_clan_bank(
     bw = _tw(d, bank_str, bank_font)
     d.text((tx + bw + 10, hero_y + 104 + bank_font.size - 30), "DC", font=_font(24), fill=SILVER)
 
-    # ????-?????
     stats_y = hero_y + hero_h + 24
     stats_h = 92
     cols = 3
     col_gap = 14
     col_w = (rx2 - rx1 - col_gap * (cols - 1)) // cols
     stats = [
-        ("??????????",    f"{members}",                            I_USERS, SILVER),
-        ("??????? ?????", f"{_fmt(bank // max(members, 1))} DC",   I_CHART, GREEN),
-        ("????? ??????",  "28.10 ? 20:00",                         I_CLOCK, BLUE),
+        ("Участников",    f"{members}",                            I_USERS, SILVER),
+        ("Средний вклад", f"{_fmt(bank // max(members, 1))} DC",   I_CHART, GREEN),
+        ("Итоги сезона",  "28.10 в 20:00",                         I_CLOCK, BLUE),
     ]
     for i, (lbl, val, icon, color) in enumerate(stats):
         cx1 = rx1 + i * (col_w + col_gap)
@@ -1176,14 +1173,13 @@ def render_clan_bank(
         d.text((tx2, stats_y + 16), lbl, font=_font(12), fill=MUTED)
         d.text((tx2, stats_y + 42), _ellipsis(d, val, _font(22), cx2 - 14 - tx2), font=_font(22), fill=color)
 
-    # ???-3 (??? ??????? ????? ? ??? ?????????????? ???????)
     top_y = stats_y + stats_h + 26
     top_bottom = body_y + body_h - 22
     _gradient_box(img, (rx1, top_y, rx2, top_bottom), SILVER, SILVER, alpha=8, radius=16)
     d.rounded_rectangle((rx1, top_y, rx2, top_bottom), radius=16, outline=SILVER_DIM + (120,), width=2)
 
-    d.text((rx1 + 24, top_y + 18), "???-3 ?????? ? ????", font=_font(15), fill=SILVER)
-    d.text((rx2 - 24, top_y + 20), "?? ????? DC", font=_font(13), fill=MUTED, anchor="ra")
+    d.text((rx1 + 24, top_y + 18), "ТОП-3 ВКЛАДА В КЛАН", font=_font(15), fill=SILVER)
+    d.text((rx2 - 24, top_y + 20), "по сумме DC", font=_font(13), fill=MUTED, anchor="ra")
 
     medals = [(GOLD, GOLD_BG), (SILVER, SILVER_BG), (BRONZE, (40, 28, 20))]
     row_y = top_y + 58
@@ -1192,7 +1188,7 @@ def render_clan_bank(
 
     if not top3:
         d.text((rx1 + (rx2 - rx1) // 2, top_y + (top_bottom - top_y) // 2 + 10),
-               "???? ??? ??????? ? ???? ??????",
+               "Пока нет вкладов в этом сезоне",
                font=_font(18), fill=DIM, anchor="mm")
     else:
         for i, t in enumerate(top3[:3]):
@@ -1225,7 +1221,7 @@ def render_clan_bank(
             aw = _tw(d, amt_str, _font(22))
             d.text((rx2 - 30 - aw, cy + row_h // 2 - 14), amt_str, font=_font(22), fill=medal_color)
 
-    _draw_footer(d, "???? ????? ??????????? ? ???????? ???????", "??? 4 / 5")
+    _draw_footer(d, "Банк клана обновляется в реальном времени", "Шаг 4 / 5")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
@@ -1305,13 +1301,13 @@ def render_clan_top(
     my_contrib: int,
     to_first: int,
 ) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "клан · топ")
+    img, d = _base_canvas(user_id, "клан / топ")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
 
-    left_w = 460
-    gap = 30
+    left_w = 430
+    gap = 28
     left_x1 = PAD_X
     left_x2 = left_x1 + left_w
     right_x1 = left_x2 + gap
@@ -1319,61 +1315,117 @@ def render_clan_top(
 
     dark = _clan_color(clan)
     light = _clan_light(clan)
+    border = _lighten(dark, 0.3)
 
-    _draw_left_panel(
-        img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        balance,
-        extra_blocks=[
-            {
-                "label": "Твоё место",
-                "value": f"#{my_rank}" if my_rank else "—",
-                "icon": I_TROPHY,
-                "color": SILVER,
-            },
-            {
-                "label": "Твой вклад",
-                "value": f"{_fmt(my_contrib)} DC",
-                "icon": I_HAND,
-                "color": GREEN,
-            },
-            {
-                "label": "До 1-го места",
-                "value": f"+{_fmt(to_first)} DC" if to_first else "ты в топ-1!",
-                "icon": I_FIRE,
-                "color": GOLD,
-            },
-        ],
-    )
+    leader_total = int(top_list[0].get("total", 0) or 0) if top_list else 0
+    top3_total = sum(int(t.get("total", 0) or 0) for t in top_list[:3])
+    my_share = int(round((my_contrib / leader_total) * 100)) if leader_total > 0 and my_contrib > 0 else 0
 
+    # Левая панель: без баланса
+    _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
+    lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
+    pad = 28
+
+    d.text((lx1 + pad, ly1 + pad), "РЕЙТИНГ КЛАНА", font=_font(14), fill=MUTED)
+    clan_name = str(clan.get("name", "-")).upper()
+    name_font = _font(30)
+    while _tw(d, clan_name, name_font) > (lx2 - lx1 - pad * 2) and name_font.size > 20:
+        name_font = _font(name_font.size - 2)
+    d.text((lx1 + pad, ly1 + pad + 24), clan_name, font=name_font, fill=light)
+
+    # Позиция игрока
+    pos_y = ly1 + 102
+    pos_h = 126
+    _gradient_box(img, (lx1 + pad, pos_y, lx2 - pad, pos_y + pos_h), dark, dark, alpha=28, radius=18)
+    d.rounded_rectangle((lx1 + pad, pos_y, lx2 - pad, pos_y + pos_h), radius=18, outline=border + (190,), width=2)
+    d.rounded_rectangle((lx1 + pad + 4, pos_y + 14, lx1 + pad + 8, pos_y + pos_h - 14), radius=2, fill=dark + (255,))
+    _draw_icon(d, lx1 + pad + 34, pos_y + 34, I_TROPHY, 20, light)
+    d.text((lx1 + pad + 58, pos_y + 22), "ТВОЯ ПОЗИЦИЯ", font=_font(13), fill=MUTED)
+    rank_text = f"#{my_rank}" if my_rank else "—"
+    d.text((lx1 + pad + 58, pos_y + 46), rank_text, font=_font(34), fill=SILVER_HI)
+    sub = f"До лидера: +{_fmt(to_first)} DC" if to_first else "Ты лидер рейтинга"
+    d.text((lx1 + pad + 24, pos_y + 92), sub, font=_font(16), fill=SILVER)
+
+    blocks = [
+        {"label": "Мой вклад", "value": f"{_fmt(my_contrib)} DC", "icon": I_HAND, "color": GREEN},
+        {"label": "От лидера", "value": (f"{my_share}%" if leader_total > 0 else "—"), "icon": I_CHART, "color": BLUE},
+        {"label": "Участников в топе", "value": f"{len(top_list)}", "icon": I_USERS, "color": SILVER},
+    ]
+    bb_h = 92
+    bb_gap = 12
+    bottom_y = ly2 - pad - bb_h
+    for i, blk in enumerate(reversed(blocks)):
+        by1 = bottom_y - i * (bb_h + bb_gap)
+        by2 = by1 + bb_h
+        bx1 = lx1 + pad
+        bx2 = lx2 - pad
+        base_color = blk.get("color", SILVER)
+        text_color = _lighten(base_color, 0.45)
+        border_color2 = _lighten(base_color, 0.25)
+        _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
+        d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color2 + (255,), width=3)
+        d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12), radius=2, fill=base_color + (255,))
+        icon_size = 50
+        ib2_x = bx1 + 20
+        ib2_y = by1 + (bb_h - icon_size) // 2
+        _alpha_fill(img, (ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), base_color, alpha=70, radius=13)
+        d.rounded_rectangle((ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), radius=13, outline=border_color2 + (200,), width=2)
+        _draw_icon(d, ib2_x + icon_size // 2, ib2_y + icon_size // 2 + 1, blk.get("icon", I_INFO), 24, base_color)
+        d.text((ib2_x + icon_size + 18, by1 + 18), blk["label"], font=_font(14), fill=MUTED)
+        d.text((ib2_x + icon_size + 18, by1 + 44), str(blk["value"]), font=_font(24), fill=text_color)
+
+    # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     f"Топ клана · {clan.get('name', '—')}",
-                     f"{len(top_list)} участников · живой рейтинг")
+                     f"Топ участников",
+                     f"{clan.get('name', '-')} — рейтинг по вкладу")
 
-    list_y = body_y + 118
+    # Сводка сверху (новое)
+    summary_y = body_y + 112
+    summary_h = 84
+    cols = 3
+    col_gap = 14
+    col_w = (rx2 - rx1 - col_gap * (cols - 1)) // cols
+    summary = [
+        ("Лидер", (f"{_fmt(leader_total)} DC" if leader_total else "—"), I_CROWN, GOLD),
+        ("Сумма топ-3", (f"{_fmt(top3_total)} DC" if top3_total else "—"), I_FIRE, SILVER),
+        ("Твоя доля от лидера", (f"{my_share}%" if leader_total > 0 else "—"), I_CHART, GREEN),
+    ]
+    for i, (lbl, val, icon, color) in enumerate(summary):
+        cx1 = rx1 + i * (col_w + col_gap)
+        cx2 = cx1 + col_w
+        _gradient_box(img, (cx1, summary_y, cx2, summary_y + summary_h), color, color, alpha=14, radius=14)
+        d.rounded_rectangle((cx1, summary_y, cx2, summary_y + summary_h), radius=14, outline=color + (150,), width=2)
+        icon_size2 = 38
+        ibx = cx1 + 14
+        iby = summary_y + (summary_h - icon_size2) // 2
+        _alpha_fill(img, (ibx, iby, ibx + icon_size2, iby + icon_size2), color, alpha=60, radius=10)
+        d.rounded_rectangle((ibx, iby, ibx + icon_size2, iby + icon_size2), radius=10, outline=color + (180,), width=2)
+        _draw_icon(d, ibx + icon_size2 // 2, iby + icon_size2 // 2 + 1, icon, 17, color)
+        tx2 = ibx + icon_size2 + 12
+        d.text((tx2, summary_y + 14), lbl, font=_font(12), fill=MUTED)
+        d.text((tx2, summary_y + 38), _ellipsis(d, val, _font(22), cx2 - 14 - tx2), font=_font(22), fill=color)
+
+    list_y = summary_y + summary_h + 22
     list_bottom = body_y + body_h - 22
     gap_row = 10
 
-    rows = 8
+    rows = 7
     row_h = (list_bottom - list_y - gap_row * (rows - 1)) // rows
-    row_h = max(row_h, 60)
+    row_h = max(row_h, 58)
 
     if not top_list:
         box = (rx1, list_y, rx2, list_bottom)
         _draw_dashed_rect(d, box, 16, (58, 58, 64), dash=12, gap=8, width=2)
         icon_cx = (rx1 + rx2) // 2
-        icon_cy = (list_y + list_bottom) // 2 - 40
-        _alpha_fill(img, (icon_cx - 50, icon_cy - 50, icon_cx + 50, icon_cy + 50),
-                    SILVER, alpha=25, radius=22)
-        _draw_icon(d, icon_cx, icon_cy, I_TROPHY, 44, SILVER)
-        d.text((icon_cx, list_y + (list_bottom - list_y) // 2 + 50),
-               "Топ пока пуст", font=_font(26), fill=TEXT, anchor="mm")
-        d.text((icon_cx, list_y + (list_bottom - list_y) // 2 + 88),
-               "Внеси первый вклад — и появишься здесь.",
-               font=_font(15), fill=MUTED, anchor="mm")
+        icon_cy = (list_y + list_bottom) // 2 - 30
+        _alpha_fill(img, (icon_cx - 44, icon_cy - 44, icon_cx + 44, icon_cy + 44), SILVER, alpha=25, radius=20)
+        _draw_icon(d, icon_cx, icon_cy, I_TROPHY, 38, SILVER)
+        d.text((icon_cx, list_y + (list_bottom - list_y) // 2 + 40), "Пока нет вкладов", font=_font(24), fill=TEXT, anchor="mm")
+        d.text((icon_cx, list_y + (list_bottom - list_y) // 2 + 72), "Стань первым — и займёшь первое место.", font=_font(15), fill=MUTED, anchor="mm")
     else:
         for i, t in enumerate(top_list[:rows]):
             cy = list_y + i * (row_h + gap_row)
@@ -1381,12 +1433,12 @@ def render_clan_top(
             _draw_top_row(
                 img, d, rx1, cy, rx2 - rx1, row_h,
                 rank=i + 1,
-                name=t.get("user_name", t.get("user_id", "—")),
+                name=t.get("user_name", t.get("user_id", "-")),
                 amount=t.get("total", 0),
                 is_me=is_me,
             )
 
-    _draw_footer(d, "Обновляется после каждого вклада", "стр. 5 / 6")
+    _draw_footer(d, "Рейтинг обновляется после каждого вклада", "Шаг 5 / 5")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
