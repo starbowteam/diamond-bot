@@ -13,18 +13,37 @@ from core.utils import ADD_DIR, logger
 # ============================================================
 # ШРИФТЫ
 # ============================================================
-FONT_BOLD = os.path.join(ADD_DIR, "Fredoka_One.ttf")
+# Cyrillic-capable primary font (Fredoka One in this build may miss Cyrillic on some hosts)
+FONT_BOLD_CANDIDATES = [
+    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
+    os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
+    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
+]
 FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
 
 _FONT_CACHE: dict = {}
 _FA_CACHE: dict = {}
+_FONT_PATH: str | None = None
+
+
+def _resolve_font_path() -> str | None:
+    global _FONT_PATH
+    if _FONT_PATH is not None:
+        return _FONT_PATH or None
+    for path in FONT_BOLD_CANDIDATES:
+        if os.path.exists(path):
+            _FONT_PATH = path
+            return path
+    _FONT_PATH = ""
+    return None
 
 
 def _font(size: int):
     if size in _FONT_CACHE:
         return _FONT_CACHE[size]
+    path = _resolve_font_path()
     try:
-        f = ImageFont.truetype(FONT_BOLD, size)
+        f = ImageFont.truetype(path, size) if path else ImageFont.load_default()
     except Exception:
         f = ImageFont.load_default()
     _FONT_CACHE[size] = f
