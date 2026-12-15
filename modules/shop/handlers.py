@@ -618,15 +618,19 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
                 continue
             if role_id and int(role_id) in owned_role_ids:
                 continue
+            if it_price <= 0:
+                continue
+
+            # Потолок ценности: дешёвый бокс не может выбить слишком дорогую вещь.
+            # Скидки ограничены строже, чтобы не было "8% из бокса за 150/300".
+            cap = price_paid * (1.45 if cat_key == "discounts" else 1.40)
+            if it_price > cap:
+                continue
 
             diff = abs(it_price - price_paid)
             weight = 1.0 / (1.0 + (diff / max(price_paid, 1)))
-            if it_price > int(price_paid * 1.6):
-                weight *= 0.35
-            elif it_price > price_paid:
-                weight *= 0.75
-            if it_price <= 0:
-                weight *= 0.2
+            if it_price > price_paid:
+                weight *= 0.7
             candidates.append({
                 "cat_key": cat_key,
                 "item_key": item_key,
@@ -640,12 +644,20 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
     dc_ranges = {
         100: (30, 150),
         200: (80, 300),
+        300: (120, 450),
         400: (150, 600),
         500: (200, 800),
+        550: (200, 800),
+        750: (300, 1100),
         800: (300, 1200),
+        900: (350, 1300),
         1000: (400, 1500),
+        1200: (450, 1700),
+        1500: (550, 2200),
+        1800: (700, 2600),
+        2500: (1000, 3600),
     }
-    dc_min, dc_max = dc_ranges.get(int(price_paid), (max(10, int(price_paid * 0.3)), max(20, int(price_paid * 1.5))))
+    dc_min, dc_max = dc_ranges.get(int(price_paid), (max(10, int(price_paid * 0.35)), max(20, int(price_paid * 1.45))))
     # a few DC outcomes so amount feels varied but within limits
     for _ in range(4):
         amount = random.randint(dc_min, dc_max)
