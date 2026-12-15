@@ -132,7 +132,6 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Тест Бонус", description="Отправить тебе в ЛС: акция дня + ежедневный подарок", emoji="🧪", value="test_bonus"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
-            disnake.SelectOption(label="???????? ????-???? ?? ?????????", description="?????? ????-???? ? ?????? ?? ?? ????????? ???????", emoji="?", value="fix_auto_roles"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
 
@@ -197,80 +196,6 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             )
 
 
-        if value == "fix_auto_roles":
-            await inter.response.defer(ephemeral=True)
-            try:
-                from core.utils import load_shop_catalog, cur
-                from modules.dc import get_dc_cache, save_dc_cache, sync_dc_to_json
-                catalog = load_shop_catalog() or {}
-                role_by_name = {}
-                for cat_key, cat in catalog.items():
-                    if not str(cat_key).startswith("roles"):
-                        continue
-                    for item_key, item in (cat.get("items") or {}).items():
-                        rid = item.get("role_id")
-                        if rid:
-                            role_by_name[str(item.get("name") or item_key)] = int(rid)
-                if not role_by_name:
-                    return await inter.edit_original_response(content="????-???? ? ???????? ?? ???????.")
-
-                rows = cur.execute("SELECT user_id FROM dc_cache").fetchall()
-                guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"])) or inter.guild
-                given = removed = failed = 0
-                touched_users = set()
-                for row in rows:
-                    uid = int(row["user_id"] if isinstance(row, dict) or hasattr(row, "__getitem__") else row[0])
-                    data = get_dc_cache(uid)
-                    purchases = list(data.get("purchases") or [])
-                    changed = False
-                    keep = []
-                    for p in purchases:
-                        name = str((p or {}).get("value") or "")
-                        rid = role_by_name.get(name)
-                        if not rid:
-                            keep.append(p)
-                            continue
-                        member = guild.get_member(uid) if guild else None
-                        if member is None and guild:
-                            try:
-                                member = await guild.fetch_member(uid)
-                            except Exception:
-                                member = None
-                        role = guild.get_role(int(rid)) if guild else None
-                        if role and member:
-                            try:
-                                if role not in member.roles:
-                                    await member.add_roles(role, reason="Fix: auto role was in inventory")
-                                given += 1
-                                removed += 1
-                                changed = True
-                                touched_users.add(uid)
-                                continue  # drop from inventory
-                            except Exception as e:
-                                logger.warning(f"fix_auto_roles give failed uid={uid} role={rid}: {e}")
-                                failed += 1
-                                keep.append(p)
-                                continue
-                        else:
-                            failed += 1
-                            keep.append(p)
-                            continue
-                    if changed:
-                        data["purchases"] = keep
-                        save_dc_cache(uid, data)
-                sync_dc_to_json()
-                return await inter.edit_original_response(
-                    content=(
-                        f"??????? ????-????? ?????????.\n"
-                        f"????? ??????/????????????: {given}\n"
-                        f"??????? ?? ?????????: {removed}\n"
-                        f"????????????? ?????????: {len(touched_users)}\n"
-                        f"??????/?????????: {failed}"
-                    )
-                )
-            except Exception as e:
-                logger.warning(f"fix_auto_roles: {e}", exc_info=True)
-                return await inter.edit_original_response(content=f"??????: {str(e)[:200]}")
         if value == "refund_all_purchases":
             from clan.panels import _RefundAllConfirmView
             view = _RefundAllConfirmView()

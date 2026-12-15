@@ -1277,3 +1277,76 @@ async def handle_gift(inter: disnake.ModalInteraction,
 
 async def handle_shop_modal(inter):
     pass
+
+
+async def repair_auto_roles_from_inventory(bot) -> dict:
+    """??? ???????: ?????? ????-????, ??????? ???????? ????? ? ?????????, ? ??????? ??????."""
+    from core.utils import load_shop_catalog, cur
+    from modules.dc import get_dc_cache, save_dc_cache, sync_dc_to_json
+    stats = {"found": 0, "given": 0, "removed": 0, "failed": 0, "users": 0}
+    try:
+        catalog = load_shop_catalog() or {}
+        role_by_name = {}
+        for cat_key, cat in catalog.items():
+            if not str(cat_key).startswith("roles"):
+                continue
+            for item_key, item in (cat.get("items") or {}).items():
+                rid = item.get("role_id")
+                if rid:
+                    role_by_name[str(item.get("name") or item_key)] = int(rid)
+        if not role_by_name:
+            logger.info("auto-role repair: no auto roles in catalog")
+            return stats
+
+        guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or 0)) if bot else None
+        rows = cur.execute("SELECT user_id FROM dc_cache").fetchall()
+        for row in rows:
+            uid = int(row["user_id"] if hasattr(row, "__getitem__") else row[0])
+            data = get_dc_cache(uid)
+            purchases = list(data.get("purchases") or [])
+            changed = False
+            keep = []
+            for pitem in purchases:
+                name = str((pitem or {}).get("value") or "")
+                rid = role_by_name.get(name)
+                if not rid:
+                    keep.append(pitem)
+                    continue
+                stats["found"] += 1
+                member = guild.get_member(uid) if guild else None
+                if member is None and guild:
+                    try:
+                        member = await guild.fetch_member(uid)
+                    except Exception:
+                        member = None
+                role = guild.get_role(int(rid)) if guild else None
+                if role and member:
+                    try:
+                        if role not in member.roles:
+                            await member.add_roles(role, reason="Auto-fix: role was stuck in inventory")
+                        stats["given"] += 1
+                        stats["removed"] += 1
+                        changed = True
+                        continue
+                    except Exception as e:
+                        logger.warning(f"auto-role repair give failed uid={uid} role={rid}: {e}")
+                        stats["failed"] += 1
+                        keep.append(pitem)
+                        continue
+                else:
+                    stats["failed"] += 1
+                    keep.append(pitem)
+                    continue
+            if changed:
+                data["purchases"] = keep
+                save_dc_cache(uid, data)
+                stats["users"] += 1
+        sync_dc_to_json()
+        logger.info(
+            "auto-role repair done: found=%s given=%s removed=%s failed=%s users=%s",
+            stats["found"], stats["given"], stats["removed"], stats["failed"], stats["users"],
+        )
+    except Exception as e:
+        logger.warning(f"auto-role repair error: {e}", exc_info=True)
+        stats["error"] = str(e)
+    return stats

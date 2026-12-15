@@ -969,6 +969,18 @@ async def on_ready():
         bot.loop.create_task(send_profile_panel())
         bot.loop.create_task(send_staff_panels())
 
+        global _auto_role_repair_done
+        if not globals().get("_auto_role_repair_done"):
+            globals()["_auto_role_repair_done"] = True
+            async def _run_auto_role_repair():
+                try:
+                    from modules.shop.handlers import repair_auto_roles_from_inventory
+                    stats = await repair_auto_roles_from_inventory(bot)
+                    logger.info("Auto-role repair startup: %s", stats)
+                except Exception as e:
+                    logger.warning("Auto-role repair startup error: %s", e)
+            bot.loop.create_task(_run_auto_role_repair())
+
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
         counts = {}
         if guild:
