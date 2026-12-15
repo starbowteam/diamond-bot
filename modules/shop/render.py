@@ -15,8 +15,8 @@ from core.utils import ADD_DIR, logger
 # ============================================================
 # Cyrillic-capable primary font (предпочитаем Fredoka Cyrillic)
 FONT_BOLD_CANDIDATES = [
-    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
     os.path.join(ADD_DIR, "Fredoka_One.ttf"),
+    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
     os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
     os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
