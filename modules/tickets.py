@@ -380,8 +380,6 @@ def generate_receipt_png(
         order_id = f"D-{int(time.time())}-{random.randint(100, 999)}"
 
     now = datetime.now(MSK)
-    deadline = now + timedelta(hours=1)
-    deadline_str = deadline.strftime("%d.%m.%Y в %H:%M МСК")
 
     discount_rub = int(amount * discount_percent / 100)
     total = max(amount - discount_rub, 0)
@@ -426,8 +424,6 @@ def generate_receipt_png(
 
     # HERO + INFO
     body_y = sep_y + 10
-    body_h = CANVAS_H - PAD_Y - body_y - 32
-
     top_h = 200
     info_w = 500
     gap_top = 24
@@ -445,38 +441,29 @@ def generate_receipt_png(
     d.rounded_rectangle((hero_x1, top_y1, hero_x2, top_y2),
                         radius=22, outline=GREEN + (150,), width=2)
 
-    # Аккуратная галочка (без кривого свечения)
+    # Аккуратная галочка
     icon_size = 96
     icon_x1 = hero_x1 + 40
     icon_y1 = top_y1 + (top_h - icon_size) // 2
     icon_x2 = icon_x1 + icon_size
     icon_y2 = icon_y1 + icon_size
-
-    # мягкая подложка ровно по контуру
-    _alpha_fill(img, (icon_x1 - 10, icon_y1 - 10, icon_x2 + 10, icon_y2 + 10),
-                GREEN, alpha=28, radius=30)
-    _alpha_fill(img, (icon_x1, icon_y1, icon_x2, icon_y2),
-                GREEN, alpha=62, radius=26)
-    d.rounded_rectangle((icon_x1, icon_y1, icon_x2, icon_y2),
-                        radius=26, outline=GREEN + (210,), width=2)
-    _draw_icon(d, (icon_x1 + icon_x2) // 2, (icon_y1 + icon_y2) // 2 + 1,
-               I_CHECK, 46, GREEN)
+    _alpha_fill(img, (icon_x1 - 10, icon_y1 - 10, icon_x2 + 10, icon_y2 + 10), GREEN, alpha=28, radius=30)
+    _alpha_fill(img, (icon_x1, icon_y1, icon_x2, icon_y2), GREEN, alpha=62, radius=26)
+    d.rounded_rectangle((icon_x1, icon_y1, icon_x2, icon_y2), radius=26, outline=GREEN + (210,), width=2)
+    _draw_icon(d, (icon_x1 + icon_x2) // 2, (icon_y1 + icon_y2) // 2 + 1, I_CHECK, 46, GREEN)
 
     tx = icon_x2 + 34
-    d.text((tx, top_y1 + 28), "СУММА К ОПЛАТЕ",
-           font=_font(15), fill=GREEN)
+    d.text((tx, top_y1 + 28), "СУММА К ОПЛАТЕ", font=_font(15), fill=GREEN)
 
     sum_str = _fmt(total)
     sum_font = _font(90)
-    while _tw(d, sum_str + " ₽", sum_font) > (hero_x2 - tx - 40) and sum_font.size > 56:
+    while _tw(d, sum_str + " Р", sum_font) > (hero_x2 - tx - 40) and sum_font.size > 56:
         sum_font = _font(sum_font.size - 4)
     sum_w = _tw(d, sum_str, sum_font)
     d.text((tx, top_y1 + 62), sum_str, font=sum_font, fill=TEXT)
-    d.text((tx + sum_w + 16, top_y1 + 62 + sum_font.size - 48),
-           "₽", font=_font(36), fill=SILVER)
+    d.text((tx + sum_w + 16, top_y1 + 62 + sum_font.size - 48), "Р", font=_font(36), fill=SILVER)
 
-    d.text((tx, top_y1 + 156), "После оплаты отправь скриншот в тикет",
-           font=_font(14), fill=MUTED)
+    d.text((tx, top_y1 + 156), "Проверь сумму и реквизиты перед оплатой", font=_font(14), fill=MUTED)
 
     _gradient_box(img, (info_x1, top_y1, info_x2, top_y2),
                   SILVER, SILVER, alpha=10, radius=22)
@@ -492,18 +479,15 @@ def generate_receipt_png(
 
     def _info_row(label, value, value_color=TEXT):
         nonlocal cur_y
-        d.text((info_in_x1, cur_y), label.upper(),
-               font=_font(11), fill=MUTED)
+        d.text((info_in_x1, cur_y), label.upper(), font=_font(11), fill=MUTED)
         val_w = _tw(d, value, _font(15))
-        d.text((info_in_x2 - val_w, cur_y - 2), value,
-               font=_font(15), fill=value_color)
+        d.text((info_in_x2 - val_w, cur_y - 2), value, font=_font(15), fill=value_color)
         cur_y += row_h
 
     _info_row("Статус", "Ожидает оплаты", GOLD)
     _info_row("Покупатель", f"@{customer_name}")
 
-    d.line((info_in_x1, cur_y + 2, info_in_x2, cur_y + 2),
-           fill=INNER_BRD + (255,), width=1)
+    d.line((info_in_x1, cur_y + 2, info_in_x2, cur_y + 2), fill=INNER_BRD + (255,), width=1)
     cur_y += 12
 
     prod_shown = product_name
@@ -513,31 +497,22 @@ def generate_receipt_png(
         prod_shown += "..."
 
     _info_row("Товар", prod_shown, SILVER_HI)
-    _info_row("Сумма", f"{_fmt(amount)} ₽", SILVER_HI)
-
-    if discount_percent > 0:
-        _info_row("Скидка", f"-{discount_percent}%", GREEN)
-    else:
-        _info_row("Скидка", "—", DIM)
+    _info_row("Сумма", f"{_fmt(amount)} Р", SILVER_HI)
+    _info_row("Скидка", f"-{discount_percent}%" if discount_percent > 0 else "0%", GREEN if discount_percent > 0 else DIM)
 
     # Реквизиты 2x2
     req_y1 = top_y2 + 20
-    req_y2 = req_y1 + 434
+    req_y2 = req_y1 + 410
     req_x1 = PAD_X
     req_x2 = CANVAS_W - M - PAD_X
 
-    _gradient_box(img, (req_x1, req_y1, req_x2, req_y2),
-                  SILVER, SILVER, alpha=6, radius=22)
-    d.rounded_rectangle((req_x1, req_y1, req_x2, req_y2),
-                        radius=22, outline=INNER_BRD + (255,), width=2)
+    _gradient_box(img, (req_x1, req_y1, req_x2, req_y2), SILVER, SILVER, alpha=6, radius=22)
+    d.rounded_rectangle((req_x1, req_y1, req_x2, req_y2), radius=22, outline=INNER_BRD + (255,), width=2)
 
     pad_req = 30
-    h3_y = req_y1 + 26
-    _draw_icon(d, req_x1 + pad_req + 12, h3_y + 9,
-               I_CREDIT, 20, SILVER)
-    d.text((req_x1 + pad_req + 38, h3_y),
-           "Реквизиты для оплаты",
-           font=_font(16), fill=SILVER)
+    h3_y = req_y1 + 24
+    _draw_icon(d, req_x1 + pad_req + 12, h3_y + 9, I_CREDIT, 20, SILVER)
+    d.text((req_x1 + pad_req + 38, h3_y), "Реквизиты для оплаты", font=_font(16), fill=SILVER)
     hint = "Выбери банк в меню ниже — реквизиты удобно скопируются"
     hint_w = _tw(d, hint, _font(13))
     d.text((req_x2 - pad_req - hint_w, h3_y + 2), hint, font=_font(13), fill=MUTED)
@@ -545,15 +520,12 @@ def generate_receipt_png(
     grid_x1 = req_x1 + pad_req
     grid_x2 = req_x2 - pad_req
     grid_w = grid_x2 - grid_x1
-
     cell_gap = 16
     cell_w = (grid_w - cell_gap) // 2
-    cell_h = 130
-
+    cell_h = 126
     grid_total_h = cell_h * 2 + cell_gap
-    grid_y1 = h3_y + 30 + 20
+    grid_y1 = h3_y + 48
     grid_y2 = req_y2 - pad_req
-
     free_h = grid_y2 - grid_y1
     if free_h > grid_total_h:
         grid_y1 += (free_h - grid_total_h) // 2
@@ -565,121 +537,54 @@ def generate_receipt_png(
         cy1 = grid_y1 + row * (cell_h + cell_gap)
         cx2 = cx1 + cell_w
         cy2 = cy1 + cell_h
-
-        d.rounded_rectangle((cx1, cy1, cx2, cy2),
-                            radius=16, fill=(24, 24, 32) + (255,),
-                            outline=(40, 40, 47) + (255,), width=2)
-
+        d.rounded_rectangle((cx1, cy1, cx2, cy2), radius=16, fill=(24, 24, 32) + (255,), outline=(40, 40, 47) + (255,), width=2)
         logo_size2 = 54
         lx = cx1 + 24
         ly = cy1 + (cell_h - logo_size2) // 2
-
-        _gradient_box(img, (lx, ly, lx + logo_size2, ly + logo_size2),
-                      SILVER, SILVER, alpha=22, radius=14)
-        d.rounded_rectangle((lx, ly, lx + logo_size2, ly + logo_size2),
-                            radius=14, outline=SILVER + (130,), width=2)
-        _draw_icon(d, lx + logo_size2 // 2, ly + logo_size2 // 2 + 1,
-                   bank_icon, 24, SILVER_HI)
-
+        _gradient_box(img, (lx, ly, lx + logo_size2, ly + logo_size2), SILVER, SILVER, alpha=22, radius=14)
+        d.rounded_rectangle((lx, ly, lx + logo_size2, ly + logo_size2), radius=14, outline=SILVER + (130,), width=2)
+        _draw_icon(d, lx + logo_size2 // 2, ly + logo_size2 // 2 + 1, bank_icon, 24, SILVER_HI)
         info_x = lx + logo_size2 + 20
         info_cy = cy1 + cell_h // 2
+        d.text((info_x, info_cy - 26), bank_name.upper(), font=_font(13), fill=MUTED)
+        d.text((info_x, info_cy - 2), bank_num, font=_font(20), fill=TEXT)
 
-        d.text((info_x, info_cy - 26),
-               bank_name.upper(), font=_font(13), fill=MUTED)
-        d.text((info_x, info_cy - 2),
-               bank_num, font=_font(20), fill=TEXT)
+    # Нижние рамки: скриншот + советы/консультант
+    note_y = req_y2 + 20
+    note_h = CANVAS_H - PAD_Y - note_y - 18
+    gap_n = 20
+    left_w = 980
+    n1x1, n1x2 = PAD_X, PAD_X + left_w
+    n2x1, n2x2 = n1x2 + gap_n, CANVAS_W - M - PAD_X
 
-    # BOTTOM BAR
-    bot_y1 = req_y2 + 20
-    bot_y2 = bot_y1 + 100
-    bot_x1 = PAD_X
-    bot_x2 = CANVAS_W - M - PAD_X
+    # Важное: скриншот
+    _alpha_fill(img, (n1x1, note_y, n1x2, note_y + note_h), GOLD, alpha=18, radius=18)
+    d.rounded_rectangle((n1x1, note_y, n1x2, note_y + note_h), radius=18, outline=GOLD + (140,), width=2)
+    _draw_icon(d, n1x1 + 30, note_y + 34, I_WARNING, 20, GOLD)
+    d.text((n1x1 + 58, note_y + 20), "ВАЖНО ПОСЛЕ ОПЛАТЫ", font=_font(16), fill=GOLD)
+    d.text((n1x1 + 58, note_y + 54), "Пришлите скриншот оплаты в этот тикет.", font=_font(24), fill=TEXT)
+    d.text((n1x1 + 58, note_y + 94), "Консультант проверит платёж и подтвердит заказ. Без скриншота подтверждение может занять дольше.",
+           font=_font(14), fill=MUTED)
 
-    _alpha_fill(img, (bot_x1, bot_y1, bot_x2, bot_y2),
-                GOLD, alpha=18, radius=14)
-    d.rounded_rectangle((bot_x1, bot_y1, bot_x2, bot_y2),
-                        radius=14, outline=GOLD + (120,), width=2)
-
-    bot_cy = (bot_y1 + bot_y2) // 2
-    clock_cx = bot_x1 + 34
-    _draw_icon(d, clock_cx, bot_cy, I_CLOCK, 20, GOLD)
-
-    d.text((clock_cx + 26, bot_cy - 10),
-           f"Оплатить до: {deadline_str}",
-           font=_font(14), fill=TEXT_SOFT, anchor="lm")
-    d.text((clock_cx + 26, bot_cy + 14),
-           "После оплаты отправь скриншот в тикет — консультант подтвердит заказ",
-           font=_font(13), fill=MUTED, anchor="lm")
-
-    # Шаги (новые)
-    steps = ["Оплата", "Скриншот", "Проверка", "Выдача"]
-    step_num_size = 26
-    step_text_gap = 8
-    step_gap = 16
-
-    step_font = _font(13)
-    num_font = _font(12)
-
-    step_widths = []
-    for name in steps:
-        tw = _tw(d, name, step_font)
-        step_widths.append(step_num_size + step_text_gap + tw)
-
-    total_steps_w = sum(step_widths) + step_gap * (len(steps) - 1)
-    cur_x = bot_x2 - 28 - total_steps_w
-
-    for i, name in enumerate(steps):
-        is_active = (i == 0)
-        is_done = False
-
-        circle_x1 = cur_x
-        circle_y1 = bot_cy - step_num_size // 2
-        circle_x2 = circle_x1 + step_num_size
-        circle_y2 = circle_y1 + step_num_size
-
-        if is_active:
-            _alpha_fill(img, (circle_x1, circle_y1, circle_x2, circle_y2),
-                        GREEN, alpha=55, radius=step_num_size // 2)
-            d.rounded_rectangle((circle_x1, circle_y1, circle_x2, circle_y2),
-                                radius=step_num_size // 2,
-                                outline=GREEN + (210,), width=2)
-            num_color = GREEN
-        else:
-            d.rounded_rectangle((circle_x1, circle_y1, circle_x2, circle_y2),
-                                radius=step_num_size // 2,
-                                fill=(40, 40, 47) + (255,),
-                                outline=(62, 62, 72) + (255,), width=1)
-            num_color = (184, 188, 200)
-
-        num_s = str(i + 1)
-        nw = _tw(d, num_s, num_font)
-        d.text((circle_x1 + step_num_size // 2 - nw // 2,
-                circle_y1 + step_num_size // 2 - num_font.size // 2 - 2),
-               num_s, font=num_font, fill=num_color)
-
-        text_x = circle_x2 + step_text_gap
-        text_color = GREEN if is_active else MUTED
-        d.text((text_x, bot_cy), name, font=step_font,
-               fill=text_color, anchor="lm")
-
-        cur_x += step_widths[i] + step_gap
-
-    # FOOTER
-    footer_y = CANVAS_H - PAD_Y + 6
-    d.line((PAD_X, footer_y - 12, CANVAS_W - M - PAD_X, footer_y - 12),
-           fill=STACK_HDR + (255,), width=2)
-    d.text((PAD_X, footer_y),
-           "После оплаты пришли скриншот в тикет для подтверждения заказа",
-           font=_font(13), fill=DIM)
-    right_f = "Diamond Shop"
-    rw = _tw(d, right_f, _font(13))
-    d.text((CANVAS_W - M - PAD_X - rw, footer_y),
-           right_f, font=_font(13), fill=DIM)
+    # Советы / консультант
+    _gradient_box(img, (n2x1, note_y, n2x2, note_y + note_h), SILVER, SILVER, alpha=8, radius=18)
+    d.rounded_rectangle((n2x1, note_y, n2x2, note_y + note_h), radius=18, outline=INNER_BRD + (255,), width=2)
+    _draw_icon(d, n2x1 + 28, note_y + 32, I_INFO, 18, SILVER_HI)
+    d.text((n2x1 + 54, note_y + 20), "ПОДСКАЗКИ", font=_font(15), fill=SILVER_HI)
+    tips = [
+        "Проверь сумму и получателя перед переводом.",
+        "Реквизиты можно скопировать через меню ниже.",
+        "Если нужна помощь — напишите в тикет, консультант подскажет.",
+    ]
+    ty = note_y + 58
+    for tip in tips:
+        d.text((n2x1 + 28, ty), f"• {tip}", font=_font(14), fill=MUTED)
+        ty += 30
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
-    logger.info(f"Чек сгенерирован: {order_id} — {total} ₽")
+    logger.info(f"Чек сгенерирован: {order_id} — {total} Р")
     return buf
 
 def generate_receipt_id() -> str:
@@ -738,7 +643,7 @@ class ReceiptSelect(Select):
             for key, data in REQ_OPTIONS.items()
         ]
         super().__init__(
-            placeholder="?????? ???? ??? ??????????? ??????????...",
+            placeholder="Выбери банк для копирования реквизитов...",
             min_values=1,
             max_values=1,
             options=options,
