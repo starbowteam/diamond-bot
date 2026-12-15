@@ -928,6 +928,7 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
 
     # Лутбокс: выдаём случайный приз сразу после покупки
     lootbox_result = None
+    opened_box = None
     if item.get("lootbox") or cat_key == "mystery":
         opened_box = {"name": _strip_emoji(item.get("name", item_key)), "price": price, "key": item_key}
         lootbox_result = await _open_lootbox(user_id, member, price, item, box_key=item_key)
