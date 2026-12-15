@@ -371,9 +371,9 @@ def generate_receipt_png(
     discount_percent: int = 0,
     order_id: Optional[str] = None,
 ) -> io.BytesIO:
-    """1800×1000 · Premium-дизайн счёта."""
+    """1800x1000 — платёжный чек."""
     manager_name  = _sanitize(manager_name,  fallback="Продавец")
-    customer_name = _sanitize(customer_name, fallback="Заказчик")
+    customer_name = _sanitize(customer_name, fallback="Покупатель")
     product_name  = _sanitize(product_name,  fallback="Товар")
 
     if order_id is None:
@@ -381,7 +381,7 @@ def generate_receipt_png(
 
     now = datetime.now(MSK)
     deadline = now + timedelta(hours=1)
-    deadline_str = deadline.strftime("%d.%m.%Y · %H:%M МСК")
+    deadline_str = deadline.strftime("%d.%m.%Y в %H:%M МСК")
 
     discount_rub = int(amount * discount_percent / 100)
     total = max(amount - discount_rub, 0)
@@ -395,7 +395,7 @@ def generate_receipt_png(
         outline=CARD_BRD + (255,), width=3,
     )
 
-    # ── HEADER ──
+    # HEADER
     hx = PAD_X
     hy = PAD_Y
     logo_size = 68
@@ -412,7 +412,7 @@ def generate_receipt_png(
     d.text((bx + 4, hy + 48), "SHOP & ECOSYSTEM", font=_font(15), fill=MUTED)
 
     meta_r = CANVAS_W - M - PAD_X
-    lbl = "СЧЁТ НА ОПЛАТУ"
+    lbl = "ЧЕК НА ОПЛАТУ"
     lbl_w = _tw(d, lbl, _font(14))
     d.text((meta_r - lbl_w, hy + 8), lbl, font=_font(14), fill=MUTED)
 
@@ -424,7 +424,7 @@ def generate_receipt_png(
     d.line((PAD_X, sep_y, CANVAS_W - M - PAD_X, sep_y),
            fill=STACK_HDR + (255,), width=2)
 
-      # ── HERO + INFO ──
+    # HERO + INFO
     body_y = sep_y + 10
     body_h = CANVAS_H - PAD_Y - body_y - 32
 
@@ -443,41 +443,40 @@ def generate_receipt_png(
     _gradient_box(img, (hero_x1, top_y1, hero_x2, top_y2),
                   GREEN, GREEN, alpha=18, radius=22)
     d.rounded_rectangle((hero_x1, top_y1, hero_x2, top_y2),
-                        radius=22, outline=GREEN + (160,), width=3)
+                        radius=22, outline=GREEN + (150,), width=2)
 
-    icon_size = 110
+    # Аккуратная галочка (без кривого свечения)
+    icon_size = 96
     icon_x1 = hero_x1 + 40
     icon_y1 = top_y1 + (top_h - icon_size) // 2
     icon_x2 = icon_x1 + icon_size
     icon_y2 = icon_y1 + icon_size
 
-    for i, a in enumerate([35, 50, 65]):
-        gs = icon_size + 30 - i * 10
-        _alpha_fill(img,
-                    (icon_x1 + icon_size // 2 - gs // 2,
-                     icon_y1 + icon_size // 2 - gs // 2,
-                     icon_x1 + icon_size // 2 + gs // 2,
-                     icon_y1 + icon_size // 2 + gs // 2),
-                    GREEN, alpha=a, radius=gs // 2)
-
+    # мягкая подложка ровно по контуру
+    _alpha_fill(img, (icon_x1 - 10, icon_y1 - 10, icon_x2 + 10, icon_y2 + 10),
+                GREEN, alpha=28, radius=30)
     _alpha_fill(img, (icon_x1, icon_y1, icon_x2, icon_y2),
-                GREEN, alpha=70, radius=26)
+                GREEN, alpha=62, radius=26)
     d.rounded_rectangle((icon_x1, icon_y1, icon_x2, icon_y2),
-                        radius=26, outline=GREEN + (230,), width=3)
+                        radius=26, outline=GREEN + (210,), width=2)
     _draw_icon(d, (icon_x1 + icon_x2) // 2, (icon_y1 + icon_y2) // 2 + 1,
-               I_CHECK, 52, GREEN)
+               I_CHECK, 46, GREEN)
 
     tx = icon_x2 + 34
-    d.text((tx, top_y1 + 30), "ИТОГО К ОПЛАТЕ",
+    d.text((tx, top_y1 + 28), "СУММА К ОПЛАТЕ",
            font=_font(15), fill=GREEN)
 
-    # Одинаковый вид числа со скидкой и без; процент указан отдельно в информации о заказе.
     sum_str = _fmt(total)
     sum_font = _font(90)
+    while _tw(d, sum_str + " ₽", sum_font) > (hero_x2 - tx - 40) and sum_font.size > 56:
+        sum_font = _font(sum_font.size - 4)
     sum_w = _tw(d, sum_str, sum_font)
-    d.text((tx, top_y1 + 68), sum_str, font=sum_font, fill=TEXT)
-    d.text((tx + sum_w + 16, top_y1 + 68 + 90 - 48),
-           "Р", font=_font(36), fill=SILVER)
+    d.text((tx, top_y1 + 62), sum_str, font=sum_font, fill=TEXT)
+    d.text((tx + sum_w + 16, top_y1 + 62 + sum_font.size - 48),
+           "₽", font=_font(36), fill=SILVER)
+
+    d.text((tx, top_y1 + 156), "После оплаты отправь скриншот в тикет",
+           font=_font(14), fill=MUTED)
 
     _gradient_box(img, (info_x1, top_y1, info_x2, top_y2),
                   SILVER, SILVER, alpha=10, radius=22)
@@ -500,8 +499,8 @@ def generate_receipt_png(
                font=_font(15), fill=value_color)
         cur_y += row_h
 
-    _info_row("Статус", "Заказ оформляется", GREEN)
-    _info_row("Заказчик", f"@{customer_name}")
+    _info_row("Статус", "Ожидает оплаты", GOLD)
+    _info_row("Покупатель", f"@{customer_name}")
 
     d.line((info_in_x1, cur_y + 2, info_in_x2, cur_y + 2),
            fill=INNER_BRD + (255,), width=1)
@@ -509,19 +508,19 @@ def generate_receipt_png(
 
     prod_shown = product_name
     if _tw(d, prod_shown, _font(15)) > (info_in_x2 - info_in_x1) - 100:
-        while prod_shown and _tw(d, prod_shown + "…", _font(15)) > (info_in_x2 - info_in_x1) - 100:
+        while prod_shown and _tw(d, prod_shown + "...", _font(15)) > (info_in_x2 - info_in_x1) - 100:
             prod_shown = prod_shown[:-1]
-        prod_shown += "…"
+        prod_shown += "..."
 
     _info_row("Товар", prod_shown, SILVER_HI)
-    _info_row("Сумма", f"{_fmt(amount)} Р", SILVER_HI)
+    _info_row("Сумма", f"{_fmt(amount)} ₽", SILVER_HI)
 
     if discount_percent > 0:
         _info_row("Скидка", f"-{discount_percent}%", GREEN)
     else:
         _info_row("Скидка", "—", DIM)
 
-    # ── РЕКВИЗИТЫ 2×2 ──
+    # Реквизиты 2x2
     req_y1 = top_y2 + 20
     req_y2 = req_y1 + 434
     req_x1 = PAD_X
@@ -537,8 +536,11 @@ def generate_receipt_png(
     _draw_icon(d, req_x1 + pad_req + 12, h3_y + 9,
                I_CREDIT, 20, SILVER)
     d.text((req_x1 + pad_req + 38, h3_y),
-           "РЕКВИЗИТЫ ДЛЯ ОПЛАТЫ",
+           "Реквизиты для оплаты",
            font=_font(16), fill=SILVER)
+    hint = "Выбери банк в меню ниже — реквизиты удобно скопируются"
+    hint_w = _tw(d, hint, _font(13))
+    d.text((req_x2 - pad_req - hint_w, h3_y + 2), hint, font=_font(13), fill=MUTED)
 
     grid_x1 = req_x1 + pad_req
     grid_x2 = req_x2 - pad_req
@@ -568,18 +570,18 @@ def generate_receipt_png(
                             radius=16, fill=(24, 24, 32) + (255,),
                             outline=(40, 40, 47) + (255,), width=2)
 
-        logo_size = 54
+        logo_size2 = 54
         lx = cx1 + 24
-        ly = cy1 + (cell_h - logo_size) // 2
+        ly = cy1 + (cell_h - logo_size2) // 2
 
-        _gradient_box(img, (lx, ly, lx + logo_size, ly + logo_size),
+        _gradient_box(img, (lx, ly, lx + logo_size2, ly + logo_size2),
                       SILVER, SILVER, alpha=22, radius=14)
-        d.rounded_rectangle((lx, ly, lx + logo_size, ly + logo_size),
+        d.rounded_rectangle((lx, ly, lx + logo_size2, ly + logo_size2),
                             radius=14, outline=SILVER + (130,), width=2)
-        _draw_icon(d, lx + logo_size // 2, ly + logo_size // 2 + 1,
+        _draw_icon(d, lx + logo_size2 // 2, ly + logo_size2 // 2 + 1,
                    bank_icon, 24, SILVER_HI)
 
-        info_x = lx + logo_size + 20
+        info_x = lx + logo_size2 + 20
         info_cy = cy1 + cell_h // 2
 
         d.text((info_x, info_cy - 26),
@@ -587,30 +589,33 @@ def generate_receipt_png(
         d.text((info_x, info_cy - 2),
                bank_num, font=_font(20), fill=TEXT)
 
-    # ── BOTTOM BAR ──
+    # BOTTOM BAR
     bot_y1 = req_y2 + 20
     bot_y2 = bot_y1 + 100
     bot_x1 = PAD_X
     bot_x2 = CANVAS_W - M - PAD_X
 
     _alpha_fill(img, (bot_x1, bot_y1, bot_x2, bot_y2),
-                GOLD, alpha=22, radius=14)
+                GOLD, alpha=18, radius=14)
     d.rounded_rectangle((bot_x1, bot_y1, bot_x2, bot_y2),
-                        radius=14, outline=GOLD + (140,), width=2)
+                        radius=14, outline=GOLD + (120,), width=2)
 
     bot_cy = (bot_y1 + bot_y2) // 2
-
     clock_cx = bot_x1 + 34
-    _draw_icon(d, clock_cx, bot_cy, I_CLOCK, 22, GOLD)
+    _draw_icon(d, clock_cx, bot_cy, I_CLOCK, 20, GOLD)
 
-    deadline_text = f"Оплатить до: {deadline_str} · после оплаты пришлите чек в тикет"
-    d.text((clock_cx + 28, bot_cy), deadline_text,
-           font=_font(15), fill=TEXT_SOFT, anchor="lm")
+    d.text((clock_cx + 26, bot_cy - 10),
+           f"Оплатить до: {deadline_str}",
+           font=_font(14), fill=TEXT_SOFT, anchor="lm")
+    d.text((clock_cx + 26, bot_cy + 14),
+           "После оплаты отправь скриншот в тикет — консультант подтвердит заказ",
+           font=_font(13), fill=MUTED, anchor="lm")
 
-    steps = ["Оплата", "Чек", "Проверка", "Готово"]
+    # Шаги (новые)
+    steps = ["Оплата", "Скриншот", "Проверка", "Выдача"]
     step_num_size = 26
     step_text_gap = 8
-    step_gap = 18
+    step_gap = 16
 
     step_font = _font(13)
     num_font = _font(12)
@@ -625,6 +630,7 @@ def generate_receipt_png(
 
     for i, name in enumerate(steps):
         is_active = (i == 0)
+        is_done = False
 
         circle_x1 = cur_x
         circle_y1 = bot_cy - step_num_size // 2
@@ -633,22 +639,23 @@ def generate_receipt_png(
 
         if is_active:
             _alpha_fill(img, (circle_x1, circle_y1, circle_x2, circle_y2),
-                        GREEN, alpha=65, radius=step_num_size // 2)
+                        GREEN, alpha=55, radius=step_num_size // 2)
             d.rounded_rectangle((circle_x1, circle_y1, circle_x2, circle_y2),
                                 radius=step_num_size // 2,
-                                outline=GREEN + (230,), width=2)
+                                outline=GREEN + (210,), width=2)
             num_color = GREEN
         else:
             d.rounded_rectangle((circle_x1, circle_y1, circle_x2, circle_y2),
                                 radius=step_num_size // 2,
-                                fill=(40, 40, 47) + (255,))
+                                fill=(40, 40, 47) + (255,),
+                                outline=(62, 62, 72) + (255,), width=1)
             num_color = (184, 188, 200)
 
-        num_str = str(i + 1)
-        nw = _tw(d, num_str, num_font)
+        num_s = str(i + 1)
+        nw = _tw(d, num_s, num_font)
         d.text((circle_x1 + step_num_size // 2 - nw // 2,
                 circle_y1 + step_num_size // 2 - num_font.size // 2 - 2),
-               num_str, font=num_font, fill=num_color)
+               num_s, font=num_font, fill=num_color)
 
         text_x = circle_x2 + step_text_gap
         text_color = GREEN if is_active else MUTED
@@ -657,14 +664,14 @@ def generate_receipt_png(
 
         cur_x += step_widths[i] + step_gap
 
-    # ── FOOTER ──
+    # FOOTER
     footer_y = CANVAS_H - PAD_Y + 6
     d.line((PAD_X, footer_y - 12, CANVAS_W - M - PAD_X, footer_y - 12),
            fill=STACK_HDR + (255,), width=2)
     d.text((PAD_X, footer_y),
-           "Счёт сгенерирован автоматически · Diamond Shop",
+           "После оплаты пришли скриншот в тикет для подтверждения заказа",
            font=_font(13), fill=DIM)
-    right_f = "Шаг 1 · Оплата"
+    right_f = "Diamond Shop"
     rw = _tw(d, right_f, _font(13))
     d.text((CANVAS_W - M - PAD_X - rw, footer_y),
            right_f, font=_font(13), fill=DIM)
@@ -672,7 +679,7 @@ def generate_receipt_png(
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
-    logger.info(f"Счёт сгенерирован: {order_id} · {total} Р")
+    logger.info(f"Чек сгенерирован: {order_id} — {total} ₽")
     return buf
 
 def generate_receipt_id() -> str:
@@ -731,7 +738,7 @@ class ReceiptSelect(Select):
             for key, data in REQ_OPTIONS.items()
         ]
         super().__init__(
-            placeholder="Выберите банк для оплаты...",
+            placeholder="?????? ???? ??? ??????????? ??????????...",
             min_values=1,
             max_values=1,
             options=options,
