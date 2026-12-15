@@ -463,7 +463,6 @@ def generate_receipt_png(
     d.text((tx, top_y1 + 62), sum_str, font=sum_font, fill=TEXT)
     d.text((tx + sum_w + 16, top_y1 + 62 + sum_font.size - 48), "Р", font=_font(36), fill=SILVER)
 
-    d.text((tx, top_y1 + 156), "Проверь сумму и реквизиты перед оплатой", font=_font(14), fill=MUTED)
 
     _gradient_box(img, (info_x1, top_y1, info_x2, top_y2),
                   SILVER, SILVER, alpha=10, radius=22)

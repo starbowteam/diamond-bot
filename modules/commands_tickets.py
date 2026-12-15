@@ -804,11 +804,11 @@ class TicketPayPriceModal(disnake.ui.Modal):
 class TicketView(View):
     def __init__(self):
         super().__init__(timeout=None)
-        btn_close = Button(label="Закрыть", style=ButtonStyle.gray, custom_id="ticket:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
+        btn_close = Button(label="ㅤЗакрытьㅤ", style=ButtonStyle.gray, custom_id="ticket:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
         btn_close.callback = self.close_callback; self.add_item(btn_close)
-        btn_pay = Button(label="Выставить счёт", style=ButtonStyle.gray, custom_id="ticket:pay", emoji=PartialEmoji(name="order", id=1580970358821884118), row=0)
+        btn_pay = Button(label="ㅤПлатежㅤ", style=ButtonStyle.gray, custom_id="ticket:pay", emoji=PartialEmoji(name="order", id=1580970358821884118), row=0)
         btn_pay.callback = self.pay_callback; self.add_item(btn_pay)
-        btn_policy = Button(label="Политика", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
+        btn_policy = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket:discounts", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0)
         btn_policy.callback = self.policy_callback; self.add_item(btn_policy)
 
     async def close_callback(self, inter: disnake.MessageInteraction):
@@ -826,11 +826,11 @@ class TicketView(View):
 class TicketPaidView(View):
     def __init__(self):
         super().__init__(timeout=None)
-        btn_close = Button(label="Закрыть", style=ButtonStyle.gray, custom_id="ticket_paid:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
+        btn_close = Button(label="ㅤЗакрытьㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:close", emoji=PartialEmoji(name="OffTicket", id=1539657125716824185), row=0)
         btn_close.callback = self.close_callback; self.add_item(btn_close)
-        btn_pay = Button(label="Счёт выставлен", style=ButtonStyle.gray, custom_id="ticket_paid:pay_done", emoji=PartialEmoji(name="order", id=1580970358821884118), row=0, disabled=True)
+        btn_pay = Button(label="ㅤПлатежㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:pay_done", emoji=PartialEmoji(name="order", id=1580970358821884118), row=0, disabled=True)
         self.add_item(btn_pay)
-        btn_discounts = Button(label="Политика", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0, disabled=True)
+        btn_discounts = Button(label="ㅤㅤПолитикаㅤㅤ", style=ButtonStyle.gray, custom_id="ticket_paid:discounts_done", emoji=PartialEmoji(name="Politic", id=1539657020695650384), row=0, disabled=True)
         self.add_item(btn_discounts)
 
     async def close_callback(self, inter: disnake.MessageInteraction):
