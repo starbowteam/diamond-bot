@@ -64,6 +64,13 @@ class UniversalShopSelect(Select):
 
         elif state == "products":
             options.append(SelectOption(label="Нет в каталоге?", description="Закажем любой товар/услугу через тикет", value="custom_order", emoji=PartialEmoji(name="s3222s21", id=1581328236741140611)))
+
+            only_available = bool(ctx.get("only_available"))
+            toggle_label = "Все товары" if only_available else "Только доступные"
+            toggle_desc = "Показать всю категорию" if only_available else "Скрыть купленное и дорогое"
+            options.append(SelectOption(label=toggle_label, description=toggle_desc, value="toggle_available", emoji=PartialEmoji(name="shop1", id=1555654407776112750)))
+
+            balance = int(ctx.get("balance", 10**18))
             for it in ctx.get("items", [])[:20]:
                 emoji = CATEGORY_EMOJI.get(ctx["cat_key"])
                 em = it.get("emoji")
@@ -80,10 +87,12 @@ class UniversalShopSelect(Select):
                     except Exception:
                         pass
                 if it.get("owned"):
-                    options.append(SelectOption(label=f"{it['name']} (куплено)", value=f"item:{it['key']}", emoji=emoji))
+                    options.append(SelectOption(label=f"{it['name']} (куплено)", description="Уже у тебя", value=f"item:{it['key']}", emoji=emoji))
                 else:
-                    desc = f"{it['price']} DC | {it.get('description', '')[:50]}"
-                    options.append(SelectOption(label=it['name'], description=desc, value=f"item:{it['key']}", emoji=emoji))
+                    price = int(it.get("price", 0) or 0)
+                    mark = "хватает DC" if price <= balance else "не хватает DC"
+                    desc = f"{price} DC · {mark} · {it.get('description', '')[:40]}"
+                    options.append(SelectOption(label=it['name'], description=desc[:100], value=f"item:{it['key']}", emoji=emoji))
 
             page = ctx.get("page", 0)
             total_pages = ctx.get("total_pages", 1)
@@ -123,15 +132,44 @@ class UniversalShopSelect(Select):
         )
 
         if val.startswith("cat:"):
-            await goto_products(inter, val.split(":")[1], page=0)
+            cat_key = val.split(":", 1)[1]
+            await goto_products(inter, cat_key, page=0, only_available=False)
+
+        elif val == "toggle_available":
+            await goto_products(
+                inter,
+                self.ctx["cat_key"],
+                page=0,
+                only_available=not bool(self.ctx.get("only_available")),
+            )
+
         elif val.startswith("item:"):
-            await goto_detail(inter, self.ctx["cat_key"], val.split(":")[1])
+            item_key = val.split(":", 1)[1]
+            await goto_detail(
+                inter,
+                self.ctx["cat_key"],
+                item_key,
+                only_available=bool(self.ctx.get("only_available")),
+            )
+
         elif val.startswith("page:"):
-            await goto_products(inter, self.ctx["cat_key"], page=int(val.split(":")[1]))
+            page = int(val.split(":", 1)[1])
+            await goto_products(
+                inter,
+                self.ctx["cat_key"],
+                page=page,
+                only_available=bool(self.ctx.get("only_available")),
+            )
+
         elif val == "back:categories":
             await goto_categories(inter)
         elif val == "back:products":
-            await goto_products(inter, self.ctx["cat_key"], page=0)
+            await goto_products(
+                inter,
+                self.ctx["cat_key"],
+                page=0,
+                only_available=bool(self.ctx.get("only_available")),
+            )
         elif val == "my_purchases":
             await goto_purchases(inter)
         elif val == "history":

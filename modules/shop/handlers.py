@@ -301,7 +301,7 @@ async def goto_categories(inter: disnake.MessageInteraction):
     await _edit_screen(inter, buf=buf, view=view)
 
 
-async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: int = 0):
+async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: int = 0, only_available: bool = False):
     user_id = inter.author.id
     member = _resolve_member(inter)
 
@@ -310,7 +310,7 @@ async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: i
     catalog = load_shop_catalog()
     cat = catalog.get(cat_key)
     if not cat:
-        return await inter.response.send_message("Категория не найдена.", ephemeral=True)
+        return await inter.response.send_message("????????? ?? ???????.", ephemeral=True)
     
     cat_label = _strip_emoji(_LABEL_OVERRIDES.get(cat_key, cat.get("label", cat_key)))
     purchased_names = set()
@@ -322,13 +322,18 @@ async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: i
     all_items = _get_items_for_category(cat_key, member, purchased_names=purchased_names)
 
     owned_count = sum(1 for it in all_items if it.get("owned"))
-    available_count = len(all_items) - owned_count
+    affordable_count = sum(1 for it in all_items if (not it.get("owned") and balance >= int(it.get("price", 0))))
+    available_count = sum(1 for it in all_items if not it.get("owned"))
 
-    total_pages = max(1, (len(all_items) + PAGE_SIZE - 1) // PAGE_SIZE)
+    shown_items = all_items
+    if only_available:
+        shown_items = [it for it in all_items if (not it.get("owned") and balance >= int(it.get("price", 0)))]
+
+    total_pages = max(1, (len(shown_items) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = max(0, min(page, total_pages - 1))
     start = page * PAGE_SIZE
     end = start + PAGE_SIZE
-    page_items = all_items[start:end]
+    page_items = shown_items[start:end]
 
     buf = shop_render.render_products(
         user_id=user_id,
@@ -342,18 +347,60 @@ async def goto_products(inter: disnake.MessageInteraction, cat_key: str, page: i
         owned_count=owned_count,
         available_count=available_count,
         is_roles_category=cat_key.startswith("roles"),
+        only_available=only_available,
+        affordable_count=affordable_count,
+        total_count=len(all_items),
     )
     ctx = {
         "cat_key": cat_key,
         "items": page_items,
         "page": page,
-        "total_pages": total_pages
+        "total_pages": total_pages,
+        "only_available": only_available,
+        "balance": balance,
     }
     view = ShopUniversalView("products", ctx)
     await _edit_screen(inter, buf=buf, view=view)
 
 
-async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key: str):
+def _lootbox_info(cat_key: str, item: dict, price: int) -> dict | None:
+    if not (item.get("lootbox") or cat_key == "mystery"):
+        return None
+    dc_ranges = {
+        100: (30, 150), 200: (80, 300), 300: (120, 450), 400: (150, 600),
+        500: (200, 800), 550: (200, 800), 750: (300, 1100), 800: (300, 1200),
+        900: (350, 1300), 1000: (400, 1500), 1200: (450, 1700), 1500: (550, 2200),
+        1800: (700, 2600), 2500: (1000, 3600),
+    }
+    dc_min, dc_max = dc_ranges.get(int(price), (max(10, int(price * 0.35)), max(20, int(price * 1.45))))
+    discount_cap = int(price * 1.45)
+    item_cap = int(price * 1.40)
+    # ????? ?????? ??????? ????????
+    try:
+        catalog = load_shop_catalog()
+        disc = (catalog.get("discounts") or {}).get("items", {})
+        eligible = []
+        for k, it in disc.items():
+            if str(k) == "5_gift_once":
+                continue
+            p = int(it.get("price", 0) or 0)
+            if 0 < p <= discount_cap:
+                eligible.append(int(str(k)))
+        eligible.sort()
+        disc_text = ", ".join(f"{x}%" for x in eligible) if eligible else "???"
+    except Exception:
+        disc_text = "?? ?????? ????"
+    return {
+        "dc_min": dc_min,
+        "dc_max": dc_max,
+        "discount_cap": discount_cap,
+        "item_cap": item_cap,
+        "eligible_discounts": disc_text,
+        "pity": PITY_TARGET,
+    }
+
+
+async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key: str, only_available: bool = False):
     user_id = inter.author.id
     member = _resolve_member(inter)
 
@@ -363,7 +410,7 @@ async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key:
     cat = catalog.get(cat_key, {})
     item = cat.get("items", {}).get(item_key)
     if not item:
-        return await inter.response.send_message("Товар не найден.", ephemeral=True)
+        return await inter.response.send_message("????? ?? ??????.", ephemeral=True)
 
     cat_label = _strip_emoji(_LABEL_OVERRIDES.get(cat_key, cat.get("label", cat_key)))
     name = _strip_emoji(item.get("name", item_key))
@@ -389,7 +436,14 @@ async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key:
         "description": desc,
         "fa": shop_render.CATEGORY_FA.get(cat_key, shop_render.I_CUBE),
         "owned": owned,
+        "lootbox": bool(item.get("lootbox") or cat_key == "mystery"),
     }
+
+    lootbox_info = _lootbox_info(cat_key, item, item_view["price"])
+    pity_state = None
+    if lootbox_info:
+        ps = _get_pity(user_id)
+        pity_state = {"count": ps.get(str(item_key), 0), "target": PITY_TARGET}
 
     buf = shop_render.render_detail(
         user_id=user_id,
@@ -398,12 +452,15 @@ async def goto_detail(inter: disnake.MessageInteraction, cat_key: str, item_key:
         category_key=cat_key,
         category_label=cat_label,
         item=item_view,
+        lootbox_info=lootbox_info,
+        pity_state=pity_state,
     )
 
     ctx = {
         "cat_key": cat_key,
         "item_key": item_key,
-        "price": item_view["price"]
+        "price": item_view["price"],
+        "only_available": bool(only_available),
     }
     view = ShopUniversalView("detail", ctx)
     await _edit_screen(inter, buf=buf, view=view)
@@ -474,6 +531,35 @@ async def goto_history(inter: disnake.MessageInteraction):
 # ============================================================
 # ВЫБОР ОУТКОМА
 # ============================================================
+# ============================================================
+# A3: PITY (?????? ????????)
+# ============================================================
+PITY_TARGET = 5  # ?? N-? ???????? ???????????? ???? >= ???? ?????
+
+def _pity_path() -> str:
+    return os.path.join(DATA_DIR, "lootbox_pity.json")
+
+def _get_pity(user_id: int) -> dict:
+    data = load_json(_pity_path(), {})
+    return (data.get(str(user_id)) or {})
+
+def _set_pity(user_id: int, box_key: str, value: int):
+    data = load_json(_pity_path(), {})
+    u = data.setdefault(str(user_id), {})
+    u[str(box_key)] = int(value)
+    save_json(_pity_path(), data)
+
+def _bump_pity(user_id: int, box_key: str, price_paid: int, won_value: int) -> dict:
+    state = _get_pity(user_id)
+    before = int(state.get(str(box_key), 0) or 0)
+    if won_value >= int(price_paid):
+        after = 0
+    else:
+        after = before + 1
+    _set_pity(user_id, box_key, after)
+    return {"before": before, "after": after, "target": PITY_TARGET, "triggered": False}
+
+
 def _build_outcome(cat_key: str, item: dict, name: str, price: int,
                    guild_id: int) -> dict:
     cat = (cat_key or "").lower()
@@ -585,8 +671,8 @@ def _build_outcome(cat_key: str, item: dict, name: str, price: int,
     }
 
 
-async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -> dict:
-    """Открывает лутбокс: выбирает приз, выдаёт его, возвращает данные для экрана."""
+async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict, box_key: str = "") -> dict:
+    """????????? ???????: ???????? ????, ?????? ???, ?????????? ?????????."""
     catalog = load_shop_catalog()
     purchases = await get_user_purchases(user_id, only_unused=True)
     owned_unused = {(str(p.get("type")), str(p.get("value"))) for p in purchases if not p.get("used")}
@@ -621,8 +707,8 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
             if it_price <= 0:
                 continue
 
-            # Потолок ценности: дешёвый бокс не может выбить слишком дорогую вещь.
-            # Скидки ограничены строже, чтобы не было "8% из бокса за 150/300".
+            # ??????? ????????: ??????? ???? ?? ????? ?????? ??????? ??????? ????.
+            # ?????? ?????????? ??????.
             cap = price_paid * (1.45 if cat_key == "discounts" else 1.40)
             if it_price > cap:
                 continue
@@ -673,21 +759,33 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
 
     if not candidates:
         refund = max(10, int(price_paid * 0.5))
-        await add_dc(user_id, refund, "Лутбокс: компенсация", notify=False, log=False)
+        await add_dc(user_id, refund, "???????: ???????????", notify=False, log=False)
+        pity = _bump_pity(user_id, box_key or str(price_paid), price_paid, refund)
         return {
-            "display_name": f"Компенсация {refund} DC",
+            "display_name": f"??????????? {refund} DC",
             "result_cat": "mystery",
-            "result_item": {"name": f"Компенсация {refund} DC", "price": refund, "description": "Компенсация"},
+            "result_item": {"name": f"??????????? {refund} DC", "price": refund, "description": "???????????"},
             "auto_role_given": False,
             "added_to_inventory": False,
             "compensation": refund,
+            "pity": pity,
+            "won_value": refund,
         }
 
-    total = sum(c["weight"] for c in candidates)
+    # A3: pity ? ?? N-? ???????? ??????????? ???? ?? ???? ???? ?????
+    pity_before = int((_get_pity(user_id) or {}).get(str(box_key or price_paid), 0) or 0)
+    pity_triggered = pity_before >= (PITY_TARGET - 1)
+    pool = candidates
+    if pity_triggered:
+        good = [c for c in candidates if int(c.get("price", 0)) >= int(price_paid)]
+        if good:
+            pool = good
+
+    total = sum(c["weight"] for c in pool)
     roll = random.uniform(0, total)
     upto = 0.0
-    chosen = candidates[-1]
-    for c in candidates:
+    chosen = pool[-1]
+    for c in pool:
         upto += c["weight"]
         if roll <= upto:
             chosen = c
@@ -702,21 +800,23 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
 
     if cat_key == "dc":
         dc_amount = int(chosen.get("dc_amount") or item.get("price") or 0)
-        await add_dc(user_id, dc_amount, "Лутбокс: выигрыш DC", notify=False, log=False, to_clan_pool=True)
+        await add_dc(user_id, dc_amount, "???????: ??????? DC", notify=False, log=False, to_clan_pool=True)
         name = f"{dc_amount} DC"
         item = {"name": name, "price": dc_amount, "description": "Diamond Coins"}
         added_to_inventory = False
+        won_value = dc_amount
     elif cat_key.startswith("roles") and item.get("role_id"):
         try:
             guild = getattr(member, "guild", None)
             role = guild.get_role(int(item["role_id"])) if guild else None
             if role and member and role not in member.roles:
-                await member.add_roles(role, reason=f"Лутбокс DC-Shop: {name}")
+                await member.add_roles(role, reason=f"??????? DC-Shop: {name}")
                 auto_role_given = True
             elif role and member:
                 auto_role_given = True
         except Exception as e:
             logger.warning(f"lootbox role give {user_id}: {e}")
+        won_value = int(chosen.get("price", 0) or 0)
     elif item.get("boost_type"):
         try:
             from core.utils import activate_item
@@ -731,9 +831,14 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
             added_to_inventory = True
         except Exception as e:
             logger.warning(f"lootbox boost {user_id}: {e}")
+        won_value = int(chosen.get("price", 0) or 0)
     else:
         await add_purchase(user_id, cat_key, name)
         added_to_inventory = True
+        won_value = int(chosen.get("price", 0) or 0)
+
+    pity = _bump_pity(user_id, box_key or str(price_paid), price_paid, won_value)
+    pity["triggered"] = pity_triggered
 
     return {
         "display_name": name,
@@ -742,12 +847,10 @@ async def _open_lootbox(user_id: int, member, price_paid: int, box_item: dict) -
         "auto_role_given": auto_role_given,
         "added_to_inventory": added_to_inventory,
         "compensation": 0,
+        "pity": pity,
+        "won_value": won_value,
+        "box_key": box_key or str(price_paid),
     }
-
-
-# ============================================================
-# ПОКУПКА
-# ============================================================
 async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: str):
     user_id = inter.author.id
     member = _resolve_member(inter)
@@ -817,7 +920,8 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
     # Лутбокс: выдаём случайный приз сразу после покупки
     lootbox_result = None
     if item.get("lootbox") or cat_key == "mystery":
-        lootbox_result = await _open_lootbox(user_id, member, price, item)
+        opened_box = {"name": _strip_emoji(item.get("name", item_key)), "price": price, "key": item_key}
+        lootbox_result = await _open_lootbox(user_id, member, price, item, box_key=item_key)
         # item/name/cat_key для экрана успеха подменяем на выпавший приз
         name = lootbox_result["display_name"]
         cat_key = lootbox_result.get("result_cat", cat_key)
@@ -886,11 +990,12 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         color=0x00aaff,
     ))
 
-    await goto_success(inter, user_id, cat_key, item, name, price, lootbox_result=lootbox_result)
+    await goto_success(inter, user_id, cat_key, item, name, price, lootbox_result=lootbox_result, opened_box=opened_box)
 
 
 async def goto_success(inter, user_id: int,
-                       cat_key: str, item: dict, name: str, price: int, lootbox_result: dict | None = None):
+                       cat_key: str, item: dict, name: str, price: int, lootbox_result: dict | None = None,
+                       opened_box: dict | None = None):
     balance = await get_user_balance(user_id)
     total_spent = _get_total_spent(user_id)
 
@@ -899,26 +1004,47 @@ async def goto_success(inter, user_id: int,
     )
     if lootbox_result:
         outcome = dict(outcome)
+        box_name = (opened_box or {}).get("name") or "???????"
+        box_price = int((opened_box or {}).get("price") or price or 0)
+        won_value = int(lootbox_result.get("won_value") or lootbox_result.get("result_item", {}).get("price") or 0)
+        pity = lootbox_result.get("pity") or {}
+        pity_after = int(pity.get("after", 0) or 0)
+        pity_target = int(pity.get("target", PITY_TARGET) or PITY_TARGET)
+        pity_triggered = bool(pity.get("triggered"))
+
+        delivery = "?????? ? ????????? / ??? ?????????? ????? ?????"
+        if lootbox_result.get("auto_role_given"):
+            delivery = "???? ?????? ?????????????"
+        elif lootbox_result.get("result_cat") == "dc":
+            delivery = "DC ????????? ?? ??????"
+        elif lootbox_result.get("added_to_inventory"):
+            delivery = "????????? ? ????????? (??????????? ????? ?????)"
+
         outcome["icon"] = shop_render.I_GIFT
         outcome["color"] = shop_render.PURPLE
-        outcome["uid_label"] = "Лутбокс"
-        outcome["head_title"] = "Лутбокс открыт"
-        outcome["head_sub"] = "Приз выпал сразу после покупки"
-        outcome["title"] = "Бокс открыт!"
-        outcome["subtitle"] = f"Ты открыл лутбокс за {price} DC. Приз уже выдан."
-        outcome["item_line"] = f"{name} — приз из бокса {price} DC"
+        outcome["uid_label"] = "???????? ? ???????"
+        outcome["head_title"] = "??????? ??????"
+        outcome["head_sub"] = "???? ????? ?????"
+        outcome["title"] = "???? ???????"
+        outcome["subtitle"] = (
+            f"?????? {box_name} ?? {box_price} DC. ???? ??? ????????? ???????? ? "
+            f"??????? ?????? ????."
+        )
+        outcome["item_line"] = f"{box_name} ? {name}"
         outcome["big_prize"] = True
         outcome["prize_name"] = name
-        outcome["prize_note"] = "Приз уже выдан автоматически • повторная покупка через 24ч"
+        outcome["prize_note"] = delivery
         outcome["steps"] = [
-            f"Оплата бокса: {price} DC списано",
-            f"Выпавший приз: {name}",
-            "Бокс открывается сразу (в инвентарь не попадает)",
-            "Повторная покупка этого бокса доступна через 24 часа",
+            f"??????: {box_name} ?? {box_price} DC",
+            f"??????: {name}" + (f" (???????? ~{won_value} DC)" if won_value else ""),
+            delivery,
+            ("?????? ????????: ???? ???? ??? ????? ?? pity-???????." if pity_triggered else f"??????: {pity_after}/{pity_target} ?? ???????????????? ????? ? ???? ?????"),
         ]
+        outcome["hint"] = "A1/A3: ??????? ? ?????? ???????? ? ???????? ?????"
         outcome["left_blocks"] = [
-            {"label": "Выпало", "value": name, "icon": shop_render.I_GIFT, "color": shop_render.PURPLE},
-            {"label": "Цена бокса", "value": f"{price} DC", "icon": shop_render.I_COINS, "color": shop_render.SILVER},
+            {"label": "??????", "value": name, "icon": shop_render.I_GIFT, "color": shop_render.PURPLE},
+            {"label": "????", "value": f"{box_name} ? {box_price} DC", "icon": shop_render.I_CUBE, "color": shop_render.SILVER},
+            {"label": "??????", "value": (f"???????? ({pity_target}/{pity_target})" if pity_triggered else f"{pity_after}/{pity_target}"), "icon": shop_render.I_STAR, "color": shop_render.GREEN if pity_triggered else shop_render.BLUE},
         ]
 
     buf = shop_render.render_success(

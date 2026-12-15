@@ -47,37 +47,37 @@ def _fa(size: int):
 # ============================================================
 # ПАЛИТРА
 # ============================================================
-BG        = (10, 10, 12)
-CARD_TOP  = (16, 16, 20)
-STACK_BG  = (21, 21, 26)
-STACK_BRD = (58, 58, 64)
-STACK_HDR = (36, 36, 42)
-INNER_BG  = (18, 18, 23)
-INNER_BRD = (40, 40, 47)
-TEXT      = (255, 255, 255)
-TEXT_SOFT = (232, 232, 236)
-MUTED     = (136, 136, 136)
-DIM       = (102, 102, 102)
-DARK      = (85, 85, 85)
+BG        = (8, 9, 11)
+CARD_TOP  = (14, 15, 18)
+STACK_BG  = (19, 20, 24)
+STACK_BRD = (52, 56, 64)
+STACK_HDR = (34, 36, 42)
+INNER_BG  = (16, 17, 21)
+INNER_BRD = (44, 48, 56)
+TEXT      = (244, 246, 248)
+TEXT_SOFT = (224, 228, 234)
+MUTED     = (146, 151, 161)
+DIM       = (108, 114, 124)
+DARK      = (82, 88, 98)
 
 SILVER       = (198, 208, 224)
-SILVER_HI    = (224, 232, 245)
+SILVER_HI    = (232, 238, 246)
 SILVER_DIM   = (120, 132, 155)
-SILVER_BG    = (34, 38, 48)
+SILVER_BG    = (30, 34, 42)
 
-GREEN     = (46, 204, 113)
-RED       = (255, 107, 107)
-BLUE      = (106, 155, 209)
-PURPLE    = (179, 157, 219)
+GREEN     = (76, 183, 130)
+RED       = (235, 98, 98)
+BLUE      = (112, 165, 235)
+PURPLE    = (168, 145, 230)
 
-GREEN_BG  = (18, 44, 28)
-RED_BG    = (44, 20, 20)
+GREEN_BG  = (18, 40, 30)
+RED_BG    = (46, 22, 24)
 BLUE_BG   = (20, 30, 44)
-PURPLE_BG = (32, 26, 48)
+PURPLE_BG = (34, 28, 50)
 
-CARD_BRD  = (74, 74, 79)
+CARD_BRD  = (66, 70, 80)
 
-EMBED_COLOR = 0x2b2d31
+EMBED_COLOR = 0x1a1b1e
 
 
 # ============================================================
@@ -568,24 +568,32 @@ def _draw_item_tile(d, img, x, y, w, h, item, balance, active=False):
            "DC", font=_font(15), fill=(74, 74, 82) if owned else SILVER)
 
     if owned:
-        badge_text = "✓ КУПЛЕНО"
+        badge_text = "???????"
         badge_color = RED
         badge_bg = RED_BG
     else:
         can_afford = balance >= price
-        badge_text = "КУПИТЬ" if can_afford else "НЕ ХВАТАЕТ"
-        badge_color = GREEN if can_afford else RED
-        badge_bg = GREEN_BG if can_afford else RED_BG
+        if can_afford:
+            badge_text = "????????"
+            badge_color = GREEN
+            badge_bg = GREEN_BG
+        else:
+            miss = max(price - balance, 0)
+            badge_text = f"????? +{_fmt(miss)}"
+            badge_color = RED
+            badge_bg = RED_BG
 
-    bf = _font(13)
+    bf = _font(12)
+    max_badge_w = w - pad * 2 - min(pw + 60, 180)
+    badge_text = _ellipsis(d, badge_text, bf, max(80, max_badge_w - 20))
     btw = _tw(d, badge_text, bf)
-    bpad = 14
+    bpad = 12
     bx = x + w - pad - btw - bpad * 2
     by = foot_y + 8
-    d.rounded_rectangle((bx, by, bx + btw + bpad * 2, by + 32),
+    d.rounded_rectangle((bx, by, bx + btw + bpad * 2, by + 30),
                         radius=8, fill=badge_bg + (255,),
-                        outline=badge_color + (180,), width=2)
-    d.text((bx + bpad, by + 9), badge_text, font=bf, fill=badge_color)
+                        outline=badge_color + (170,), width=2)
+    d.text((bx + bpad, by + 8), badge_text, font=bf, fill=badge_color)
 
 
 def _draw_operation_row(d, img, x, y, w, h, op):
@@ -781,7 +789,10 @@ def render_products(user_id, balance, total_spent,
                     category_key, category_label, items,
                     page: int = 0, total_pages: int = 1,
                     owned_count: int = 0, available_count: int = 0,
-                    is_roles_category: bool = False):
+                    is_roles_category: bool = False,
+                    only_available: bool = False,
+                    affordable_count: int = 0,
+                    total_count: int = 0):
     img, d = _base_canvas(user_id, "витрина · dc")
 
     body_y = 140
@@ -794,39 +805,28 @@ def render_products(user_id, balance, total_spent,
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
-    affordable = sum(1 for it in items if balance >= it["price"] and not it.get("owned"))
-    min_price = min((it["price"] for it in items), default=0)
+    shown = items
+    total_all = total_count or len(items)
+    aff = affordable_count or sum(1 for it in items if balance >= it["price"] and not it.get("owned"))
+    min_price = min((it["price"] for it in shown), default=0)
 
     if is_roles_category and owned_count > 0:
         left_blocks = [
-            {
-                "label": "Доступно тебе",
-                "value": f"{available_count} из {len(items)}",
-                "icon": I_CHECK,
-                "color": GREEN,
-            },
-            {
-                "label": "Куплено ролей",
-                "value": f"{owned_count}",
-                "icon": I_MASKS,
-                "color": PURPLE,
-            },
+            {"label": "???????? ????", "value": f"{available_count} ?? {total_all}", "icon": I_CHECK, "color": GREEN},
+            {"label": "??????? ?????", "value": f"{owned_count}", "icon": I_MASKS, "color": PURPLE},
         ]
     else:
         left_blocks = [
-            {
-                "label": "Доступно тебе",
-                "value": f"{affordable} из {len(items)}",
-                "icon": I_CHECK,
-                "color": GREEN,
-            },
-            {
-                "label": "Мин. цена",
-                "value": f"{_fmt(min_price)} DC",
-                "icon": I_TAG,
-                "color": SILVER,
-            },
+            {"label": "???????? ??????", "value": f"{aff} ?? {total_all}", "icon": I_CHECK, "color": GREEN},
+            {"label": "???. ???? (???.)", "value": f"{_fmt(min_price)} DC" if shown else "?", "icon": I_TAG, "color": SILVER},
         ]
+
+    left_blocks.append({
+        "label": "??????",
+        "value": "?????? ?????????" if only_available else "??? ??????",
+        "icon": I_SEARCH,
+        "color": BLUE if only_available else SILVER,
+    })
 
     _draw_left_panel(
         img, d, (left_x1, body_y, left_x2, body_y + body_h),
@@ -838,12 +838,15 @@ def render_products(user_id, balance, total_spent,
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
-    sub_text = f"{len(items)} позиций · выбери в меню ниже"
+    sub_parts = [f"{len(items)} ???????"]
+    if only_available:
+        sub_parts.append("??????: ?????? ?????????")
     if total_pages > 1:
-        sub_text = f"Стр. {page + 1} из {total_pages}"
+        sub_parts.append(f"???. {page + 1}/{total_pages}")
+    sub_text = " ? ".join(sub_parts)
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     f"{category_label} · товары",
+                     f"{category_label} ? ??????",
                      sub_text)
 
     grid_y1 = body_y + 110
@@ -854,18 +857,27 @@ def render_products(user_id, balance, total_spent,
     cell_w = (rx2 - rx1 - cell_gap * (cols - 1)) // cols
     cell_h = (grid_h - cell_gap * (rows - 1)) // rows
 
-    for idx in range(cols * rows):
-        r = idx // cols
-        c = idx % cols
-        cx = rx1 + c * (cell_w + cell_gap)
-        cy = grid_y1 + r * (cell_h + cell_gap)
-        if idx < len(items):
-            _draw_item_tile(d, img, cx, cy, cell_w, cell_h,
-                            items[idx], balance, active=False)
-        else:
-            _draw_dashed_rect(d, (cx, cy, cx + cell_w, cy + cell_h), 18,
-                              (36, 36, 42), dash=12, gap=8, width=2)
-            _draw_icon(d, cx + cell_w // 2, cy + cell_h // 2, I_ELLIPSIS, 28, DARK)
+    if not items:
+        box = (rx1, grid_y1, rx2, grid_y1 + 280)
+        _draw_dashed_rect(d, box, 18, (58, 58, 64), dash=12, gap=8, width=2)
+        icon_cx = (rx1 + rx2) // 2
+        _alpha_fill(img, (icon_cx - 44, grid_y1 + 36, icon_cx + 44, grid_y1 + 124), SILVER, alpha=24, radius=20)
+        _draw_icon(d, icon_cx, grid_y1 + 80, I_SEARCH, 40, SILVER)
+        d.text((icon_cx, grid_y1 + 165), "??? ??????? ?? ????? ???????", font=_font(24), fill=TEXT, anchor="mm")
+        d.text((icon_cx, grid_y1 + 202), "??????? ?????? ??????? ?????????? ? ???? ????.", font=_font(16), fill=MUTED, anchor="mm")
+    else:
+        for idx in range(cols * rows):
+            r = idx // cols
+            c = idx % cols
+            cx = rx1 + c * (cell_w + cell_gap)
+            cy = grid_y1 + r * (cell_h + cell_gap)
+            if idx < len(items):
+                _draw_item_tile(d, img, cx, cy, cell_w, cell_h,
+                                items[idx], balance, active=False)
+            else:
+                _draw_dashed_rect(d, (cx, cy, cx + cell_w, cy + cell_h), 18,
+                                  (36, 36, 42), dash=12, gap=8, width=2)
+                _draw_icon(d, cx + cell_w // 2, cy + cell_h // 2, I_ELLIPSIS, 28, DARK)
 
     footer_page = "стр. 2 / 6"
     if total_pages > 1:
@@ -880,8 +892,9 @@ def render_products(user_id, balance, total_spent,
 
 
 def render_detail(user_id, balance, total_spent,
-                  category_key, category_label, item):
-    img, d = _base_canvas(user_id, "витрина · dc")
+                  category_key, category_label, item,
+                  lootbox_info=None, pity_state=None):
+    img, d = _base_canvas(user_id, "??????? ? dc")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -899,26 +912,18 @@ def render_detail(user_id, balance, total_spent,
     missing = max(price - balance, 0)
 
     blocks = [
-        {
-            "label": "Навигация",
-            "value": "← К товарам",
-            "icon": I_ARROW_L,
-            "color": BLUE,
-        },
+        {"label": "?????????", "value": "? ? ???????", "icon": I_ARROW_L, "color": BLUE},
     ]
     if owned:
-        blocks.append({
-            "label": "Статус",
-            "value": "Уже у тебя",
-            "icon": I_CHECK,
-            "color": RED,
-        })
+        blocks.append({"label": "??????", "value": "??? ? ????", "icon": I_CHECK, "color": RED})
     elif not can_afford:
+        blocks.append({"label": "?? ???????", "value": f"{_fmt(missing)} DC", "icon": I_COINS, "color": RED})
+    if lootbox_info and pity_state:
         blocks.append({
-            "label": "Не хватает",
-            "value": f"{_fmt(missing)} DC",
-            "icon": I_COINS,
-            "color": RED,
+            "label": "?????? (A3)",
+            "value": f"{pity_state.get('count',0)}/{pity_state.get('target',5)} ?? ????????",
+            "icon": I_STAR,
+            "color": PURPLE,
         })
 
     _draw_left_panel(
@@ -931,132 +936,130 @@ def render_detail(user_id, balance, total_spent,
     rx2 = right_x2 - 30
 
     if owned:
-        head_sub = "уже у тебя на аккаунте"
+        head_sub = "??? ?? ????????"
     elif can_afford:
-        head_sub = "готов к покупке"
+        head_sub = "?????? ? ???????"
     else:
-        head_sub = "недостаточно dc"
+        head_sub = "???????????? dc"
 
-    _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Информация о товаре",
-                     head_sub)
+    _draw_right_head(d, rx1, body_y + 22, rx2, "?????????? ? ??????", head_sub)
 
     top_y = body_y + 110
-    icon_size = 220
+    icon_size = 200
     ix = rx1
     iy = top_y
 
-    if owned:
-        _gradient_box(img, (ix, iy, ix + icon_size, iy + icon_size),
-                      RED, RED, alpha=25, radius=22)
-        d.rounded_rectangle((ix, iy, ix + icon_size, iy + icon_size),
-                            radius=22, outline=RED + (200,), width=3)
-        _draw_icon(d, ix + icon_size // 2, iy + icon_size // 2 + 1,
-                   item.get("fa", I_CUBE), 92, RED)
-    else:
-        _gradient_box(img, (ix, iy, ix + icon_size, iy + icon_size),
-                      SILVER, SILVER_DIM, alpha=38, radius=22)
-        d.rounded_rectangle((ix, iy, ix + icon_size, iy + icon_size),
-                            radius=22, outline=SILVER + (170,), width=3)
-        _draw_icon(d, ix + icon_size // 2, iy + icon_size // 2 + 1,
-                   item.get("fa", I_CUBE), 92, SILVER_HI)
+    icon_color = RED if owned else SILVER_HI
+    icon_code = item.get("fa", I_CUBE)
+    _gradient_box(img, (ix, iy, ix + icon_size, iy + icon_size),
+                  (RED if owned else SILVER), (RED if owned else SILVER_DIM), alpha=34, radius=22)
+    d.rounded_rectangle((ix, iy, ix + icon_size, iy + icon_size),
+                        radius=22, outline=(RED if owned else SILVER) + (190,), width=3)
+    _draw_icon(d, ix + icon_size // 2, iy + icon_size // 2 + 1, icon_code, 84, icon_color)
 
-    tx = ix + icon_size + 32
+    tx = ix + icon_size + 30
     tx_max = rx2 - tx
 
-    d.text((tx, iy + 6), category_label.upper(),
-           font=_font(15), fill=RED if owned else SILVER)
+    d.text((tx, iy + 4), category_label.upper(), font=_font(14), fill=RED if owned else SILVER)
 
     name = item["name"]
-    name_font = _font(44)
+    name_font = _font(40)
     name_lines = _wrap_ellipsis(d, name, name_font, tx_max, max_lines=2)
     for i, line in enumerate(name_lines):
-        d.text((tx, iy + 32 + i * 52), line, font=name_font,
-               fill=RED if owned else TEXT)
+        d.text((tx, iy + 28 + i * 48), line, font=name_font, fill=RED if owned else TEXT)
 
-    desc = item.get("description") or "Описание не указано."
-    desc_font = _font(17)
-    lines = _wrap(d, desc, desc_font, tx_max, max_lines=5)
+    desc = item.get("description") or "???????? ?? ???????."
+    desc_font = _font(16)
+    desc_top = iy + 28 + len(name_lines) * 48 + 10
+    lines = _wrap(d, desc, desc_font, tx_max, max_lines=4)
     for i, line in enumerate(lines):
-        d.text((tx, iy + 145 + i * 26), line, font=desc_font, fill=TEXT_SOFT)
+        d.text((tx, desc_top + i * 24), line, font=desc_font, fill=TEXT_SOFT)
 
-    spec_y = iy + icon_size + 28
-    spec_h = 110
+    spec_y = iy + icon_size + 24
+    spec_h = 96
     spec_x1 = rx1
     spec_x2 = rx2
     d.rounded_rectangle((spec_x1, spec_y, spec_x2, spec_y + spec_h),
-                        radius=15, fill=INNER_BG + (255,),
-                        outline=INNER_BRD + (255,), width=2)
+                        radius=15, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
 
     cols_count = 3
     cell_w = (spec_x2 - spec_x1) // cols_count
-
     if owned:
-        availability_text = "Уже у тебя"
-        availability_color = RED
+        availability_text, availability_color = "??? ? ????", RED
     elif can_afford:
-        availability_text = "Хватает DC"
-        availability_color = GREEN
+        availability_text, availability_color = "??????? DC", GREEN
     else:
-        availability_text = f"Не хватает {_fmt(missing)}"
-        availability_color = RED
+        availability_text, availability_color = f"?? ??????? {_fmt(missing)}", RED
 
     specs = [
-        ("ЦЕНА", f"{_fmt(price)} DC", (74, 74, 82) if owned else SILVER_HI),
-        ("НАЛИЧИЕ", availability_text, availability_color),
-        ("СРОК", "до 2 дней", BLUE),
+        ("????", f"{_fmt(price)} DC", (74, 74, 82) if owned else SILVER_HI),
+        ("???????", availability_text, availability_color),
+        ("?????????", "????? / ?????", BLUE),
     ]
     for i, (k, v, color) in enumerate(specs):
-        cx = spec_x1 + 32 + i * cell_w
-        d.text((cx, spec_y + 20), k, font=_font(13), fill=MUTED)
-        d.text((cx, spec_y + 44), v, font=_font(24), fill=color)
+        cx = spec_x1 + 28 + i * cell_w
+        d.text((cx, spec_y + 16), k, font=_font(12), fill=MUTED)
+        v_font = _font(22) if len(str(v)) < 18 else _font(18)
+        d.text((cx, spec_y + 40), _ellipsis(d, str(v), v_font, cell_w - 40), font=v_font, fill=color)
         if i < cols_count - 1:
-            d.line((spec_x1 + (i + 1) * cell_w, spec_y + 24,
-                    spec_x1 + (i + 1) * cell_w, spec_y + spec_h - 24),
+            d.line((spec_x1 + (i + 1) * cell_w, spec_y + 18,
+                    spec_x1 + (i + 1) * cell_w, spec_y + spec_h - 18),
                    fill=INNER_BRD + (255,), width=2)
 
-    foot_y = spec_y + spec_h + 24
-    foot_h = 100
+    foot_y = spec_y + spec_h + 18
+    foot_h = 92
 
-    if owned:
-        d.rounded_rectangle((rx1, foot_y, rx2, foot_y + foot_h),
-                            radius=15, fill=RED_BG + (200,),
-                            outline=RED + (170,), width=2)
-        _draw_icon(d, rx1 + 42, foot_y + foot_h // 2, I_CHECK, 26, RED)
-        d.text((rx1 + 76, foot_y + 22),
-               "Роль уже у тебя на аккаунте",
-               font=_font(20), fill=RED)
-        d.text((rx1 + 76, foot_y + 54),
-               "Повторная покупка невозможна — просто закрой это окно",
-               font=_font(14), fill=RED)
-    elif can_afford:
-        d.rounded_rectangle((rx1, foot_y, rx2, foot_y + foot_h),
-                            radius=15, fill=GREEN_BG + (200,),
-                            outline=GREEN + (170,), width=2)
-        _draw_icon(d, rx1 + 42, foot_y + foot_h // 2, I_CHECK, 26, GREEN)
-        d.text((rx1 + 76, foot_y + 22),
-               "Товар доступен для покупки",
-               font=_font(20), fill=GREEN)
-        d.text((rx1 + 76, foot_y + 54),
-               "Нажми «Купить» в меню ниже — товар появится в инвентаре, оформишь в тикете",
-               font=_font(14), fill=GREEN)
-    else:
-        d.rounded_rectangle((rx1, foot_y, rx2, foot_y + foot_h),
-                            radius=15, fill=RED_BG + (200,),
-                            outline=RED + (170,), width=2)
-        _draw_icon(d, rx1 + 42, foot_y + foot_h // 2, I_XMARK, 26, RED)
-        d.text((rx1 + 76, foot_y + 22),
-               f"Не хватает {_fmt(missing)} DC для покупки",
-               font=_font(20), fill=RED)
-        d.text((rx1 + 76, foot_y + 54),
-               "Заработай DC активностью или выбери другой товар",
-               font=_font(14), fill=RED)
+    # A1: ???? ?????? ???????? (???????????? ?????)
+    if lootbox_info:
+        box_h = 176
+        d.rounded_rectangle((rx1, foot_y, rx2, foot_y + box_h),
+                            radius=15, fill=(26, 22, 38, 255),
+                            outline=PURPLE + (180,), width=2)
+        _draw_icon(d, rx1 + 32, foot_y + 28, I_GIFT, 20, PURPLE)
+        d.text((rx1 + 58, foot_y + 16), "??? ????? ??????? (A1)", font=_font(16), fill=PURPLE)
+        d.text((rx2 - 28 - _tw(d, f"??????: {pity_state.get('count',0)}/{pity_state.get('target',5)}" if pity_state else "", _font(14)),
+                foot_y + 18),
+               (f"??????: {pity_state.get('count',0)}/{pity_state.get('target',5)}" if pity_state else ""),
+               font=_font(14), fill=SILVER)
 
-    if owned:
-        footer_text = "Роль уже у тебя — повторная покупка невозможна"
+        rows = [
+            ("DC", f"{_fmt(lootbox_info['dc_min'])}?{_fmt(lootbox_info['dc_max'])} DC", GREEN),
+            ("??????", f"{lootbox_info['eligible_discounts']}  (??? { _fmt(lootbox_info['discount_cap']) } DC)", BLUE),
+            ("??????/????", f"?? {_fmt(lootbox_info['item_cap'])} DC ????????", SILVER),
+            ("??????", f"?? {lootbox_info.get('pity',5)}-? ???????? ???? ? ???? ?????", PURPLE),
+        ]
+        for i, (k, v, color) in enumerate(rows):
+            yy = foot_y + 52 + i * 28
+            d.text((rx1 + 28, yy), k.upper(), font=_font(12), fill=MUTED)
+            d.text((rx1 + 170, yy), _ellipsis(d, str(v), _font(14), rx2 - rx1 - 210), font=_font(14), fill=color)
+        note_y = foot_y + box_h + 10
     else:
-        footer_text = "Нажми «Купить» в меню ниже"
-    _draw_footer(d, footer_text, "стр. 3 / 6")
+        note_y = foot_y
+        box_h = 0
+
+    # ??????/CTA
+    cta_y = note_y
+    cta_h = 88
+    if cta_y + cta_h <= body_y + body_h - 40:
+        if owned:
+            d.rounded_rectangle((rx1, cta_y, rx2, cta_y + cta_h), radius=15, fill=RED_BG + (210,), outline=RED + (170,), width=2)
+            _draw_icon(d, rx1 + 38, cta_y + cta_h // 2, I_CHECK, 24, RED)
+            d.text((rx1 + 72, cta_y + 18), "??? ? ???? ?? ????????", font=_font(20), fill=RED)
+            d.text((rx1 + 72, cta_y + 48), "????????? ??????? ??????????.", font=_font(14), fill=RED)
+        elif can_afford:
+            d.rounded_rectangle((rx1, cta_y, rx2, cta_y + cta_h), radius=15, fill=GREEN_BG + (210,), outline=GREEN + (170,), width=2)
+            _draw_icon(d, rx1 + 38, cta_y + cta_h // 2, I_CHECK, 24, GREEN)
+            d.text((rx1 + 72, cta_y + 18), "?????? ? ???????", font=_font(20), fill=GREEN)
+            hint = "????? ???????? ? ???? ????. ??????? ????????? ????? ????? ???????." if lootbox_info else "????? ???????? ? ???? ???? ? ????? ???????? ? ????????? / ???? ???????? ?????????????."
+            d.text((rx1 + 72, cta_y + 48), _ellipsis(d, hint, _font(14), rx2 - rx1 - 100), font=_font(14), fill=GREEN)
+        else:
+            d.rounded_rectangle((rx1, cta_y, rx2, cta_y + cta_h), radius=15, fill=RED_BG + (210,), outline=RED + (170,), width=2)
+            _draw_icon(d, rx1 + 38, cta_y + cta_h // 2, I_XMARK, 24, RED)
+            d.text((rx1 + 72, cta_y + 18), f"?? ??????? {_fmt(missing)} DC", font=_font(20), fill=RED)
+            d.text((rx1 + 72, cta_y + 48), "????????? DC ??????????? ??? ?????? ?????? ?????.", font=_font(14), fill=RED)
+
+    footer_text = "????? ???????? ? ???? ????" if not owned else "???? ????? ??? ? ????"
+    _draw_footer(d, footer_text, "???. 3 / 6")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
@@ -1433,7 +1436,7 @@ def render_history(user_id, balance, total_spent, history):
 
 
 def render_success(user_id, balance, total_spent, outcome):
-    img, d = _base_canvas(user_id, outcome.get("uid_label", "покупка"))
+    img, d = _base_canvas(user_id, outcome.get("uid_label", "???????"))
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
@@ -1458,99 +1461,92 @@ def render_success(user_id, balance, total_spent, outcome):
     accent = outcome.get("color", GREEN)
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     outcome.get("head_title", "Покупка совершена"),
-                     outcome.get("head_sub", "что дальше"))
+                     outcome.get("head_title", "??????? ?????????"),
+                     outcome.get("head_sub", "??? ??????"))
 
     top_y = body_y + 110
-    icon_size = 160
+    icon_size = 150
     ix = rx1 + 6
-    iy = top_y + 10
+    iy = top_y + 6
 
     _gradient_box(img, (ix, iy, ix + icon_size, iy + icon_size),
-                  accent, accent, alpha=38, radius=22)
+                  accent, accent, alpha=42, radius=22)
     d.rounded_rectangle((ix, iy, ix + icon_size, iy + icon_size),
-                        radius=22, outline=accent + (200,), width=3)
+                        radius=22, outline=accent + (210,), width=3)
     _draw_icon(d, ix + icon_size // 2, iy + icon_size // 2 + 1,
-               outcome.get("icon", I_CHECK), 72, accent)
+               outcome.get("icon", I_CHECK), 68, accent)
 
-    tx = ix + icon_size + 30
+    tx = ix + icon_size + 28
     tx_max = rx2 - tx
 
-    title = outcome.get("title", "Покупка совершена")
-    tfont = _font(32)
+    title = outcome.get("title", "??????? ?????????")
+    tfont = _font(34)
     title_lines = _wrap_ellipsis(d, title, tfont, tx_max, max_lines=2)
     for i, line in enumerate(title_lines):
-        d.text((tx, iy + 16 + i * 40), line, font=tfont, fill=TEXT)
+        d.text((tx, iy + 10 + i * 42), line, font=tfont, fill=TEXT)
 
     subtitle = outcome.get("subtitle", "")
-    sfont = _font(17)
-    sub_lines = _wrap(d, subtitle, sfont, tx_max, max_lines=4)
-    sub_y = iy + 16 + len(title_lines) * 40 + 12
+    sfont = _font(16)
+    sub_lines = _wrap(d, subtitle, sfont, tx_max, max_lines=3)
+    sub_y = iy + 10 + len(title_lines) * 42 + 10
     for i, line in enumerate(sub_lines):
         d.text((tx, sub_y + i * 24), line, font=sfont, fill=TEXT_SOFT)
 
     item_line = outcome.get("item_line", "")
+    if item_line and not outcome.get("big_prize"):
+        d.text((tx, iy + icon_size - 24), _ellipsis(d, item_line, _font(18), tx_max), font=_font(18), fill=accent)
 
-    # Большой блок приза (для лутбоксов)
+    # A2: ???????? ???? (???????) + ???? ??? ???
+    cursor_y = top_y + icon_size + 34
     if outcome.get("big_prize"):
-        prize_name = outcome.get("prize_name") or item_line or outcome.get("title", "Приз")
-        box_y = top_y + icon_size + 36
-        box_h = 210
-        _gradient_box(img, (rx1, box_y, rx2, box_y + box_h), accent, (94, 106, 210), alpha=45, radius=22)
-        d.rounded_rectangle((rx1, box_y, rx2, box_y + box_h), radius=22, outline=accent + (210,), width=3)
-        d.text((rx1 + 28, box_y + 24), "ВАШ ПРИЗ", font=_font(18), fill=MUTED)
-        pfont = _font(44)
+        prize_name = outcome.get("prize_name") or item_line or outcome.get("title", "????")
+        box_y = cursor_y
+        box_h = 170
+        _gradient_box(img, (rx1, box_y, rx2, box_y + box_h), accent, SILVER_DIM, alpha=34, radius=20)
+        d.rounded_rectangle((rx1, box_y, rx2, box_y + box_h), radius=20, outline=accent + (210,), width=3)
+        d.text((rx1 + 26, box_y + 20), "??? ????", font=_font(15), fill=MUTED)
+        pfont = _font(40)
         prize_lines = _wrap_ellipsis(d, str(prize_name), pfont, rx2 - rx1 - 56, max_lines=2)
-        py = box_y + 68
+        py = box_y + 56
         for i, line in enumerate(prize_lines):
-            d.text((rx1 + 28, py + i * 54), line, font=pfont, fill=TEXT)
-        note = outcome.get("prize_note") or "Приз уже выдан автоматически"
-        if note:
-            d.text((rx1 + 28, box_y + box_h - 42), str(note), font=_font(18), fill=accent)
-    else:
-        if item_line:
-            d.text((tx, iy + icon_size - 26), item_line, font=_font(18), fill=accent)
+            d.text((rx1 + 26, py + i * 48), line, font=pfont, fill=TEXT)
+        note = outcome.get("prize_note") or "???? ??? ????????? ?????????????"
+        d.text((rx1 + 26, box_y + box_h - 36), _ellipsis(d, str(note), _font(16), rx2 - rx1 - 56), font=_font(16), fill=accent)
+        cursor_y = box_y + box_h + 18
 
-        steps_y = top_y + icon_size + 50
-        steps = outcome.get("steps", [])
-        if steps:
-            d.text((rx1, steps_y), "Что дальше", font=_font(15), fill=MUTED)
-            d.line((rx1, steps_y + 28, rx2, steps_y + 28),
-                   fill=STACK_HDR + (255,), width=2)
-
-            step_h = 66
-            step_gap = 10
-            max_steps = 4
-            for i, step in enumerate(steps[:max_steps]):
-                sy = steps_y + 44 + i * (step_h + step_gap)
-                d.rounded_rectangle((rx1, sy, rx2, sy + step_h),
-                                    radius=13, fill=INNER_BG + (255,),
-                                    outline=INNER_BRD + (255,), width=2)
-
-                num_cx = rx1 + 40
-                num_cy = sy + step_h // 2
-                d.ellipse((num_cx - 19, num_cy - 19, num_cx + 19, num_cy + 19),
-                          fill=accent + (45,), outline=accent + (200,), width=2)
-            d.text((num_cx, num_cy), str(i + 1), font=_font(18),
-                   fill=accent, anchor="mm")
-
-            txf = _font(17)
-            step_shown = _ellipsis(d, step, txf, rx2 - rx1 - 110)
-            d.text((rx1 + 78, num_cy), step_shown, font=txf,
-                   fill=TEXT_SOFT, anchor="lm")
+    steps = outcome.get("steps", [])
+    if steps:
+        d.text((rx1, cursor_y), "??? ??????", font=_font(14), fill=MUTED)
+        d.line((rx1, cursor_y + 24, rx2, cursor_y + 24), fill=STACK_HDR + (255,), width=2)
+        step_h = 58
+        step_gap = 8
+        max_steps = 4 if not outcome.get("big_prize") else 3
+        for i, step in enumerate(steps[:max_steps]):
+            sy = cursor_y + 38 + i * (step_h + step_gap)
+            if sy + step_h > body_y + body_h - 50:
+                break
+            d.rounded_rectangle((rx1, sy, rx2, sy + step_h),
+                                radius=13, fill=INNER_BG + (255,),
+                                outline=INNER_BRD + (255,), width=2)
+            num_cx = rx1 + 36
+            num_cy = sy + step_h // 2
+            d.ellipse((num_cx - 17, num_cy - 17, num_cx + 17, num_cy + 17),
+                      fill=accent + (40,), outline=accent + (190,), width=2)
+            d.text((num_cx, num_cy), str(i + 1), font=_font(16), fill=accent, anchor="mm")
+            txf = _font(16)
+            step_shown = _ellipsis(d, str(step), txf, rx2 - rx1 - 100)
+            d.text((rx1 + 72, num_cy), step_shown, font=txf, fill=TEXT_SOFT, anchor="lm")
 
     hint_y = body_y + body_h - 30
-    d.line((rx1, hint_y - 12, rx2, hint_y - 12),
-           fill=STACK_HDR + (255,), width=2)
+    d.line((rx1, hint_y - 12, rx2, hint_y - 12), fill=STACK_HDR + (255,), width=2)
     _draw_icon(d, rx1 + 14, hint_y + 10, I_INFO, 15, DIM)
     d.text((rx1 + 38, hint_y),
-           outcome.get("hint", "Используй кнопки внизу"),
+           _ellipsis(d, outcome.get("hint", "????????? ?????? ?????"), _font(14), rx2 - rx1 - 60),
            font=_font(14), fill=DIM)
 
-    _draw_footer(d, "Покупка завершена", "готово")
+    _draw_footer(d, "???????? ?????????", "??????")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
     return buf
-
