@@ -2370,21 +2370,7 @@ async def send_invoice(channel, product_display: str, amount: int, discount: int
             color=COLOR_GREY,
         )
         embed.set_image(url=f"attachment://receipt_{order_id}.png")
-        message = None
-        try:
-            webhooks = await channel.webhooks()
-            wh = next((w for w in webhooks if (w.user and w.user.id == channel.guild.me.id and w.name == "???????????")), None)
-            if wh is None:
-                wh = await channel.create_webhook(name="???????????")
-            avatar_url = None
-            try:
-                avatar_url = channel.guild.me.display_avatar.url
-            except Exception:
-                avatar_url = None
-            message = await wh.send(embed=embed, file=file, view=ReceiptView(), username="???????????", avatar_url=avatar_url, wait=True)
-        except Exception as e:
-            ai_logger.warning(f"invoice webhook send failed: {e}")
-            message = await channel.send(embed=embed, file=file, view=ReceiptView())
+        message = await channel.send(embed=embed, file=file, view=ReceiptView())
         return total, order_id, message
     except Exception as e:
         ai_logger.exception(f"send_invoice: {e}")
