@@ -940,7 +940,7 @@ def render_detail(user_id, balance, total_spent,
         blocks.append({"label": "?? ???????", "value": f"{_fmt(missing)} DC", "icon": I_COINS, "color": RED})
     if lootbox_info and pity_state:
         blocks.append({
-            "label": "?????? (A3)",
+            "label": "??????",
             "value": f"{pity_state.get('count',0)}/{pity_state.get('target',5)} ?? ????????",
             "icon": I_STAR,
             "color": PURPLE,
@@ -1036,7 +1036,7 @@ def render_detail(user_id, balance, total_spent,
                             radius=15, fill=(26, 22, 38, 255),
                             outline=PURPLE + (180,), width=2)
         _draw_icon(d, rx1 + 32, foot_y + 28, I_GIFT, 20, PURPLE)
-        d.text((rx1 + 58, foot_y + 16), "??? ????? ??????? (A1)", font=_font(16), fill=PURPLE)
+        d.text((rx1 + 58, foot_y + 16), "??? ????? ???????", font=_font(16), fill=PURPLE)
         d.text((rx2 - 28 - _tw(d, f"??????: {pity_state.get('count',0)}/{pity_state.get('target',5)}" if pity_state else "", _font(14)),
                 foot_y + 18),
                (f"??????: {pity_state.get('count',0)}/{pity_state.get('target',5)}" if pity_state else ""),
@@ -1046,7 +1046,7 @@ def render_detail(user_id, balance, total_spent,
             ("DC", f"{_fmt(lootbox_info['dc_min'])}?{_fmt(lootbox_info['dc_max'])} DC", GREEN),
             ("??????", f"{lootbox_info['eligible_discounts']}  (??? { _fmt(lootbox_info['discount_cap']) } DC)", BLUE),
             ("??????/????", f"?? {_fmt(lootbox_info['item_cap'])} DC ????????", SILVER),
-            ("??????", f"?? {lootbox_info.get('pity',5)}-? ???????? ???? ? ???? ?????", PURPLE),
+            ("??????", f"?? {lootbox_info.get('pity',5)}-? ???????? ???? ?? ???? ???? ?????", PURPLE),
         ]
         for i, (k, v, color) in enumerate(rows):
             yy = foot_y + 52 + i * 28
