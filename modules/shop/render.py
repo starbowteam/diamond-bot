@@ -19,6 +19,11 @@ FONT_BOLD_CANDIDATES = [
     os.path.join(ADD_DIR, "Fredoka_One.ttf"),
     os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
     os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/arial.ttf",
 ]
 FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
 
@@ -27,13 +32,44 @@ _FA_CACHE: dict = {}
 _FONT_PATH: str | None = None
 
 
+def _font_supports_cyrillic(path: str) -> bool:
+    # Verify font actually renders Cyrillic, not '?' tofu.
+    try:
+        font = ImageFont.truetype(path, 32)
+    except Exception:
+        return False
+    probe = "\u0411"  # Cyrillic Be
+    q = "?"
+    try:
+        m1 = font.getmask(probe)
+        m2 = font.getmask(q)
+        b1, b2 = m1.getbbox(), m2.getbbox()
+        if b1 is None:
+            return False
+        if b2 is None:
+            return True
+        if m1.size == m2.size and bytes(m1) == bytes(m2):
+            return False
+        return True
+    except Exception:
+        return False
+
+
 def _resolve_font_path() -> str | None:
     global _FONT_PATH
     if _FONT_PATH is not None:
         return _FONT_PATH or None
     for path in FONT_BOLD_CANDIDATES:
-        if os.path.exists(path):
+        if not path or not os.path.exists(path):
+            continue
+        if _font_supports_cyrillic(path):
             _FONT_PATH = path
+            logger.info("shop font: %s", path)
+            return path
+    for path in FONT_BOLD_CANDIDATES:
+        if path and os.path.exists(path):
+            _FONT_PATH = path
+            logger.warning("shop font fallback (no Cyrillic probe match): %s", path)
             return path
     _FONT_PATH = ""
     return None
