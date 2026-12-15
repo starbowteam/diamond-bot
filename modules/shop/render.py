@@ -13,11 +13,12 @@ from core.utils import ADD_DIR, logger
 # ============================================================
 # ШРИФТЫ
 # ============================================================
-# Cyrillic-capable primary font (Fredoka One in this build may miss Cyrillic on some hosts)
+# Cyrillic-capable primary font (предпочитаем Fredoka Cyrillic)
 FONT_BOLD_CANDIDATES = [
+    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
+    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
     os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
     os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
-    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
 ]
 FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
 
