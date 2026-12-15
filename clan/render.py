@@ -1044,13 +1044,13 @@ def render_clan_bank(
     to_top3: int,
     top3: List[Dict],
 ) -> io.BytesIO:
-    img, d = _base_canvas(user_id, "клан · банк")
+    img, d = _base_canvas(user_id, "???? / ????")
 
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
 
-    left_w = 460
-    gap = 30
+    left_w = 430
+    gap = 28
     left_x1 = PAD_X
     left_x2 = left_x1 + left_w
     right_x1 = left_x2 + gap
@@ -1060,200 +1060,172 @@ def render_clan_bank(
     light = _clan_light(clan)
     border = _lighten(dark, 0.3)
 
-    _draw_left_panel(
-        img, d, (left_x1, body_y, left_x2, body_y + body_h),
-        balance,
-        extra_blocks=[
-            {
-                "label": "Твой вклад",
-                "value": f"{_fmt(my_contrib)} DC",
-                "icon": I_HAND,
-                "color": GREEN,
-            },
-            {
-                "label": "Твоё место",
-                "value": f"#{my_rank}" if my_rank else "—",
-                "icon": I_TROPHY,
-                "color": SILVER,
-            },
-            {
-                "label": "До топ-3",
-                "value": f"+{_fmt(to_top3)} DC" if to_top3 else "уже в топ-3",
-                "icon": I_CHART,
-                "color": BLUE if to_top3 else GOLD,
-            },
-        ],
-    )
+    # ????? ??????: ??? "???? ??????"
+    _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
+    lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
+    pad = 28
 
+    d.text((lx1 + pad, ly1 + pad), "???? ????", font=_font(14), fill=MUTED)
+    clan_name = str(clan.get("name", "-")).upper()
+    name_font = _font(30)
+    while _tw(d, clan_name, name_font) > (lx2 - lx1 - pad * 2) and name_font.size > 20:
+        name_font = _font(name_font.size - 2)
+    d.text((lx1 + pad, ly1 + pad + 24), clan_name, font=name_font, fill=light)
+
+    # ???????? ????? ???????
+    status_y = ly1 + 102
+    status_h = 126
+    _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), dark, dark, alpha=28, radius=18)
+    d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=border + (190,), width=2)
+    d.rounded_rectangle((lx1 + pad + 4, status_y + 14, lx1 + pad + 8, status_y + status_h - 14), radius=2, fill=dark + (255,))
+    _draw_icon(d, lx1 + pad + 34, status_y + 34, I_TROPHY, 20, light)
+    d.text((lx1 + pad + 58, status_y + 22), "???? ????? ? ?????", font=_font(13), fill=MUTED)
+    rank_text = f"#{my_rank}" if my_rank else "?"
+    d.text((lx1 + pad + 58, status_y + 46), rank_text, font=_font(34), fill=SILVER_HI)
+    d.text((lx1 + pad + 24, status_y + 92), f"???? ?????: {_fmt(my_contrib)} DC", font=_font(16), fill=SILVER)
+
+    blocks = [
+        {"label": "??? ?????", "value": f"{_fmt(my_contrib)} DC", "icon": I_HAND, "color": GREEN},
+        {"label": "?? ???-3", "value": (f"+{_fmt(to_top3)} DC" if to_top3 else "??? ? ???-3"), "icon": I_CHART, "color": BLUE if to_top3 else GOLD},
+        {"label": "??????????", "value": f"{members}", "icon": I_USERS, "color": SILVER},
+    ]
+    bb_h = 92
+    bb_gap = 12
+    bottom_y = ly2 - pad - bb_h
+    for i, blk in enumerate(reversed(blocks)):
+        by1 = bottom_y - i * (bb_h + bb_gap)
+        by2 = by1 + bb_h
+        bx1 = lx1 + pad
+        bx2 = lx2 - pad
+        base_color = blk.get("color", SILVER)
+        text_color = _lighten(base_color, 0.45)
+        border_color2 = _lighten(base_color, 0.25)
+        _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
+        d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color2 + (255,), width=3)
+        d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12), radius=2, fill=base_color + (255,))
+        icon_size = 50
+        ib2_x = bx1 + 20
+        ib2_y = by1 + (bb_h - icon_size) // 2
+        _alpha_fill(img, (ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), base_color, alpha=70, radius=13)
+        d.rounded_rectangle((ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), radius=13, outline=border_color2 + (200,), width=2)
+        _draw_icon(d, ib2_x + icon_size // 2, ib2_y + icon_size // 2 + 1, blk.get("icon", I_INFO), 24, base_color)
+        d.text((ib2_x + icon_size + 18, by1 + 18), blk["label"], font=_font(14), fill=MUTED)
+        d.text((ib2_x + icon_size + 18, by1 + 44), str(blk["value"]), font=_font(24), fill=text_color)
+
+    # ?????? ??????
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Банк клана",
-                     "твой клан · текущий сезон")
+                     "???? ?????",
+                     "???? ????? ? ??????? ?????")
 
-    # ── HERO ──
-    hero_y = body_y + 118
-    hero_h = 200
+    # Hero: ??? ??????? ????? ? ??? ???????
+    hero_y = body_y + 112
+    hero_h = 196
+    _gradient_box(img, (rx1, hero_y, rx2, hero_y + hero_h), dark, dark, alpha=24, radius=20)
+    d.rounded_rectangle((rx1, hero_y, rx2, hero_y + hero_h), radius=20, outline=border + (170,), width=2)
 
-    d.rounded_rectangle((rx1 - 3, hero_y - 3, rx2 + 3, hero_y + hero_h + 3),
-                        radius=23, fill=(8, 8, 10) + (255,))
-    _gradient_box(img, (rx1, hero_y, rx2, hero_y + hero_h),
-                  dark, dark, alpha=38, radius=20)
-    d.rounded_rectangle((rx1, hero_y, rx2, hero_y + hero_h),
-                        radius=20, outline=border + (255,), width=3)
-
-    icon_size = 110
-    ib_x = rx1 + 28
+    icon_size = 104
+    ib_x = rx1 + 24
     ib_y = hero_y + (hero_h - icon_size) // 2
+    _gradient_box(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), dark, dark, alpha=80, radius=22)
+    d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), radius=22, outline=light + (210,), width=2)
+    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, _clan_icon(clan), 48, light)
 
-    _gradient_box(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                  dark, dark, alpha=90, radius=24)
-    d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                        radius=24, outline=light + (255,), width=3)
-    _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
-               _clan_icon(clan), 52, light)
-
-    tx = ib_x + icon_size + 26
-    d.text((tx, hero_y + 26), clan.get("name", "—").upper(),
-           font=_font(36), fill=light)
+    tx = ib_x + icon_size + 24
+    d.text((tx, hero_y + 24), clan_name, font=_font(34), fill=light)
 
     desc = clan.get("description", "") or ""
     if desc:
         desc_font = _font(14)
-        max_dw = rx2 - 28 - tx
-        desc_shown = _ellipsis(d, desc, desc_font, max_dw)
-        d.text((tx, hero_y + 76), desc_shown, font=desc_font, fill=MUTED)
+        d.text((tx, hero_y + 72), _ellipsis(d, desc, desc_font, rx2 - 28 - tx), font=desc_font, fill=MUTED)
 
     bank_str = _fmt(bank)
-    bank_font = _font(56)
+    bank_font = _font(54)
     while _tw(d, bank_str + " DC", bank_font) > (rx2 - 28 - tx) and bank_font.size > 30:
         bank_font = _font(bank_font.size - 2)
-
-    d.text((tx, hero_y + 108), bank_str, font=bank_font, fill=SILVER_HI)
+    d.text((tx, hero_y + 104), bank_str, font=bank_font, fill=SILVER_HI)
     bw = _tw(d, bank_str, bank_font)
-    d.text((tx + bw + 10, hero_y + 108 + bank_font.size - 30),
-           "DC", font=_font(24), fill=SILVER)
+    d.text((tx + bw + 10, hero_y + 104 + bank_font.size - 30), "DC", font=_font(24), fill=SILVER)
 
-    # ── MINI-STATS ──
-    stats_y = hero_y + hero_h + 26
-    stats_h = 96
-
+    # ????-?????
+    stats_y = hero_y + hero_h + 24
+    stats_h = 92
     cols = 3
     col_gap = 14
     col_w = (rx2 - rx1 - col_gap * (cols - 1)) // cols
-
     stats = [
-        ("УЧАСТНИКОВ",    f"{members}",                            I_USERS,  SILVER,  SILVER_BG),
-        ("СРЕДНИЙ ВКЛАД", f"{_fmt(bank // max(members, 1))} DC",   I_CHART,  GREEN,   GREEN_BG),
-        ("ДО КОНЦА",      "28.10 · 20:00",                         I_CLOCK,  BLUE,    BLUE_BG),
+        ("??????????",    f"{members}",                            I_USERS, SILVER),
+        ("??????? ?????", f"{_fmt(bank // max(members, 1))} DC",   I_CHART, GREEN),
+        ("????? ??????",  "28.10 ? 20:00",                         I_CLOCK, BLUE),
     ]
-
-    for i, (lbl, val, icon, color, bg) in enumerate(stats):
+    for i, (lbl, val, icon, color) in enumerate(stats):
         cx1 = rx1 + i * (col_w + col_gap)
         cx2 = cx1 + col_w
+        _gradient_box(img, (cx1, stats_y, cx2, stats_y + stats_h), color, color, alpha=14, radius=14)
+        d.rounded_rectangle((cx1, stats_y, cx2, stats_y + stats_h), radius=14, outline=color + (150,), width=2)
+        icon_size2 = 40
+        ibx = cx1 + 16
+        iby = stats_y + (stats_h - icon_size2) // 2
+        _alpha_fill(img, (ibx, iby, ibx + icon_size2, iby + icon_size2), color, alpha=60, radius=11)
+        d.rounded_rectangle((ibx, iby, ibx + icon_size2, iby + icon_size2), radius=11, outline=color + (180,), width=2)
+        _draw_icon(d, ibx + icon_size2 // 2, iby + icon_size2 // 2 + 1, icon, 18, color)
+        tx2 = ibx + icon_size2 + 14
+        d.text((tx2, stats_y + 16), lbl, font=_font(12), fill=MUTED)
+        d.text((tx2, stats_y + 42), _ellipsis(d, val, _font(22), cx2 - 14 - tx2), font=_font(22), fill=color)
 
-        _gradient_box(img, (cx1, stats_y, cx2, stats_y + stats_h),
-                      color, color, alpha=15, radius=14)
-        d.rounded_rectangle((cx1, stats_y, cx2, stats_y + stats_h),
-                            radius=14, outline=color + (180,), width=3)
-
-        icon_size = 42
-        ib_x = cx1 + 16
-        ib_y = stats_y + (stats_h - icon_size) // 2
-        _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                    color, alpha=70, radius=11)
-        d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size),
-                            radius=11, outline=color + (200,), width=2)
-        _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1,
-                   icon, 20, color)
-
-        tx2 = ib_x + icon_size + 14
-        d.text((tx2, stats_y + 16), lbl, font=_font(11), fill=MUTED)
-        val_font = _font(22)
-        max_w = cx2 - 14 - tx2
-        val_shown = _ellipsis(d, val, val_font, max_w)
-        d.text((tx2, stats_y + 42), val_shown, font=val_font, fill=color)
-
-    # ── ТОП-3 ──
-    top_y = stats_y + stats_h + 24
+    # ???-3 (??? ??????? ????? ? ??? ?????????????? ???????)
+    top_y = stats_y + stats_h + 26
     top_bottom = body_y + body_h - 22
+    _gradient_box(img, (rx1, top_y, rx2, top_bottom), SILVER, SILVER, alpha=8, radius=16)
+    d.rounded_rectangle((rx1, top_y, rx2, top_bottom), radius=16, outline=SILVER_DIM + (120,), width=2)
 
-    d.rounded_rectangle((rx1 - 3, top_y - 3, rx2 + 3, top_bottom + 3),
-                        radius=19, fill=(8, 8, 10) + (255,))
-    _gradient_box(img, (rx1, top_y, rx2, top_bottom),
-                  SILVER, SILVER, alpha=10, radius=16)
-    d.rounded_rectangle((rx1, top_y, rx2, top_bottom),
-                        radius=16, outline=SILVER_DIM + (140,), width=2)
+    d.text((rx1 + 24, top_y + 18), "???-3 ?????? ? ????", font=_font(15), fill=SILVER)
+    d.text((rx2 - 24, top_y + 20), "?? ????? DC", font=_font(13), fill=MUTED, anchor="ra")
 
-    d.text((rx1 + 24, top_y + 16), "ТОП-3 КЛАНА ПО ВКЛАДУ",
-           font=_font(14), fill=SILVER)
-    d.line((rx1 + 24, top_y + 44, rx2 - 24, top_y + 44),
-           fill=STACK_HDR + (255,), width=2)
-
-    medals = [
-        (GOLD,   GOLD_BG),
-        (SILVER, SILVER_BG),
-        (BRONZE, (40, 28, 20)),
-    ]
-
-    row_y = top_y + 60
-    row_h = 52
+    medals = [(GOLD, GOLD_BG), (SILVER, SILVER_BG), (BRONZE, (40, 28, 20))]
+    row_y = top_y + 58
+    row_h = 54
     row_gap = 10
 
     if not top3:
-        d.text((rx1 + (rx2 - rx1) // 2, top_y + (top_bottom - top_y) // 2),
-               "Пока никто не внёс вклад в копилку",
+        d.text((rx1 + (rx2 - rx1) // 2, top_y + (top_bottom - top_y) // 2 + 10),
+               "???? ??? ??????? ? ???? ??????",
                font=_font(18), fill=DIM, anchor="mm")
     else:
         for i, t in enumerate(top3[:3]):
             cy = row_y + i * (row_h + row_gap)
             if cy + row_h > top_bottom - 14:
                 break
-
             medal_color, medal_bg = medals[i]
             is_me = (t.get("user_id") == user_id)
 
             if is_me:
-                d.rounded_rectangle((rx1 + 16, cy - 2, rx2 - 16, cy + row_h + 2),
-                                    radius=14, fill=(8, 8, 10) + (255,))
-                _gradient_box(img, (rx1 + 18, cy, rx2 - 18, cy + row_h),
-                              SILVER, SILVER, alpha=30, radius=12)
-                d.rounded_rectangle((rx1 + 18, cy, rx2 - 18, cy + row_h),
-                                    radius=12, outline=SILVER + (220,), width=3)
+                _gradient_box(img, (rx1 + 18, cy, rx2 - 18, cy + row_h), SILVER, SILVER, alpha=24, radius=12)
+                d.rounded_rectangle((rx1 + 18, cy, rx2 - 18, cy + row_h), radius=12, outline=SILVER + (200,), width=2)
             else:
-                _gradient_box(img, (rx1 + 18, cy, rx2 - 18, cy + row_h),
-                              medal_color, medal_color, alpha=15, radius=12)
-                d.rounded_rectangle((rx1 + 18, cy, rx2 - 18, cy + row_h),
-                                    radius=12, outline=medal_color + (140,), width=2)
+                _gradient_box(img, (rx1 + 18, cy, rx2 - 18, cy + row_h), medal_color, medal_color, alpha=12, radius=12)
+                d.rounded_rectangle((rx1 + 18, cy, rx2 - 18, cy + row_h), radius=12, outline=medal_color + (120,), width=2)
 
-            badge_size = 40
+            badge_size = 38
             bx = rx1 + 30
             by = cy + (row_h - badge_size) // 2
-
-            _alpha_fill(img, (bx, by, bx + badge_size, by + badge_size),
-                        medal_color, alpha=80, radius=12)
-            d.rounded_rectangle((bx, by, bx + badge_size, by + badge_size),
-                                radius=12, outline=medal_color + (220,), width=2)
-            _draw_icon(d, bx + badge_size // 2, by + badge_size // 2 + 1,
-                       I_MEDAL, 20, medal_color)
+            _alpha_fill(img, (bx, by, bx + badge_size, by + badge_size), medal_color, alpha=70, radius=11)
+            d.rounded_rectangle((bx, by, bx + badge_size, by + badge_size), radius=11, outline=medal_color + (200,), width=2)
+            _draw_icon(d, bx + badge_size // 2, by + badge_size // 2 + 1, I_MEDAL, 18, medal_color)
 
             tx2 = bx + badge_size + 16
-            name_str = f"@{t.get('user_name', t.get('user_id', '—'))}"
-            name_font = _font(19)
-            max_name_w = (rx2 - 30) - tx2 - 160
-            name_shown = _ellipsis(d, name_str, name_font, max_name_w)
-            d.text((tx2, cy + row_h // 2 - 14), name_shown,
-                   font=name_font, fill=SILVER_HI if is_me else TEXT)
+            name_str = f"@{t.get('user_name', t.get('user_id', '-'))}"
+            name_shown = _ellipsis(d, name_str, _font(19), (rx2 - 30) - tx2 - 170)
+            d.text((tx2, cy + row_h // 2 - 12), name_shown, font=_font(19), fill=SILVER_HI if is_me else TEXT)
 
             amt_str = f"{_fmt(t.get('total', 0))} DC"
-            amt_font = _font(22)
-            aw = _tw(d, amt_str, amt_font)
-            d.text((rx2 - 30 - aw, cy + row_h // 2 - 16), amt_str,
-                   font=amt_font, fill=medal_color)
+            aw = _tw(d, amt_str, _font(22))
+            d.text((rx2 - 30 - aw, cy + row_h // 2 - 14), amt_str, font=_font(22), fill=medal_color)
 
-    _draw_footer(d, "Банк клана · данные в реальном времени", "стр. 4 / 6")
+    _draw_footer(d, "???? ????? ??????????? ? ???????? ???????", "??? 4 / 5")
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
@@ -1261,9 +1233,6 @@ def render_clan_bank(
     return buf
 
 
-# ============================================================
-# SCREEN 5: ТОП
-# ============================================================
 def _draw_top_row(img, d, x, y, w, h, rank: int, name: str, amount: int,
                   is_me: bool = False):
     if rank == 1:
