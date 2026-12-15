@@ -879,6 +879,15 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
     price = int(item.get("price", 0))
     name = _strip_emoji(item.get("name", item_key))
 
+    # ???? ??? ??????? ????? ??? ? ????????? ???? ?????.
+    try:
+        from modules.systems import refresh_daily_deal
+        deal = refresh_daily_deal()
+        if deal and str(deal.get("cat_key")) == str(cat_key) and str(deal.get("item_key")) == str(item_key):
+            price = int(deal.get("new_price") or price)
+    except Exception:
+        pass
+
     role_id = item.get("role_id")
     if role_id and member is not None:
         try:
@@ -928,18 +937,27 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         item = lootbox_result.get("result_item", item)
 
     auto_role_given = False
-    if not lootbox_result and cat_key.startswith("roles") and item.get("role_id"):
-        role = inter.guild.get_role(int(item["role_id"]))
-        if role:
-            try:
-                m = inter.guild.get_member(user_id)
-                if m and role not in m.roles:
-                    await m.add_roles(role, reason=f"Покупка в DC-Shop: {name}")
-                    auto_role_given = True
-                elif m:
-                    auto_role_given = True
-            except Exception as e:
-                logger.warning(f"shop auto-role give {user_id}: {e}")
+    role_id = item.get("role_id")
+    is_auto_role = bool(role_id) and (str(cat_key).startswith("roles") or str(cat_key).startswith("role"))
+    if not lootbox_result and is_auto_role:
+        try:
+            guild = inter.guild
+            role = guild.get_role(int(role_id)) if guild else None
+            m = guild.get_member(user_id) if guild else None
+            if m is None and guild:
+                try:
+                    m = await guild.fetch_member(user_id)
+                except Exception:
+                    m = None
+            if role and m and role not in m.roles:
+                await m.add_roles(role, reason=f"DC-Shop auto role: {name}")
+                auto_role_given = True
+            elif role and m:
+                auto_role_given = True
+            elif role is None:
+                logger.warning(f"shop auto-role missing role_id={role_id} user={user_id} item={name}")
+        except Exception as e:
+            logger.warning(f"shop auto-role give {user_id}: {e}")
 
     if not lootbox_result and item.get("boost_type"):
         try:
@@ -955,7 +973,8 @@ async def handle_buy(inter: disnake.MessageInteraction, cat_key: str, item_key: 
         except Exception as e:
             logger.warning(f"shop boost activate {user_id}: {e}")
 
-    if not lootbox_result and not (cat_key.startswith("roles") and item.get("role_id")) and not item.get("boost_type"):
+    # ????-???? ? role_id ??????? ?? ?????? ? ????????? ? ?????? ?????? ????.
+    if not lootbox_result and not is_auto_role and not item.get("boost_type"):
         await add_purchase(user_id, cat_key, name)
 
     try:
