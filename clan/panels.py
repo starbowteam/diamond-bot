@@ -1053,7 +1053,7 @@ class ClanLeagueV2ConfirmView(View):
                 pass
             await inter.edit_original_response(
                 content=(
-                    "✅ **Клановая лига 2.0 запущена**\n\n"
+                    "✅ **Новая клановая лига запущена**\n\n"
                     f"> Сезон v1 закрыт: **{'да' if stats.get('closed_v1') else 'нет/уже не было'}**\n"
                     f"> Перераспределено участников: **{stats.get('redistributed', 0)}**\n"
                     f"> Снято легаси-ролей: **{stats.get('removed_legacy_roles', 0)}**\n"

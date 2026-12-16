@@ -89,7 +89,7 @@ SEASON_WINNER_ROLES = {
     9: 1582794020285845776,
 }
 
-# Роли кланов League 2.0
+# Роли кланов (новый сезон)
 CLAN_ROLE_CRYSTALLIZATION = 1551280425312194650  # Алмаз — Кристализация
 CLAN_ROLE_AMETHYST = 1552707675257831525          # Аметист — Аметистизация
 LEGACY_CLAN_ROLE = 1552707025723465838            # Старый 3-й клан (расформировывается)
@@ -133,7 +133,7 @@ CLANS_DATA = [
         "role_id": 1552707675257831525,
         "color": 0xb47ee5,
         "color_dark": 0x7a4bb3,
-        "fa_icon": "fa-gem",
+        "fa_icon": "fa-star",
         "description": "Аметистовый клан. Холодный фокус, давление и точный удар.",
     },
     {
@@ -148,7 +148,7 @@ CLANS_DATA = [
     },
 ]
 
-# Легаси-клан (v1), не участвует в League 2.0
+# Легаси-клан (v1), не участвует в сезоне
 LEGACY_CLANS_DATA = [
     {
         "id": 2,
@@ -1001,7 +1001,7 @@ def start_new_season_manual(force_number: Optional[int] = None, force_new: bool 
 
 
 async def start_league_v2(guild: disnake.Guild, bot) -> dict:
-    """Миграция на League 2.0: закрыть v1, перераспределить 3-й клан в 2 клана, старт нового сезона."""
+    """Запуск нового сезона кланов: закрыть v1, перераспределить 3-й клан в 2 клана, старт сезона 1."""
     result = {
         "closed_v1": False,
         "redistributed": 0,
@@ -1052,7 +1052,7 @@ async def start_league_v2(guild: disnake.Guild, bot) -> dict:
             # снять все клановые роли
             to_remove = [r for r in [legacy_role, role_by_clan.get(1), role_by_clan.get(3)] if r and r in member.roles]
             if to_remove:
-                await member.remove_roles(*to_remove, reason="League 2.0: перераспределение кланов")
+                await member.remove_roles(*to_remove, reason="Перераспределение кланов")
                 result["removed_legacy_roles"] += 1
             # назначить в один из 2 активных кланов (балансировка по кол-ву)
             c1 = get_clan_members_count(1)
@@ -1063,7 +1063,7 @@ async def start_league_v2(guild: disnake.Guild, bot) -> dict:
                 target_id = random.choice([1, 3])
             target_role = role_by_clan.get(target_id)
             if target_role and target_role not in member.roles:
-                await member.add_roles(target_role, reason="League 2.0: назначение в новый клан")
+                await member.add_roles(target_role, reason="Назначение в клан нового сезона")
             # обновить DB
             cur.execute("UPDATE clan_members SET left_at=? WHERE user_id=? AND left_at IS NULL", (int(time.time()), uid))
             cur.execute(
@@ -1080,7 +1080,7 @@ async def start_league_v2(guild: disnake.Guild, bot) -> dict:
     if legacy_role:
         for member in list(legacy_role.members):
             try:
-                await member.remove_roles(legacy_role, reason="League 2.0: удаление легаси-клана")
+                await member.remove_roles(legacy_role, reason="Удаление легаси-клана")
                 result["removed_legacy_roles"] += 1
             except Exception:
                 result["errors"] += 1
@@ -1143,7 +1143,7 @@ def close_cycle_and_pay(bot) -> bool:
     db.commit()
 
     cycle_id = cycle["id"]
-    all_clans = get_all_clans()  # active clans only (League 2.0)
+    all_clans = get_all_clans()  # только активные кланы
 
     report = {"cycle": cycle, "clans": [], "total": 0, "payouts": [], "total_pool": 0, "winner_clan_id": None}
     payouts_dm = report["payouts"]
@@ -1370,7 +1370,7 @@ def close_cycle_and_pay(bot) -> bool:
                         member = None
                 if member and role not in member.roles:
                     try:
-                        await member.add_roles(role, reason="Clan League 2.0: winner season role")
+                        await member.add_roles(role, reason="Роль победителя сезона")
                     except Exception as e:
                         logger.warning(f"winner role add failed {uid}: {e}")
         except Exception as e:
@@ -1600,7 +1600,7 @@ async def add_clan_contribution(user_id: int, amount: int, reason: str):
 
     _add_daily_contributed(user_id, actual_amount)
 
-    # League 2.0: бонусные сезонные очки (не меняют реальный DC)
+    # Бонусные сезонные очки (не меняют реальный DC)
     try:
         day = _msk_today_str()
         # Клатч-день: +50% к сезонным очкам за вклад (итого x1.5)

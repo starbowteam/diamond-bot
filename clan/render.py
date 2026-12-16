@@ -846,14 +846,13 @@ def _draw_vs_swords(d, cx, cy, color=(160,165,175,220)):
 
 
 def _clan_icon_code(clan: dict):
-    # Иконки по названию/смыслу клана (League 2.0)
     name = str((clan or {}).get("name", "")).lower()
     cid = (clan or {}).get("id")
     if "крист" in name or cid == 3:
         return I_GEM
     if "амет" in name or cid == 1:
-        return I_GEM
-    return I_GEM
+        return I_STAR
+    return I_SHIELD
 
 
 def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_members, top_clan):
@@ -931,7 +930,6 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     d.text((lx1 + pad + 58, status_y + 42), ("КЛАТЧ-ДЕНЬ x1.5" if clutch else "СЕЗОН АКТИВЕН"), font=_font(24), fill=SILVER_HI)
     d.text((lx1 + pad + 24, status_y + 80), f"Лидер: {leader_name}", font=_font(15), fill=SILVER)
 
-    # статистика
     stats = [
         ("Общий счёт", f"{_fmt(left['bank'] + right['bank'])} DC", I_COINS, GOLD),
         ("Разрыв", f"{_fmt(gap)} очков", I_CHART, BLUE),
@@ -951,12 +949,12 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         d.text((bx1+60, y1+14), label, font=_font(13), fill=MUTED)
         d.text((bx1+60, y1+40), val, font=_font(24), fill=_lighten(color,0.42))
 
-    # награды
+    # Награды (цветные рамки)
     rew_y = sy + len(stats)*(sh+sg) + 8
     rew_h = ly2 - pad - rew_y
-    _gradient_box(img, (lx1+pad, rew_y, lx2-pad, rew_y+rew_h), PURPLE, BLUE, alpha=16, radius=18)
-    d.rounded_rectangle((lx1+pad, rew_y, lx2-pad, rew_y+rew_h), radius=18, outline=_lighten(PURPLE,0.2)+(140,), width=2)
-    d.text((lx1+pad+20, rew_y+16), "НАГРАДЫ ЛИГИ 2.0", font=_font(14), fill=MUTED)
+    _gradient_box(img, (lx1+pad, rew_y, lx2-pad, rew_y+rew_h), PURPLE, BLUE, alpha=14, radius=18)
+    d.rounded_rectangle((lx1+pad, rew_y, lx2-pad, rew_y+rew_h), radius=18, outline=_lighten(PURPLE,0.18)+(130,), width=2)
+    d.text((lx1+pad+20, rew_y+16), "НАГРАДЫ СЕЗОНА", font=_font(14), fill=MUTED)
     lines = [
         ("Победитель", "65% банка + роль", GOLD),
         ("Проигравший", "35% банка", BLUE),
@@ -965,13 +963,14 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     ]
     yy = rew_y + 46
     for label,val,color in lines:
-        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+40), radius=10, fill=(255,255,255,8))
-        d.rounded_rectangle((lx1+pad+16, yy, lx1+pad+20, yy+40), radius=2, fill=color+(210,))
-        d.text((lx1+pad+32, yy+10), label, font=_font(14), fill=MUTED)
-        vw = _tw(d, val, _font(14))
-        d.text((lx2-pad-28-vw, yy+10), val, font=_font(14), fill=_lighten(color,0.45))
-        yy += 48
-    d.text((lx1+pad+20, yy+6), "Бонусы: клатч x1.5 · цель дня +100 · серия +10%", font=_font(13), fill=TEXT_SOFT)
+        _gradient_box(img, (lx1+pad+16, yy, lx2-pad-16, yy+42), color, color, alpha=22, radius=10)
+        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+42), radius=10, outline=_lighten(color,0.22)+(170,), width=2)
+        d.rounded_rectangle((lx1+pad+20, yy+8, lx1+pad+24, yy+34), radius=2, fill=color+(230,))
+        d.text((lx1+pad+34, yy+11), label, font=_font(15), fill=TEXT)
+        vw = _tw(d, val, _font(15))
+        d.text((lx2-pad-30-vw, yy+11), val, font=_font(15), fill=_lighten(color,0.45))
+        yy += 50
+    d.text((lx1+pad+20, yy+4), "Клатч x1.5 · Цель дня +100 · Серия +10%", font=_font(13), fill=TEXT_SOFT)
 
     # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
@@ -979,7 +978,6 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     rx2 = right_x2 - 30
     _draw_right_head(d, rx1, body_y + 22, rx2, "Клановая битва 1v1", f"{left['clan'].get('name','—')}  vs  {right['clan'].get('name','—')}")
 
-    # два клана
     cards_y = body_y + 118
     card_h = 220
     gap_cards = 20
@@ -1000,13 +998,11 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         _gradient_box(img, (x1,y1,x2,y2), color, color, alpha=24, radius=20)
         d.rounded_rectangle((x1,y1,x2,y2), radius=20, outline=border + (180,), width=2)
 
-        # icon
         ib = (x1+24, y1+24, x1+96, y1+96)
         _alpha_fill(img, ib, color, alpha=55, radius=18)
         d.rounded_rectangle(ib, radius=18, outline=border + (190,), width=2)
         _draw_icon(d, (ib[0]+ib[2])//2, (ib[1]+ib[3])//2 + 2, _clan_icon_code(clan), 34, light)
 
-        # leader badge
         badge = "ЛИДЕР" if is_leader else "В БОЮ"
         bcolor = GOLD if is_leader else SILVER
         bw = _tw(d, badge, _font(13)) + 24
@@ -1027,7 +1023,7 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
 
     # VS + bar
     vs_y = cards_y + card_h + 24
-    d.text(( (rx1+rx2)//2 - _tw(d, "VS", _font(24))//2, vs_y), "VS", font=_font(24), fill=MUTED)
+    d.text(((rx1+rx2)//2 - _tw(d, "VS", _font(24))//2, vs_y), "VS", font=_font(24), fill=MUTED)
     gap_txt = f"разрыв {_fmt(gap)}"
     d.text(((rx1+rx2)//2 - _tw(d, gap_txt, _font(15))//2, vs_y+34), gap_txt, font=_font(15), fill=TEXT_SOFT)
 
@@ -1047,23 +1043,32 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     d.text((rx1, bar_y-28), ltxt, font=_font(16), fill=_lighten(lc,0.35))
     d.text((rx2-_tw(d, rtxt, _font(16)), bar_y-28), rtxt, font=_font(16), fill=_lighten(rc,0.35))
 
-    # нижний блок правил
-    info_y = bar_y + 52
+    # Правила сезона (крупно, цветные рамки)
+    info_y = bar_y + 46
     info_h = body_y + body_h - info_y - 10
-    _gradient_box(img, (rx1, info_y, rx2, info_y+info_h), BLUE, PURPLE, alpha=14, radius=16)
-    d.rounded_rectangle((rx1, info_y, rx2, info_y+info_h), radius=16, outline=_lighten(BLUE,0.15)+(130,), width=2)
-    d.text((rx1+20, info_y+14), "ПРАВИЛА СЕЗОНА (ЛИГА 2.0)", font=_font(14), fill=MUTED)
-    rows = [
-        "Счёт: реальный банк DC + бонусные очки сезона.",
-        "Бонусы: клатч-день x1.5 (последний день) · цель дня 500 DC = +100 · серия лидерства 3 дня = +10%.",
-        "Награды: 65/35 между кланами · внутри 85% по вкладу + 15% топ-3 (50/30/20) · буст лидера +10%.",
-    ]
-    yy2 = info_y + 42
-    for row in rows:
-        d.text((rx1+20, yy2), "• " + row, font=_font(16), fill=TEXT_SOFT)
-        yy2 += 30
+    _gradient_box(img, (rx1, info_y, rx2, info_y+info_h), CARD_TOP, CARD_TOP, alpha=220, radius=16)
+    d.rounded_rectangle((rx1, info_y, rx2, info_y+info_h), radius=16, outline=STACK_BRD, width=2)
+    d.text((rx1+20, info_y+14), "ПРАВИЛА СЕЗОНА", font=_font(14), fill=MUTED)
 
-    _draw_footer(d, "Лига 2.0 · 2 клана · 1v1", "стр. 1 / 6")
+    rule_items = [
+        ("Счёт сезона", "Банк DC + бонусные очки", GOLD),
+        ("Клатч-день", "Последний день сезона: x1.5 к очкам", PURPLE),
+        ("Цель дня / Серия", "500 DC за день = +100 · 3 дня лидерства = +10%", GREEN),
+        ("Награды", "65/35 между кланами · топ-3: 15% (50/30/20) · буст лидера +10%", BLUE),
+    ]
+    ry = info_y + 46
+    rh = 48
+    rg = 10
+    for label, val, color in rule_items:
+        _gradient_box(img, (rx1+16, ry, rx2-16, ry+rh), color, color, alpha=18, radius=12)
+        d.rounded_rectangle((rx1+16, ry, rx2-16, ry+rh), radius=12, outline=_lighten(color,0.2)+(150,), width=2)
+        d.rounded_rectangle((rx1+20, ry+8, rx1+24, ry+rh-8), radius=2, fill=color+(230,))
+        d.text((rx1+38, ry+12), label, font=_font(18), fill=_lighten(color,0.45))
+        vw = _tw(d, val, _font(17))
+        d.text((rx2-34-vw, ry+13), val, font=_font(17), fill=TEXT)
+        ry += rh + rg
+
+    _draw_footer(d, "2 клана · 1v1", "стр. 1 / 6")
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
@@ -1515,7 +1520,7 @@ def render_clan_howto(
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, _lighten(GOLD, 0.35))
 
     lbl_x = ib_x + icon_size + 20
-    d.text((lbl_x, ib_y + 8), "Клановая лига 2.0", font=_font(14), fill=MUTED)
+    d.text((lbl_x, ib_y + 8), "Клановая лига", font=_font(14), fill=MUTED)
     d.text((lbl_x, ib_y + 32), "Награды", font=_font(40), fill=TEXT)
     d.text((lbl_x, ib_y + 76), "2 клана · 1v1 · сезон", font=_font(18), fill=GOLD)
 
