@@ -835,7 +835,6 @@ def render_clan_last(
 # SCREEN 3: ОБЩИЙ ПУЛ (ФИКС)
 # ============================================================
 def _draw_vs_swords(d, cx, cy, color=(160,165,175,220)):
-    # crossed swords (simple)
     d.line((cx-26, cy+22, cx+22, cy-22), fill=color, width=4)
     d.line((cx+26, cy+22, cx-22, cy-22), fill=color, width=4)
     d.line((cx-18, cy+10, cx-6, cy+18), fill=(120,124,132,220), width=4)
@@ -846,38 +845,18 @@ def _draw_vs_swords(d, cx, cy, color=(160,165,175,220)):
     d.polygon([(cx-20, cy-28), (cx-30, cy-24), (cx-24, cy-14)], fill=(120,126,140,220))
 
 
-def _draw_clan_avatar_placeholder(d, img, box, name, accent, side="left"):
-    x1,y1,x2,y2 = box
-    _gradient_box(img, (x1, y1, x2, y2), accent, accent, alpha=20, radius=18)
-    d.rounded_rectangle((x1, y1, x2, y2), radius=18, outline=_lighten(accent, 0.25) + (170,), width=2)
-    cx = (x1+x2)//2
-    head_r = 18
-    head_cy = y1 + 46
-    body_color = (42,45,54)
-    stroke = _lighten(accent, 0.25)
-    d.ellipse([cx-head_r, head_cy-head_r, cx+head_r, head_cy+head_r], fill=body_color, outline=stroke, width=2)
-    d.rounded_rectangle([cx-34, head_cy+16, cx+34, head_cy+78], radius=10, fill=body_color, outline=stroke, width=2)
-    d.rounded_rectangle([cx-28, head_cy+74, cx-6, head_cy+122], radius=8, fill=(34,36,44), outline=stroke, width=2)
-    d.rounded_rectangle([cx+6, head_cy+74, cx+28, head_cy+122], radius=8, fill=(34,36,44), outline=stroke, width=2)
-    if side == "left":
-        d.line((cx+30, head_cy+36, cx+78, head_cy-10), fill=_lighten(accent,0.35), width=4)
-        d.line((cx+66, head_cy-18, cx+84, head_cy-12), fill=_lighten(accent,0.35), width=3)
-        d.line((cx+68, head_cy-14, cx+60, head_cy+2), fill=_lighten(accent,0.35), width=2)
-        d.line((cx-30, head_cy+40, cx-58, head_cy+70), fill=_lighten(accent,0.15), width=3)
-        ex = cx-4
-    else:
-        d.line((cx-30, head_cy+36, cx-78, head_cy-10), fill=_lighten(accent,0.35), width=4)
-        d.line((cx-66, head_cy-18, cx-84, head_cy-12), fill=_lighten(accent,0.35), width=3)
-        d.line((cx-68, head_cy-14, cx-60, head_cy+2), fill=_lighten(accent,0.35), width=2)
-        d.line((cx+30, head_cy+40, cx+58, head_cy+70), fill=_lighten(accent,0.15), width=3)
-        ex = cx+4
-    d.ellipse([ex-2, head_cy-4, ex+2, head_cy], fill=_lighten(accent,0.5))
-    initial = (name or "?")[:1].upper()
-    d.text((x1+14, y2-34), initial, font=_font(20), fill=_lighten(accent,0.35))
+def _clan_icon_code(clan: dict):
+    # Иконки по названию/смыслу клана (League 2.0)
+    name = str((clan or {}).get("name", "")).lower()
+    cid = (clan or {}).get("id")
+    if "крист" in name or cid == 3:
+        return I_GEM
+    if "амет" in name or cid == 1:
+        return I_GEM
+    return I_GEM
 
 
 def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_members, top_clan):
-    # League 2.0 VS render (2 clans)
     try:
         from clan.core import get_current_cycle, get_season_title, _is_clutch_day, get_clan_score, get_clan_bonus_points
     except Exception:
@@ -912,7 +891,8 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
                 bonus = 0
         normalized.append({"clan": clan, "bank": score, "bonus": bonus, "members": members})
     while len(normalized) < 2:
-        normalized.append({"clan": {"name": "—", "emoji": "◇", "color": 0x888888}, "bank": 0, "bonus": 0, "members": 0})
+        normalized.append({"clan": {"id": 0, "name": "—", "emoji": "", "color": 0x888888}, "bank": 0, "bonus": 0, "members": 0})
+
     left, right = normalized[0], normalized[1]
     total_score = max(1, left["bank"] + right["bank"])
     left_pct = left["bank"] / total_score * 100
@@ -924,6 +904,7 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     img, d = _base_canvas(user_id, "клан / общий пул")
     body_y = 140
     body_h = CANVAS_H - M - PAD_Y - body_y - 26
+
     left_w = 430
     gap_x = 28
     left_x1 = PAD_X
@@ -931,7 +912,7 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     right_x1 = left_x2 + gap_x
     right_x2 = CANVAS_W - M - PAD_X
 
-    # Левая панель (сводка сезона)
+    # Левая панель
     _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
     lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
     pad = 28
@@ -939,120 +920,150 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     d.text((lx1 + pad, ly1 + pad), "СЕЗОН", font=_font(14), fill=MUTED)
     d.text((lx1 + pad, ly1 + pad + 24), season_title, font=_font(28), fill=SILVER_HI)
 
-    status_y = ly1 + 102
-    status_h = 126
     st_color = GOLD if clutch else GREEN
-    _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), st_color, st_color, alpha=24, radius=18)
-    d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=_lighten(st_color,0.2) + (180,), width=2)
+    status_y = ly1 + 100
+    status_h = 108
+    _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), st_color, st_color, alpha=22, radius=18)
+    d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=_lighten(st_color,0.2) + (170,), width=2)
     d.rounded_rectangle((lx1 + pad + 4, status_y + 14, lx1 + pad + 8, status_y + status_h - 14), radius=2, fill=st_color + (255,))
-    _draw_icon(d, lx1 + pad + 34, status_y + 34, I_TROPHY, 20, st_color)
-    d.text((lx1 + pad + 58, status_y + 22), "СТАТУС СЕЗОНА", font=_font(13), fill=MUTED)
-    d.text((lx1 + pad + 58, status_y + 46), ("КЛАТЧ-ДЕНЬ x1.5" if clutch else "СЕЗОН АКТИВЕН"), font=_font(28), fill=SILVER_HI)
-    d.text((lx1 + pad + 24, status_y + 92), f"Лидер: {leader_name} · разрыв {_fmt(gap)}", font=_font(16), fill=SILVER)
+    _draw_icon(d, lx1 + pad + 34, status_y + 30, I_TROPHY, 20, st_color)
+    d.text((lx1 + pad + 58, status_y + 18), "СТАТУС СЕЗОНА", font=_font(13), fill=MUTED)
+    d.text((lx1 + pad + 58, status_y + 42), ("КЛАТЧ-ДЕНЬ x1.5" if clutch else "СЕЗОН АКТИВЕН"), font=_font(24), fill=SILVER_HI)
+    d.text((lx1 + pad + 24, status_y + 80), f"Лидер: {leader_name}", font=_font(15), fill=SILVER)
 
-    blocks = [
-        {"label": "Общий счёт", "value": f"{_fmt(left['bank'] + right['bank'])} DC", "icon": I_COINS, "color": GOLD},
-        {"label": "Участников", "value": f"{total_members}", "icon": I_USERS, "color": BLUE},
-        {"label": "Награды", "value": "65/35 + топ-3", "icon": I_GIFT, "color": GREEN},
+    # статистика
+    stats = [
+        ("Общий счёт", f"{_fmt(left['bank'] + right['bank'])} DC", I_COINS, GOLD),
+        ("Разрыв", f"{_fmt(gap)} очков", I_CHART, BLUE),
+        ("Участников", f"{total_members}", I_USERS, PURPLE),
     ]
-    bb_h = 92
-    bb_gap = 12
-    bottom_y = ly2 - pad - bb_h
-    for i, blk in enumerate(reversed(blocks)):
-        by1 = bottom_y - i * (bb_h + bb_gap)
-        by2 = by1 + bb_h
-        bx1 = lx1 + pad
-        bx2 = lx2 - pad
-        base_color = blk.get("color", SILVER)
-        text_color = _lighten(base_color, 0.45)
-        border_color2 = _lighten(base_color, 0.25)
-        _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
-        d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color2 + (255,), width=3)
-        d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12), radius=2, fill=base_color + (255,))
-        icon_size = 50
-        ib2_x = bx1 + 20
-        ib2_y = by1 + (bb_h - icon_size) // 2
-        _alpha_fill(img, (ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), base_color, alpha=70, radius=13)
-        d.rounded_rectangle((ib2_x, ib2_y, ib2_x + icon_size, ib2_y + icon_size), radius=13, outline=border_color2 + (200,), width=2)
-        _draw_icon(d, ib2_x + icon_size // 2, ib2_y + icon_size // 2 + 1, blk.get("icon", I_INFO), 24, base_color)
-        d.text((ib2_x + icon_size + 18, by1 + 18), blk["label"], font=_font(14), fill=MUTED)
-        d.text((ib2_x + icon_size + 18, by1 + 44), str(blk["value"]), font=_font(24), fill=text_color)
+    sy = status_y + status_h + 18
+    sh = 84
+    sg = 10
+    for i,(label,val,icon,color) in enumerate(stats):
+        y1 = sy + i*(sh+sg)
+        y2 = y1 + sh
+        bx1,bx2 = lx1+pad, lx2-pad
+        _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=24, radius=14)
+        d.rounded_rectangle((bx1,y1,bx2,y2), radius=14, outline=_lighten(color,0.22)+(180,), width=2)
+        d.rounded_rectangle((bx1+4, y1+10, bx1+8, y2-10), radius=2, fill=color+(255,))
+        _draw_icon(d, bx1+34, y1 + sh//2, icon, 20, _lighten(color,0.35))
+        d.text((bx1+60, y1+14), label, font=_font(13), fill=MUTED)
+        d.text((bx1+60, y1+40), val, font=_font(24), fill=_lighten(color,0.42))
 
-    # Правая панель: VS
+    # награды
+    rew_y = sy + len(stats)*(sh+sg) + 8
+    rew_h = ly2 - pad - rew_y
+    _gradient_box(img, (lx1+pad, rew_y, lx2-pad, rew_y+rew_h), PURPLE, BLUE, alpha=16, radius=18)
+    d.rounded_rectangle((lx1+pad, rew_y, lx2-pad, rew_y+rew_h), radius=18, outline=_lighten(PURPLE,0.2)+(140,), width=2)
+    d.text((lx1+pad+20, rew_y+16), "НАГРАДЫ ЛИГИ 2.0", font=_font(14), fill=MUTED)
+    lines = [
+        ("Победитель", "65% банка + роль", GOLD),
+        ("Проигравший", "35% банка", BLUE),
+        ("Топ-3", "15% фонда (50/30/20)", SILVER),
+        ("Лидер клана", "+10% к выплате", GREEN),
+    ]
+    yy = rew_y + 46
+    for label,val,color in lines:
+        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+40), radius=10, fill=(255,255,255,8))
+        d.rounded_rectangle((lx1+pad+16, yy, lx1+pad+20, yy+40), radius=2, fill=color+(210,))
+        d.text((lx1+pad+32, yy+10), label, font=_font(14), fill=MUTED)
+        vw = _tw(d, val, _font(14))
+        d.text((lx2-pad-28-vw, yy+10), val, font=_font(14), fill=_lighten(color,0.45))
+        yy += 48
+    d.text((lx1+pad+20, yy+6), "Бонусы: клатч x1.5 · цель дня +100 · серия +10%", font=_font(13), fill=TEXT_SOFT)
+
+    # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
-    _draw_right_head(d, rx1, body_y + 22, rx2, "Клановая битва 1v1", f"{left['clan'].get('name','—')} vs {right['clan'].get('name','—')}")
+    _draw_right_head(d, rx1, body_y + 22, rx2, "Клановая битва 1v1", f"{left['clan'].get('name','—')}  vs  {right['clan'].get('name','—')}")
 
-    vs_y = body_y + 118
-    vs_h = 320
-    mid_w = 120
-    card_w = (rx2 - rx1 - mid_w) // 2
-    left_box = (rx1, vs_y, rx1 + card_w, vs_y + vs_h)
-    right_box = (rx2 - card_w, vs_y, rx2, vs_y + vs_h)
-    mid_x = rx1 + card_w + mid_w // 2
+    # два клана
+    cards_y = body_y + 118
+    card_h = 220
+    gap_cards = 20
+    card_w = (rx2 - rx1 - gap_cards) // 2
 
-    def draw_side(side, box, align_right=False):
+    def draw_clan(side, box):
         x1,y1,x2,y2 = box
         clan = side["clan"]
-        name = str(clan.get("name", "Клан"))
+        name = str(clan.get("name","Клан"))
         color = _clan_color(clan) if isinstance(clan.get("color"), int) else (136,136,136)
         light = _lighten(color, 0.35)
         border = _lighten(color, 0.25)
         score = int(side["bank"])
         members = int(side["members"])
         bonus = int(side.get("bonus", 0))
+        is_leader = side is leader
+
         _gradient_box(img, (x1,y1,x2,y2), color, color, alpha=24, radius=20)
         d.rounded_rectangle((x1,y1,x2,y2), radius=20, outline=border + (180,), width=2)
-        d.text((x1+20, y1+18), ("КЛАН B" if align_right else "КЛАН A"), font=_font(14), fill=MUTED)
-        avatar = (x2-154, y1+48, x2-20, y1+214) if align_right else (x1+20, y1+48, x1+154, y1+214)
-        _draw_clan_avatar_placeholder(d, img, avatar, name, color, side="right" if align_right else "left")
-        text_x = x1+20 if align_right else x1+176
-        name_font = _font(34)
-        while _tw(d, name, name_font) > (card_w - 196) and name_font.size > 20:
-            name_font = _font(name_font.size - 2)
-        d.text((text_x, y1+72), name, font=name_font, fill=light)
-        d.text((text_x, y1+118), ("Лидер сезона" if side is leader else "В борьбе"), font=_font(18), fill=SILVER)
-        score_text = f"{_fmt(score)} DC"
-        d.text((x1+20, y1+236), score_text, font=_font(40), fill=SILVER_HI)
-        d.text((x1+20, y1+286), f"Участников: {members} · Бонусы: +{_fmt(bonus)}", font=_font(16), fill=MUTED)
 
-    draw_side(left, left_box, align_right=False)
-    draw_side(right, right_box, align_right=True)
+        # icon
+        ib = (x1+24, y1+24, x1+96, y1+96)
+        _alpha_fill(img, ib, color, alpha=55, radius=18)
+        d.rounded_rectangle(ib, radius=18, outline=border + (190,), width=2)
+        _draw_icon(d, (ib[0]+ib[2])//2, (ib[1]+ib[3])//2 + 2, _clan_icon_code(clan), 34, light)
 
-    # VS center
-    _draw_vs_swords(d, mid_x, vs_y + 150)
-    d.text((mid_x - _tw(d, "VS", _font(28))//2, vs_y + 190), "VS", font=_font(28), fill=SILVER)
+        # leader badge
+        badge = "ЛИДЕР" if is_leader else "В БОЮ"
+        bcolor = GOLD if is_leader else SILVER
+        bw = _tw(d, badge, _font(13)) + 24
+        bx2b = x2-20
+        bx1b = bx2b - bw
+        _gradient_box(img, (bx1b, y1+24, bx2b, y1+50), bcolor, bcolor, alpha=26, radius=10)
+        d.rounded_rectangle((bx1b, y1+24, bx2b, y1+50), radius=10, outline=_lighten(bcolor,0.2)+(150,), width=1)
+        d.text((bx1b+12, y1+30), badge, font=_font(13), fill=_lighten(bcolor,0.4))
+
+        d.text((x1+116, y1+28), name, font=_font(34), fill=light)
+        d.text((x1+116, y1+72), f"Участников: {members}", font=_font(16), fill=SILVER)
+
+        d.text((x1+24, y1+126), f"{_fmt(score)} DC", font=_font(44), fill=SILVER_HI)
+        d.text((x1+24, y1+178), f"сезонный счёт · бонусы +{_fmt(bonus)}", font=_font(15), fill=MUTED)
+
+    draw_clan(left, (rx1, cards_y, rx1+card_w, cards_y+card_h))
+    draw_clan(right, (rx1+card_w+gap_cards, cards_y, rx2, cards_y+card_h))
+
+    # VS + bar
+    vs_y = cards_y + card_h + 24
+    d.text(( (rx1+rx2)//2 - _tw(d, "VS", _font(24))//2, vs_y), "VS", font=_font(24), fill=MUTED)
     gap_txt = f"разрыв {_fmt(gap)}"
-    d.text((mid_x - _tw(d, gap_txt, _font(16))//2, vs_y + 226), gap_txt, font=_font(16), fill=MUTED)
+    d.text(((rx1+rx2)//2 - _tw(d, gap_txt, _font(15))//2, vs_y+34), gap_txt, font=_font(15), fill=TEXT_SOFT)
 
-    # Progress bar
-    bar_y = vs_y + vs_h + 28
-    bar_h = 22
-    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=11, fill=(28,28,34))
-    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=11, outline=STACK_BRD, width=2)
+    bar_y = vs_y + 70
+    bar_h = 26
+    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, fill=(28,28,34))
+    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, outline=STACK_BRD, width=2)
     split = rx1 + int((rx2-rx1) * (left_pct/100))
     lc = _clan_color(left["clan"]) if isinstance(left["clan"].get("color"), int) else BLUE
     rc = _clan_color(right["clan"]) if isinstance(right["clan"].get("color"), int) else GOLD
     if split > rx1+4:
-        d.rounded_rectangle((rx1, bar_y, split, bar_y+bar_h), radius=11, fill=lc)
+        d.rounded_rectangle((rx1, bar_y, split, bar_y+bar_h), radius=13, fill=lc)
     if split < rx2-4:
-        d.rounded_rectangle((split, bar_y, rx2, bar_y+bar_h), radius=11, fill=rc)
-    ltxt = f"{left['clan'].get('name','—')} {left_pct:.1f}%"
-    rtxt = f"{right_pct:.1f}% {right['clan'].get('name','—')}"
-    d.text((rx1, bar_y-26), ltxt, font=_font(16), fill=_lighten(lc,0.35))
-    d.text((rx2-_tw(d, rtxt, _font(16)), bar_y-26), rtxt, font=_font(16), fill=_lighten(rc,0.35))
+        d.rounded_rectangle((split, bar_y, rx2, bar_y+bar_h), radius=13, fill=rc)
+    ltxt = f"{left['clan'].get('name','—')}  {left_pct:.1f}%"
+    rtxt = f"{right_pct:.1f}%  {right['clan'].get('name','—')}"
+    d.text((rx1, bar_y-28), ltxt, font=_font(16), fill=_lighten(lc,0.35))
+    d.text((rx2-_tw(d, rtxt, _font(16)), bar_y-28), rtxt, font=_font(16), fill=_lighten(rc,0.35))
 
-    # Bottom reward info
-    info_y = bar_y + 46
+    # нижний блок правил
+    info_y = bar_y + 52
     info_h = body_y + body_h - info_y - 10
-    _gradient_box(img, (rx1, info_y, rx2, info_y+info_h), BLUE, BLUE, alpha=18, radius=16)
-    d.rounded_rectangle((rx1, info_y, rx2, info_y+info_h), radius=16, outline=_lighten(BLUE,0.2)+(150,), width=2)
-    d.text((rx1+20, info_y+16), "НАГРАДЫ ЛИГИ 2.0", font=_font(14), fill=MUTED)
-    d.text((rx1+20, info_y+42), "Победитель: 65% банка + роль сезона всему клану. Проигравший: 35%.", font=_font(18), fill=SILVER_HI)
-    d.text((rx1+20, info_y+72), "Внутри клана: 85% по вкладу + 15% топ-3 (50/30/20), буст лидера +10%. Бонусы: клатч x1.5, цель дня +100, серия +10%.", font=_font(16), fill=TEXT_SOFT)
+    _gradient_box(img, (rx1, info_y, rx2, info_y+info_h), BLUE, PURPLE, alpha=14, radius=16)
+    d.rounded_rectangle((rx1, info_y, rx2, info_y+info_h), radius=16, outline=_lighten(BLUE,0.15)+(130,), width=2)
+    d.text((rx1+20, info_y+14), "ПРАВИЛА СЕЗОНА (ЛИГА 2.0)", font=_font(14), fill=MUTED)
+    rows = [
+        "Счёт: реальный банк DC + бонусные очки сезона.",
+        "Бонусы: клатч-день x1.5 (последний день) · цель дня 500 DC = +100 · серия лидерства 3 дня = +10%.",
+        "Награды: 65/35 между кланами · внутри 85% по вкладу + 15% топ-3 (50/30/20) · буст лидера +10%.",
+    ]
+    yy2 = info_y + 42
+    for row in rows:
+        d.text((rx1+20, yy2), "• " + row, font=_font(16), fill=TEXT_SOFT)
+        yy2 += 30
 
-    _draw_footer(d, "Счёт = банк DC + бонусные очки сезона", "стр. 1 / 6")
+    _draw_footer(d, "Лига 2.0 · 2 клана · 1v1", "стр. 1 / 6")
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
