@@ -931,9 +931,12 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         ("Разрыв", f"{_fmt(gap)} очков", I_CHART, BLUE),
         ("Участников", f"{total_members}", I_USERS, PURPLE),
     ]
-    sy = status_y + status_h + 24
     sg = 14
     sh = status_h
+    group_h = len(stats) * sh + sg * (len(stats) - 1)
+    area_top = status_y + status_h
+    area_bottom = ly2 - pad
+    sy = area_top + max(16, (area_bottom - area_top - group_h) // 2)
     for i,(label,val,icon,color) in enumerate(stats):
         y1 = sy + i*(sh+sg)
         y2 = y1 + sh
