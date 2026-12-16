@@ -935,39 +935,21 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         ("Разрыв", f"{_fmt(gap)} очков", I_CHART, BLUE),
         ("Участников", f"{total_members}", I_USERS, PURPLE),
     ]
-    sy = status_y + status_h + 18
-    sh = 84
-    sg = 10
+    sy = status_y + status_h + 24
+    available = (ly2 - pad) - sy
+    sg = 14
+    sh = (available - sg * (len(stats)-1)) // len(stats)
+    sh = max(96, min(sh, 140))
     for i,(label,val,icon,color) in enumerate(stats):
         y1 = sy + i*(sh+sg)
         y2 = y1 + sh
         bx1,bx2 = lx1+pad, lx2-pad
-        _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=24, radius=14)
-        d.rounded_rectangle((bx1,y1,bx2,y2), radius=14, outline=_lighten(color,0.22)+(180,), width=2)
-        d.rounded_rectangle((bx1+4, y1+10, bx1+8, y2-10), radius=2, fill=color+(255,))
-        _draw_icon(d, bx1+34, y1 + sh//2, icon, 20, _lighten(color,0.35))
-        d.text((bx1+60, y1+14), label, font=_font(13), fill=MUTED)
-        d.text((bx1+60, y1+40), val, font=_font(24), fill=_lighten(color,0.42))
-
-    # Награды (компактно)
-    rew_y = sy + len(stats)*(sh+sg) + 16
-    rew_h = ly2 - pad - rew_y
-    _gradient_box(img, (lx1+pad, rew_y, lx2-pad, rew_y+rew_h), PURPLE, BLUE, alpha=14, radius=18)
-    d.rounded_rectangle((lx1+pad, rew_y, lx2-pad, rew_y+rew_h), radius=18, outline=_lighten(PURPLE,0.18)+(130,), width=2)
-    d.text((lx1+pad+20, rew_y+16), "НАГРАДЫ СЕЗОНА", font=_font(14), fill=MUTED)
-    lines = [
-        ("Победитель / Проигравший", "65% / 35%", GOLD),
-        ("Топ-3 и лидер", "15% топ-3 · +10% лидеру", GREEN),
-    ]
-    yy = rew_y + 54
-    for label,val,color in lines:
-        _gradient_box(img, (lx1+pad+16, yy, lx2-pad-16, yy+52), color, color, alpha=20, radius=12)
-        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+52), radius=12, outline=_lighten(color,0.22)+(160,), width=2)
-        d.rounded_rectangle((lx1+pad+20, yy+10, lx1+pad+24, yy+42), radius=2, fill=color+(230,))
-        d.text((lx1+pad+36, yy+15), label, font=_font(16), fill=TEXT)
-        vw = _tw(d, val, _font(16))
-        d.text((lx2-pad-30-vw, yy+15), val, font=_font(16), fill=_lighten(color,0.45))
-        yy += 66
+        _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=24, radius=16)
+        d.rounded_rectangle((bx1,y1,bx2,y2), radius=16, outline=_lighten(color,0.22)+(180,), width=2)
+        d.rounded_rectangle((bx1+4, y1+12, bx1+8, y2-12), radius=2, fill=color+(255,))
+        _draw_icon(d, bx1+38, y1 + sh//2, icon, 22, _lighten(color,0.35))
+        d.text((bx1+68, y1+20), label, font=_font(14), fill=MUTED)
+        d.text((bx1+68, y1+46), val, font=_font(30), fill=_lighten(color,0.42))
 
     # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
@@ -1524,16 +1506,16 @@ def render_clan_howto(
     sep_y = ib_y + icon_size + 34
     d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
-    intro = "В Лиге 2.0 соревнуются два клана: Кристализация и Аметистизация. Счёт сезона = вклад DC + бонусные очки. В конце сезона общий банк двух кланов делится между кланами."
+    intro = "Два клана сражаются 1 на 1. Счёт = вклад DC + бонусные очки. В конце сезона общий банк делится между кланами."
     iy = sep_y + 18
-    for line in _wrap(d, intro, _font(16), lx2 - lx1 - pad * 2, 4):
+    for line in _wrap(d, intro, _font(16), lx2 - lx1 - pad * 2, 3):
         d.text((lx1 + pad, iy), line, font=_font(16), fill=TEXT_SOFT)
         iy += 26
 
     info_blocks = [
-        {"label": "Победитель", "value": "65% общего банка + роль сезона", "icon": I_TROPHY, "color": GOLD},
-        {"label": "Проигравший", "value": "35% общего банка (утешение)", "icon": I_COINS, "color": BLUE},
-        {"label": "Как начисляются очки", "value": "Вклад DC + бонусы сезона", "icon": I_GEM, "color": GREEN},
+        {"label": "Победитель", "value": "65% банка + роль сезона", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Проигравший", "value": "35% банка", "icon": I_COINS, "color": BLUE},
+        {"label": "Как начисляются очки", "value": "Вклад DC + бонусы", "icon": I_GEM, "color": GREEN},
     ]
     bb_h = 86
     bb_gap = 10
@@ -1571,21 +1553,21 @@ def render_clan_howto(
         {
             "icon": I_TROPHY,
             "title": "Победа клана (65/35)",
-            "text": "Общий реальный банк двух кланов делится 65% победителю и 35% проигравшему. Весь клан-победитель получает роль победителя сезона.",
+            "text": "Общий банк двух кланов: 65% победителю, 35% проигравшему. Победивший клан получает роль сезона.",
             "color": GOLD,
             "bg": GOLD_BG,
         },
         {
             "icon": I_COINS,
-            "title": "Топ-3 внутри клана",
-            "text": "85% доли клана делится пропорционально вкладу. 15% — бонус топ-3: 50/30/20. Лидер клана (топ-1) получает буст +10% к своей выплате.",
+            "title": "Топ-3 и лидер",
+            "text": "85% доли клана — по вкладу. 15% — топ-3 (50/30/20). Лидеру клана +10% к выплате.",
             "color": SILVER,
             "bg": SILVER_BG,
         },
         {
             "icon": I_CHART,
             "title": "Бонусы сезона",
-            "text": "Клатч-день (последний день): x1.5 к сезонным очкам. Цель дня: 500 DC за день = +100 очков. Серия лидерства 3 дня: +10% к очкам (кап 10%).",
+            "text": "Клатч-день: x1.5 к очкам. Цель дня: 500 DC = +100. Серия лидерства 3 дня: +10%.",
             "color": GREEN,
             "bg": GREEN_BG,
         },
