@@ -199,9 +199,9 @@ def _reason_icon(reason: str) -> int:
 
 
 CLAN_FA = {
-    1: I_GAMEPAD,
-    2: I_STAR,
-    3: I_GEM,
+    1: I_STAR,   # Аметистизация
+    2: I_SHIELD, # легаси (не используется)
+    3: I_GEM,    # Кристализация
 }
 
 
