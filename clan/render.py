@@ -59,7 +59,7 @@ STACK_HDR = (36, 36, 42)
 INNER_BG  = (18, 18, 23)
 INNER_BRD = (40, 40, 47)
 TEXT      = (255, 255, 255)
-TEXT_TEXT_SOFT = (232, 232, 236)
+TEXT_SOFT = (232, 232, 236)
 MUTED     = (136, 136, 136)
 DIM       = (102, 102, 102)
 DARK      = (85, 85, 85)
@@ -587,7 +587,7 @@ def _draw_clan_card(img, d, x, y, w, h, clan: dict,
     leader_shown = _ellipsis(d, leader, leader_font, 300)
     lw = _tw(d, leader_shown, leader_font)
     d.text((ldr_x - lw, stats_y + 26), leader_shown,
-           font=leader_font, fill=TEXT_TEXT_SOFT)
+           font=leader_font, fill=TEXT_SOFT)
 
     # Прогресс-бар — с явной рамкой
     bar_y = y + h - pad - 14
