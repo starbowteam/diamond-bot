@@ -972,17 +972,23 @@ def get_any_last_cycle() -> Optional[dict]:
     return dict(row) if row else None
 
 
-def start_new_season_manual() -> dict:
+def start_new_season_manual(force_number: Optional[int] = None, force_new: bool = False) -> dict:
     """Запуск нового сезона вручную (кнопка 'Начало новой клановой лиги')."""
     existing = get_current_cycle()
-    if existing:
+    if existing and not force_new:
         logger.info("Клан-лига: start_new_season_manual пропущен — активный сезон уже есть")
         return existing
+    if existing and force_new:
+        cur.execute("UPDATE clan_cycle SET state='finished', ends_at=? WHERE id=? AND state='active'", (int(time.time()), existing["id"]))
+        db.commit()
 
     now_ts_val = int(time.time())
     ends_at = _next_payout_ts()
-    last = get_any_last_cycle()
-    number = (last["number"] + 1) if last else 1
+    if force_number is not None:
+        number = int(force_number)
+    else:
+        last = get_any_last_cycle()
+        number = (last["number"] + 1) if last else 1
     cur.execute(
         "INSERT INTO clan_cycle (number, started_at, ends_at, state) "
         "VALUES (?, ?, ?, 'active')",
@@ -1079,16 +1085,9 @@ async def start_league_v2(guild: disnake.Guild, bot) -> dict:
             except Exception:
                 result["errors"] += 1
 
-    # 4) Закрыть "висящий" активный цикл если появился после автозапуска close_cycle_and_pay
+    # 4) Всегда запускаем новый сезон Лиги 2.0 с номера 1
     await asyncio.sleep(1)
-    hanging = get_current_cycle()
-    # если close_cycle_and_pay уже запустил delayed start_new_cycle - он мог ещё не стартовать (5 мин),
-    # но мог и стартовать в редком случае; нас устроит ручной старт нового сезона.
-    # Если сезон активный и это свежезапущенный после close_cycle_and_pay — оставим? Нет, нам нужен ручной старт.
-    # Для простоты: если активного цикла нет — создаём новый. Если есть — используем его.
-    cycle = get_current_cycle()
-    if not cycle:
-        cycle = start_new_season_manual()
+    cycle = start_new_season_manual(force_number=1, force_new=True)
     result["season_number"] = cycle["number"] if cycle else None
     return result
 
