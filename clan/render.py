@@ -945,7 +945,7 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         y2 = y1 + sh
         bx1,bx2 = lx1+pad, lx2-pad
         _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=18, radius=16)
-        d.rounded_rectangle((bx1,y1,bx2,y2), radius=16, outline=STACK_BRD, width=2)
+        d.rounded_rectangle((bx1,y1,bx2,y2), radius=16, outline=_lighten(color,0.22)+(180,), width=2)
 
         # centered content
         icon_size = 24
@@ -1018,15 +1018,18 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
 
     bar_y = vs_y + 70
     bar_h = 26
-    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, fill=(28,28,34))
-    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, outline=STACK_BRD, width=2)
-    split = rx1 + int((rx2-rx1) * (left_pct/100))
     lc = _clan_color(left["clan"]) if isinstance(left["clan"].get("color"), int) else BLUE
     rc = _clan_color(right["clan"]) if isinstance(right["clan"].get("color"), int) else GOLD
+    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, fill=(28,28,34))
+    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, outline=(110,110,120), width=2)
+    split = rx1 + int((rx2-rx1) * (left_pct/100))
     if split > rx1+4:
         d.rounded_rectangle((rx1, bar_y, split, bar_y+bar_h), radius=13, fill=lc)
     if split < rx2-4:
         d.rounded_rectangle((split, bar_y, rx2, bar_y+bar_h), radius=13, fill=rc)
+    # граница раздела
+    d.line((split, bar_y-2, split, bar_y+bar_h+2), fill=(235,235,240), width=2)
+    d.rounded_rectangle((rx1, bar_y, rx2, bar_y+bar_h), radius=13, outline=(150,150,160), width=2)
     ltxt = f"{left['clan'].get('name','—')}  {left_pct:.1f}%"
     rtxt = f"{right_pct:.1f}%  {right['clan'].get('name','—')}"
     d.text((rx1, bar_y-28), ltxt, font=_font(16), fill=_lighten(lc,0.35))
@@ -1051,10 +1054,9 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     for label, val, color in rule_items:
         _gradient_box(img, (rx1+16, ry, rx2-16, ry+rh), color, color, alpha=18, radius=12)
         d.rounded_rectangle((rx1+16, ry, rx2-16, ry+rh), radius=12, outline=_lighten(color,0.2)+(150,), width=2)
-        d.rounded_rectangle((rx1+20, ry+8, rx1+24, ry+rh-8), radius=2, fill=color+(230,))
-        d.text((rx1+38, ry+12), label, font=_font(18), fill=_lighten(color,0.45))
+        d.text((rx1+32, ry+12), label, font=_font(18), fill=_lighten(color,0.45))
         vw = _tw(d, val, _font(17))
-        d.text((rx2-34-vw, ry+13), val, font=_font(17), fill=TEXT)
+        d.text((rx2-32-vw, ry+13), val, font=_font(17), fill=TEXT)
         ry += rh + rg
 
     _draw_footer(d, "2 клана · 1v1", "стр. 1 / 6")
