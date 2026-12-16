@@ -944,12 +944,22 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         y1 = sy + i*(sh+sg)
         y2 = y1 + sh
         bx1,bx2 = lx1+pad, lx2-pad
-        _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=24, radius=16)
-        d.rounded_rectangle((bx1,y1,bx2,y2), radius=16, outline=_lighten(color,0.22)+(180,), width=2)
-        d.rounded_rectangle((bx1+4, y1+12, bx1+8, y2-12), radius=2, fill=color+(255,))
-        _draw_icon(d, bx1+38, y1 + sh//2, icon, 22, _lighten(color,0.35))
-        d.text((bx1+68, y1+20), label, font=_font(14), fill=MUTED)
-        d.text((bx1+68, y1+46), val, font=_font(30), fill=_lighten(color,0.42))
+        _gradient_box(img, (bx1,y1,bx2,y2), color, color, alpha=18, radius=16)
+        d.rounded_rectangle((bx1,y1,bx2,y2), radius=16, outline=STACK_BRD, width=2)
+
+        # centered content
+        icon_size = 24
+        label_font = _font(14)
+        val_font = _font(30)
+        lw = _tw(d, label, label_font)
+        vw = _tw(d, val, val_font)
+        content_w = icon_size + 14 + max(lw, vw)
+        start_x = bx1 + ((bx2-bx1) - content_w) // 2
+        text_x = start_x + icon_size + 14
+        cy = y1 + (sh // 2)
+        _draw_icon(d, start_x + icon_size//2, cy, icon, 22, _lighten(color,0.35))
+        d.text((text_x, cy-28), label, font=label_font, fill=MUTED)
+        d.text((text_x, cy-2), val, font=val_font, fill=_lighten(color,0.42))
 
     # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
