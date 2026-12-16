@@ -993,12 +993,101 @@ async def dc_file(
             pass
 
 
+@commands.slash_command(name="dc_club_remove", description="Снять DC у всех клубных участников (админ)")
+async def dc_club_remove(
+    ctx,
+    amount: int = commands.Param(description="Сколько DC снять у каждого клубного участника"),
+    reason: str = commands.Param(default="Ошибочное начисление", description="Причина списания"),
+):
+    if not has_admin_command_roles(ctx.author):
+        return await ctx.send("⛔ У вас нет прав.", ephemeral=True)
+
+    await ctx.response.defer(ephemeral=True)
+
+    if amount <= 0:
+        return await ctx.edit_original_response(content="❌ Количество DC должно быть больше 0.")
+
+    try:
+        from clan.core import CLUB_ROLE_ID
+        guild = ctx.guild or ctx.bot.get_guild(CONFIG["GUILD_ID"])
+        if not guild:
+            return await ctx.edit_original_response(content="❌ Сервер не найден.")
+
+        role = guild.get_role(CLUB_ROLE_ID)
+        if not role:
+            return await ctx.edit_original_response(content=f"❌ Клубная роль не найдена ({CLUB_ROLE_ID}).")
+
+        members = list(role.members)
+        if not members:
+            return await ctx.edit_original_response(content="❌ У клубной роли нет участников.")
+
+        success = 0
+        failed = 0
+        total_removed = 0
+        now = int(time.time())
+
+        for member in members:
+            try:
+                data = get_dc_cache(member.id)
+                balance = int(data.get("balance", 0) or 0)
+                take = min(amount, balance)  # не уходим в минус
+                if take <= 0:
+                    continue
+                data["balance"] = balance - take
+                data.setdefault("history", []).append({"date": now, "amount": -take, "reason": reason})
+                if len(data["history"]) > 50:
+                    data["history"] = data["history"][-50:]
+                save_dc_cache(member.id, data)
+                success += 1
+                total_removed += take
+            except Exception as e:
+                logger.error(f"dc_club_remove: {member.id}: {e}")
+                failed += 1
+
+        try:
+            sync_dc_to_json()
+        except Exception as e:
+            logger.warning(f"dc_club_remove sync err: {e}")
+
+        await ctx.edit_original_response(content=(
+            f"✅ **Списание у клубных завершено**\n"
+            f"> Клубная роль: <@&{CLUB_ROLE_ID}>\n"
+            f"> Участников в роли: **{len(members)}**\n"
+            f"> Списано (пользователей): **{success}**\n"
+            f"> Всего снято: **{total_removed} DC**\n"
+            f"> Ошибок: **{failed}**\n"
+            f"> Причина: **{reason}**"
+        ))
+
+        await log_discord(
+            title="💸 Массовое списание DC у клубных",
+            description=(
+                f"> **Админ:** {ctx.author.mention}\n"
+                f"> **Роль:** <@&{CLUB_ROLE_ID}>\n"
+                f"> **Запрошено снять:** {amount} DC\n"
+                f"> **Пользователей списано:** {success}\n"
+                f"> **Всего снято:** {total_removed} DC\n"
+                f"> **Ошибок:** {failed}\n"
+                f"> **Причина:** {reason}"
+            ),
+            color=0xff5555,
+            channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"]
+        )
+    except Exception as e:
+        logger.exception(f"dc_club_remove err: {e}")
+        try:
+            await ctx.edit_original_response(content=f"❌ Ошибка: {e}")
+        except Exception:
+            pass
+
+
 # ============================================================
 # РЕГИСТРАЦИЯ
 # ============================================================
 def setup_commands_staff(bot):
     bot.add_slash_command(say)
     bot.add_slash_command(dc_file)
+    bot.add_slash_command(dc_club_remove)
 
 
 setup_commands_admin = setup_commands_staff
