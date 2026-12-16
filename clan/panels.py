@@ -19,7 +19,7 @@ from core.utils import (
 from clan.core import (
     CLANS_DATA, CLUB_ROLE_ID, MIN_BALANCE,
     get_clan, get_all_clans, get_user_clan, assign_user_to_clan,
-    get_clan_bank, get_clan_top, get_clan_members_count,
+    get_clan_bank, get_clan_score, get_clan_top, get_clan_members_count,
     get_user_contribution, get_recent_contributions_all,
     get_current_cycle, start_new_cycle, close_cycle_and_pay,
     make_progress_bar, clan_status_emoji,
@@ -387,9 +387,9 @@ class ClanSeasonView(View):
         top_bank = -1
 
         for c in get_all_clans():
-            bank = get_clan_bank(c["id"])
+            bank = get_clan_score(c["id"])
             members = get_clan_members_count(c["id"])
-            clans_data.append({"clan": c, "bank": bank})
+            clans_data.append({"clan": c, "bank": bank, "members_count": members})
             total_bank += bank
             total_members += members
             if bank > top_bank:
@@ -626,7 +626,7 @@ async def post_news_weekly(bot):
     top_clan = None
     top_bank = -1
     for c in get_all_clans():
-        bank = get_clan_bank(c["id"])
+        bank = get_clan_score(c["id"])
         total_bank += bank
         if bank > top_bank:
             top_bank = bank
@@ -839,6 +839,7 @@ class _RefundAllConfirmView(disnake.ui.View):
 class ClanAdminSelect(disnake.ui.StringSelect):
     def __init__(self):
         options = [
+            SelectOption(label="🚀Начало новой клановой лиги", description="Закрыть сезон v1, перераспределить в 2 клана, старт 2.0", emoji="🚀", value="start_league_v2"),
             SelectOption(label="🔄Обновить кланы", description="Роли + чистка + перераспределение", emoji="👥", value="update_clans"),
             SelectOption(label="🔥Пересобрать кланы", description="Снять роли у всех и исключить игроков", emoji="⚠️", value="rebuild_clans"),
             SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
@@ -856,6 +857,21 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         # Отчёт — открывает модалку, defer не нужен
         if value == "report":
             await inter.response.send_modal(ClanReportModal())
+            return
+
+        if value == "start_league_v2":
+            await inter.response.send_message(
+                content=(
+                    "🚀 **Начало новой клановой лиги**\n\n"
+                    "> Закроет текущий сезон и посчитает выплаты (v1).\n"
+                    "> Опубликует сообщение о выплатах за последний сезон.\n"
+                    "> Снимет роли старых кланов и перераспределит участников в **Кристализацию** и **Аметистизацию**.\n"
+                    "> Обнулит сезонные счётчики и запустит новый сезон.\n\n"
+                    "⚠️ Действие тяжёлое. Подтвердить?"
+                ),
+                view=ClanLeagueV2ConfirmView(),
+                ephemeral=True,
+            )
             return
 
         await inter.response.defer(with_message=True, ephemeral=True)
@@ -920,7 +936,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         try:
             cycle = get_current_cycle()
             cycle_id = cycle["id"] if cycle else 0
-            for cid in [1, 2, 3]:
+            for cid in [1, 3]:
                 if cycle_id:
                     cur.execute("INSERT INTO clan_contributions (cycle_id, clan_id, user_id, amount, reason, ts) VALUES (?, ?, ?, ?, ?, ?)", (cycle_id, cid, 0, 100, "Админ-бонус клубам", int(time.time())))
             db.commit()
@@ -1013,6 +1029,53 @@ class ClanAdminView(View):
 def _is_admin(inter: disnake.MessageInteraction) -> bool:
     from core.utils import has_admin_command_roles
     return has_admin_command_roles(inter.author)
+
+class ClanLeagueV2ConfirmView(View):
+    def __init__(self):
+        super().__init__(timeout=120)
+
+    @disnake.ui.button(
+        label="Да, запустить Лигу 2.0",
+        style=ButtonStyle.danger,
+        custom_id="clan_league_v2:yes",
+        emoji="🚀",
+    )
+    async def confirm(self, button, inter: disnake.MessageInteraction):
+        if not _is_admin(inter):
+            return await inter.response.send_message("⛔ Нет прав.", ephemeral=True)
+        await inter.response.defer(with_message=True, ephemeral=True)
+        try:
+            from clan.core import start_league_v2
+            await inter.edit_original_response(content="⏳ Запускаю Лигу 2.0: закрываю сезон, считаю выплаты, перераспределяю кланы...", view=None)
+            stats = await start_league_v2(inter.guild, inter.bot)
+            try:
+                await update_clan_pool_embed(inter.bot)
+            except Exception:
+                pass
+            await inter.edit_original_response(
+                content=(
+                    "✅ **Клановая лига 2.0 запущена**\n\n"
+                    f"> Сезон v1 закрыт: **{'да' if stats.get('closed_v1') else 'нет/уже не было'}**\n"
+                    f"> Перераспределено участников: **{stats.get('redistributed', 0)}**\n"
+                    f"> Снято легаси-ролей: **{stats.get('removed_legacy_roles', 0)}**\n"
+                    f"> Номер нового сезона: **{stats.get('season_number', '—')}**\n"
+                    f"> Ошибок: **{stats.get('errors', 0)}**\n\n"
+                    "> Кланы: **Кристализация** (Алмаз) и **Аметистизация** (Аметист). Сезон начался с момента запуска."
+                ),
+                view=None
+            )
+        except Exception as e:
+            logger.exception(f"start_league_v2: {e}")
+            await inter.edit_original_response(content=f"❌ Ошибка запуска Лиги 2.0: {str(e)[:300]}", view=None)
+
+    @disnake.ui.button(
+        label="Отмена",
+        style=ButtonStyle.secondary,
+        custom_id="clan_league_v2:no",
+    )
+    async def cancel(self, button, inter: disnake.MessageInteraction):
+        await inter.response.edit_message(content="❌ Запуск Лиги 2.0 отменён.", view=None)
+
 
 class ClanRebuildConfirmView(View):
     def __init__(self):
@@ -1133,26 +1196,9 @@ def start_clan_tasks(bot):
 
 @tasks.loop(minutes=1)
 async def _clan_cycle_task(bot):
-    global _last_payout_date
+    """Авто-завершение сезона отключено: управление только вручную через кнопку 'Начало новой клановой лиги'."""
     await bot.wait_until_ready()
-
-    now = datetime.now(MSK)
-    today = now.date()
-
-    cycle = get_current_cycle()
-
-    if not cycle:
-        if now.day == 28 and now.hour == 20 and now.minute < 2:
-            start_new_cycle()
-            await update_clan_pool_embed(bot)
-            await post_news_season_start(bot)
-        return
-
-    if cycle["ends_at"] <= int(time.time()):
-        if _last_payout_date == today:
-            return
-        _last_payout_date = today
-        await close_cycle_and_pay(bot)
+    return
 
 @tasks.loop(minutes=1)
 async def _clan_daily_reset_task(bot):

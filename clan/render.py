@@ -660,7 +660,7 @@ def render_clan_deposits(
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
                      "Вклады кланов",
-                     "3 клана · идёт сезон")
+                     f"{len(clans_data)} клана · идёт сезон")
 
     list_y = body_y + 118
     list_bottom = body_y + body_h - 22

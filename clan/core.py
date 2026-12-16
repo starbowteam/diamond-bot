@@ -31,9 +31,9 @@ HARD_EXCLUDED_USERS = {
 
 EXCLUDE_FROM_CLAN = HARD_EXCLUDED_USERS
 
-CLAN_CYCLE_DAYS = 28
-PAYOUT_DAY      = 28
-PAYOUT_HOUR_MSK = 20
+CLAN_CYCLE_DAYS = 30
+PAYOUT_DAY      = 1
+PAYOUT_HOUR_MSK = 0
 PAYOUT_MINUTE   = 0
 
 CLAN_POOL_THRESHOLD = 100
@@ -66,29 +66,61 @@ EMBEDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "embeds")
 # НАЗВАНИЯ СЕЗОНОВ
 # ============================================================
 SEASON_NAMES = {
-    1: "Начало",
-    2: "Стихия проклятья",
-    3: "Неутопание кристалла",
-    4: "Сияние богачей",
-    5: "Кристализация магазина",
-    6: "Предновогодний дроп",
-    7: "После новогоднее отвисание",
-    8: "Холодные времена",
-    9: "Мартовский подарок",
-    10: "Шутки и цирк",
-    11: "Теплые времена",
-    12: "Радость и солнце",
+    1: "Первая огранка",
+    2: "Высокое давление",
+    3: "Чистый карат",
+    4: "Острый блеск",
+    5: "Холодный лёд",
+    6: "Идеальная грань",
+    7: "Чистый свет",
+    8: "Чёрный алмаз",
+    9: "Вечный алмаз",
 }
+
+SEASON_WINNER_ROLES = {
+    1: 1582790762154696916,
+    2: 1582790810900897792,
+    3: 1582790854584836217,
+    4: 1582793998848893058,
+    5: 1582794017203298334,
+    6: 1582794017912131604,
+    7: 1582794018570637453,
+    8: 1582794019287867432,
+    9: 1582794020285845776,
+}
+
+# Роли кланов League 2.0
+CLAN_ROLE_CRYSTALLIZATION = 1551280425312194650  # Алмаз — Кристализация
+CLAN_ROLE_AMETHYST = 1552707675257831525          # Аметист — Аметистизация
+LEGACY_CLAN_ROLE = 1552707025723465838            # Старый 3-й клан (расформировывается)
+
+# Распределение наград
+WINNER_CLAN_SHARE = 0.65
+LOSER_CLAN_SHARE = 0.35
+TOP3_BONUS_POOL = 0.15  # доля клана на бонусы топ-3
+TOP3_SPLIT = [0.50, 0.30, 0.20]  # внутри бонусного фонда
+LEADER_BOOST = 0.10  # +10% к выплате лидера (топ-1)
+
+# Цель дня / механики
+DAILY_GOAL_DC = 500
+DAILY_GOAL_BONUS_POINTS = 100
+STREAK_DAYS_REQUIRED = 3
+STREAK_BONUS_PCT = 0.10
+STREAK_BONUS_CAP = 0.10
+CLUTCH_DAY_MULT = 1.5
+
 
 def get_season_name(number: int) -> str:
     if number in SEASON_NAMES:
         return SEASON_NAMES[number]
-    return f"Сезон #{number}"
+    return f"Сезон {number}"
+
 
 def get_season_title(number: int) -> str:
     if number in SEASON_NAMES:
-        return f"Сезон {number} — {SEASON_NAMES[number]}"
-    return f"Сезон #{number}"
+        return f"Сезон {number} · {SEASON_NAMES[number]}"
+    return f"Сезон {number}"
+
 
 # ============================================================
 # КЛАНЫ
@@ -96,14 +128,28 @@ def get_season_title(number: int) -> str:
 CLANS_DATA = [
     {
         "id": 1,
-        "name": "Мультяшности",
-        "emoji": "🎮",
+        "name": "Аметистизация",
+        "emoji": "💜",
         "role_id": 1552707675257831525,
-        "color": 0xb3e1b9,
-        "color_dark": 0x749472,
-        "fa_icon": "fa-gamepad",
-        "description": "Яркие, как мультфильмы. Энергия, юмор и лёгкость на подъём.",
+        "color": 0xb47ee5,
+        "color_dark": 0x7a4bb3,
+        "fa_icon": "fa-gem",
+        "description": "Аметистовый клан. Холодный фокус, давление и точный удар.",
     },
+    {
+        "id": 3,
+        "name": "Кристализация",
+        "emoji": "💎",
+        "role_id": 1551280425312194650,
+        "color": 0x8799ae,
+        "color_dark": 0xd7e3f2,
+        "fa_icon": "fa-gem",
+        "description": "Алмазный клан. Чистота формы, дисциплина и сила под давлением.",
+    },
+]
+
+# Легаси-клан (v1), не участвует в League 2.0
+LEGACY_CLANS_DATA = [
     {
         "id": 2,
         "name": "Сияние",
@@ -112,29 +158,26 @@ CLANS_DATA = [
         "color": 0xaa8ae7,
         "color_dark": 0x582189,
         "fa_icon": "fa-star",
-        "description": "Свет звёзд в ночи. Яркие, амбициозные, недосягаемые.",
-    },
-    {
-        "id": 3,
-        "name": "Кристализация",
-        "emoji": "💎",
-        "role_id": 1551280425312194650,
-        "color": 0x8799ae,
-        "color_dark": 0xf1f7ff,
-        "fa_icon": "fa-gem",
-        "description": "Чистота формы и холодный расчёт. Всё по полочкам.",
+        "description": "Легаси-клан v1.",
     },
 ]
+
+ACTIVE_CLAN_IDS = (1, 3)
+
 
 # ============================================================
 # ИНИЦИАЛИЗАЦИЯ
 # ============================================================
 def init_clan_core():
-    for c in CLANS_DATA:
+    for c in CLANS_DATA + LEGACY_CLANS_DATA:
         cur.execute(
             "INSERT OR IGNORE INTO clans (id, name, emoji, role_id, color, description) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (c["id"], c["name"], c["emoji"], c["role_id"], c["color"], c["description"])
+        )
+        cur.execute(
+            "UPDATE clans SET name=?, emoji=?, role_id=?, color=?, description=? WHERE id=?",
+            (c["name"], c["emoji"], c["role_id"], c["color"], c["description"], c["id"])
         )
     cur.execute("""
         CREATE TABLE IF NOT EXISTS clan_daily_limit (
@@ -142,6 +185,26 @@ def init_clan_core():
             date     TEXT,
             amount   INTEGER DEFAULT 0,
             PRIMARY KEY (user_id, date)
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS clan_points_bonus (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            cycle_id  INTEGER,
+            clan_id   INTEGER,
+            user_id   INTEGER DEFAULT 0,
+            day       TEXT,
+            kind      TEXT,
+            points    INTEGER DEFAULT 0,
+            ts        INTEGER
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS clan_day_state (
+            cycle_id  INTEGER,
+            day       TEXT,
+            leader_clan_id INTEGER,
+            PRIMARY KEY (cycle_id, day)
         )
     """)
     db.commit()
@@ -319,9 +382,16 @@ def get_clan_by_role(role_id: int) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def get_all_clans() -> List[dict]:
-    rows = cur.execute("SELECT * FROM clans ORDER BY id").fetchall()
+def get_all_clans(include_legacy: bool = False) -> List[dict]:
+    if include_legacy:
+        rows = cur.execute("SELECT * FROM clans ORDER BY id").fetchall()
+    else:
+        rows = cur.execute("SELECT * FROM clans WHERE id IN (1,3) ORDER BY id").fetchall()
     return [dict(r) for r in rows]
+
+
+def get_active_clans() -> List[dict]:
+    return get_all_clans(include_legacy=False)
 
 
 # ============================================================
@@ -902,6 +972,127 @@ def get_any_last_cycle() -> Optional[dict]:
     return dict(row) if row else None
 
 
+def start_new_season_manual() -> dict:
+    """Запуск нового сезона вручную (кнопка 'Начало новой клановой лиги')."""
+    existing = get_current_cycle()
+    if existing:
+        logger.info("Клан-лига: start_new_season_manual пропущен — активный сезон уже есть")
+        return existing
+
+    now_ts_val = int(time.time())
+    ends_at = _next_payout_ts()
+    last = get_any_last_cycle()
+    number = (last["number"] + 1) if last else 1
+    cur.execute(
+        "INSERT INTO clan_cycle (number, started_at, ends_at, state) "
+        "VALUES (?, ?, ?, 'active')",
+        (number, now_ts_val, ends_at)
+    )
+    db.commit()
+    cycle = get_current_cycle()
+    logger.info(f"Клан-лига: ручной старт {get_season_title(number)} до {datetime.fromtimestamp(ends_at, MSK)}")
+    return cycle
+
+
+async def start_league_v2(guild: disnake.Guild, bot) -> dict:
+    """Миграция на League 2.0: закрыть v1, перераспределить 3-й клан в 2 клана, старт нового сезона."""
+    result = {
+        "closed_v1": False,
+        "redistributed": 0,
+        "removed_legacy_roles": 0,
+        "season_number": None,
+        "errors": 0,
+    }
+
+    # 1) Закрыть активный сезон (v1) и посчитать выплаты
+    cycle = get_current_cycle()
+    if cycle:
+        # close_cycle_and_pay планирует автозапуск через 5 минут — поэтому делаем закрытие сами
+        # но чтобы не дублировать сложную логику, используем close_cycle_and_pay и потом отменим автозапуск
+        # проще: пометим цикл finished после close_cycle_and_pay? Нет.
+        # Безопасный путь: вызываем close_cycle_and_pay, затем стартуем новый вручную (он будет последним).
+        try:
+            closed = close_cycle_and_pay(bot)
+            result["closed_v1"] = bool(closed)
+        except Exception as e:
+            logger.exception(f"start_league_v2 close_cycle: {e}")
+            result["errors"] += 1
+        # даём таскам время на отправку
+        await asyncio.sleep(2)
+
+    # 2) Снять роли легаси-клана и перераспределить участников в 2 активных клана
+    legacy_role = guild.get_role(LEGACY_CLAN_ROLE)
+    role_by_clan = {1: guild.get_role(CLAN_ROLE_AMETHYST), 3: guild.get_role(CLAN_ROLE_CRYSTALLIZATION)}
+    active_ids = [1, 3]
+
+    # Участники с легаси-ролью
+    legacy_members = list(legacy_role.members) if legacy_role else []
+    # Также люди, которые в DB в клане 2
+    rows = cur.execute("SELECT user_id FROM clan_members WHERE clan_id=2 AND left_at IS NULL").fetchall()
+    legacy_ids = {m.id for m in legacy_members} | {r["user_id"] for r in rows}
+
+    for uid in legacy_ids:
+        if is_hard_excluded(uid):
+            continue
+        member = guild.get_member(uid)
+        if member is None:
+            try:
+                member = await guild.fetch_member(uid)
+            except Exception:
+                member = None
+        if not member:
+            continue
+        try:
+            # снять все клановые роли
+            to_remove = [r for r in [legacy_role, role_by_clan.get(1), role_by_clan.get(3)] if r and r in member.roles]
+            if to_remove:
+                await member.remove_roles(*to_remove, reason="League 2.0: перераспределение кланов")
+                result["removed_legacy_roles"] += 1
+            # назначить в один из 2 активных кланов (балансировка по кол-ву)
+            c1 = get_clan_members_count(1)
+            c3 = get_clan_members_count(3)
+            target_id = 1 if c1 <= c3 else 3
+            # если равны — случайно
+            if c1 == c3:
+                target_id = random.choice([1, 3])
+            target_role = role_by_clan.get(target_id)
+            if target_role and target_role not in member.roles:
+                await member.add_roles(target_role, reason="League 2.0: назначение в новый клан")
+            # обновить DB
+            cur.execute("UPDATE clan_members SET left_at=? WHERE user_id=? AND left_at IS NULL", (int(time.time()), uid))
+            cur.execute(
+                "INSERT OR REPLACE INTO clan_members (user_id, clan_id, joined_at, left_at, cycle_joined) VALUES (?, ?, ?, NULL, ?)",
+                (uid, target_id, int(time.time()), 0)
+            )
+            db.commit()
+            result["redistributed"] += 1
+        except Exception as e:
+            logger.warning(f"start_league_v2 redistribute {uid}: {e}")
+            result["errors"] += 1
+
+    # 3) Снять легаси-роль у всех оставшихся (на всякий)
+    if legacy_role:
+        for member in list(legacy_role.members):
+            try:
+                await member.remove_roles(legacy_role, reason="League 2.0: удаление легаси-клана")
+                result["removed_legacy_roles"] += 1
+            except Exception:
+                result["errors"] += 1
+
+    # 4) Закрыть "висящий" активный цикл если появился после автозапуска close_cycle_and_pay
+    await asyncio.sleep(1)
+    hanging = get_current_cycle()
+    # если close_cycle_and_pay уже запустил delayed start_new_cycle - он мог ещё не стартовать (5 мин),
+    # но мог и стартовать в редком случае; нас устроит ручной старт нового сезона.
+    # Если сезон активный и это свежезапущенный после close_cycle_and_pay — оставим? Нет, нам нужен ручной старт.
+    # Для простоты: если активного цикла нет — создаём новый. Если есть — используем его.
+    cycle = get_current_cycle()
+    if not cycle:
+        cycle = start_new_season_manual()
+    result["season_number"] = cycle["number"] if cycle else None
+    return result
+
+
 def _msk_now() -> datetime:
     return datetime.now(MSK)
 
@@ -919,6 +1110,11 @@ def _next_payout_ts(from_dt: Optional[datetime] = None) -> int:
 
 
 def start_new_cycle(force_short: bool = False) -> dict:
+    existing = get_current_cycle()
+    if existing:
+        logger.info("Клан-лига: start_new_cycle пропущен — активный сезон уже есть")
+        return existing
+
     now_ts_val = int(time.time())
     ends_at = _next_payout_ts()
 
@@ -948,80 +1144,136 @@ def close_cycle_and_pay(bot) -> bool:
     db.commit()
 
     cycle_id = cycle["id"]
-    all_clans = get_all_clans()
+    all_clans = get_all_clans()  # active clans only (League 2.0)
 
-    report = {"cycle": cycle, "clans": [], "total": 0, "payouts": []}
+    report = {"cycle": cycle, "clans": [], "total": 0, "payouts": [], "total_pool": 0, "winner_clan_id": None}
     payouts_dm = report["payouts"]
-    total_paid = 0
 
+    # Собираем данные по кланам
+    clan_blocks = []
+    total_pool = 0
     for c in all_clans:
         bank_row = cur.execute(
             "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions WHERE cycle_id=? AND clan_id=?",
             (cycle_id, c["id"])
         ).fetchone()
-        bank = bank_row["s"] or 0
+        bank = int(bank_row["s"] or 0)
+        total_pool += bank
+        bonus_points = get_clan_bonus_points(c["id"], cycle_id)
+        score = bank + bonus_points
 
         members = cur.execute(
             "SELECT user_id, joined_at FROM clan_members WHERE clan_id=? AND left_at IS NULL",
             (c["id"],)
         ).fetchall()
-
         members = [m for m in members if not is_hard_excluded(m["user_id"])]
 
-        if not members or bank <= 0:
-            report["clans"].append({
-                "clan": c, "bank": bank, "members": len(members),
-                "top": [], "paid": 0
-            })
-            continue
-
-        cycle_len_sec = max(cycle["ends_at"] - cycle["started_at"], 1)
         members_list = []
         for m in members:
             user_id = m["user_id"]
-            joined_at = m["joined_at"]
-
+            joined_at = m["joined_at"] or cycle["started_at"]
             contrib_row = cur.execute(
-                "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions "
-                "WHERE cycle_id=? AND user_id=?",
+                "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions WHERE cycle_id=? AND user_id=?",
                 (cycle_id, user_id)
             ).fetchone()
-            contrib = contrib_row["s"] or 0
-
-            days_inside = max(cycle["ends_at"] - max(joined_at, cycle["started_at"]), 0)
-            weight = days_inside / cycle_len_sec
-
+            contrib = int(contrib_row["s"] or 0)
             members_list.append({
                 "user_id": user_id,
                 "contrib": contrib,
-                "weight": weight,
+                "weight": 1.0,
+                "joined_at": joined_at,
             })
 
-        sorted_members = sorted(members_list, key=lambda x: -x["contrib"])
-        top_ids = [m["user_id"] for m in sorted_members[:3]]
+        clan_blocks.append({
+            "clan": c,
+            "bank": bank,
+            "bonus_points": bonus_points,
+            "score": score,
+            "members_list": members_list,
+            "members_count": len(members_list),
+        })
 
-        for m in members_list:
-            m["eligible"] = m["contrib"] >= MIN_CONTRIB_FOR_PAYOUT
+    report["total_pool"] = total_pool
 
-            if m["user_id"] in top_ids and m["eligible"]:
-                idx = top_ids.index(m["user_id"])
-                m["bonus"] = TOP_BONUSES[idx]
-                m["place"] = idx + 1
+    # Определяем победителя (2 клана). Победа по сезонным очкам (банк + бонусы).
+    # Ничья по очкам -> больше участников.
+    winner_clan_id = None
+    if len(clan_blocks) == 1:
+        winner_clan_id = clan_blocks[0]["clan"]["id"]
+    elif len(clan_blocks) >= 2:
+        a, b = clan_blocks[0], clan_blocks[1]
+        a_score = a.get("score", a.get("bank", 0))
+        b_score = b.get("score", b.get("bank", 0))
+        if a_score > b_score:
+            winner_clan_id = a["clan"]["id"]
+        elif b_score > a_score:
+            winner_clan_id = b["clan"]["id"]
+        else:
+            # Только при ничьей: у кого больше участников
+            if a["members_count"] >= b["members_count"]:
+                winner_clan_id = a["clan"]["id"]
             else:
-                m["bonus"] = 1.5 # 👈 ОБЫЧНЫЙ МНОЖИТЕЛЬ 1.5x
-                m["place"] = None
+                winner_clan_id = b["clan"]["id"]
+    report["winner_clan_id"] = winner_clan_id
 
-            m["eff"] = (m["weight"] * m["bonus"]) if m["eligible"] else 0.0
+    total_paid = 0
 
-        total_eff = sum(m["eff"] for m in members_list)
+    for block in clan_blocks:
+        c = block["clan"]
+        bank = block["bank"]
+        members_list = block["members_list"]
+        is_winner = (c["id"] == winner_clan_id)
+
+        clan_share_pct = WINNER_CLAN_SHARE if is_winner else LOSER_CLAN_SHARE
+        clan_pool = math.floor(total_pool * clan_share_pct)
+
+        eligible = [m for m in members_list if m["contrib"] >= MIN_CONTRIB_FOR_PAYOUT]
+        ineligible = [m for m in members_list if m["contrib"] < MIN_CONTRIB_FOR_PAYOUT]
+        total_contrib = sum(m["contrib"] for m in eligible)
+
+        # Базовое пропорциональное распределение 85%
+        base_pool = math.floor(clan_pool * (1.0 - TOP3_BONUS_POOL))
+        bonus_pool = clan_pool - base_pool
+
+        # Сортировка по вкладу для топ-3
+        eligible_sorted = sorted(eligible, key=lambda x: -x["contrib"])
+        top_ids = [m["user_id"] for m in eligible_sorted[:3]]
+        top_bonus_amounts = {uid: math.floor(bonus_pool * TOP3_SPLIT[i]) for i, uid in enumerate(top_ids)}
+
+        payouts_by_user = {}
+        for m in members_list:
+            uid = m["user_id"]
+            if m["contrib"] >= MIN_CONTRIB_FOR_PAYOUT and total_contrib > 0:
+                payout = math.floor(base_pool * m["contrib"] / total_contrib)
+                payout += top_bonus_amounts.get(uid, 0)
+                m["eligible"] = True
+            else:
+                payout = 0
+                m["eligible"] = False
+            payouts_by_user[uid] = payout
+            m["place"] = (top_ids.index(uid) + 1) if uid in top_ids and m["eligible"] else None
+            m["bonus"] = 1.0
+
+        # Буст лидера (топ-1): +10% к его выплате, забираем пропорционально у остальных
+        if top_ids:
+            leader_id = top_ids[0]
+            leader_payout = payouts_by_user.get(leader_id, 0)
+            if leader_payout > 0:
+                boost = math.floor(leader_payout * LEADER_BOOST)
+                others = [(uid, amt) for uid, amt in payouts_by_user.items() if uid != leader_id and amt > 0]
+                others_sum = sum(amt for _, amt in others)
+                taken = 0
+                if others_sum > 0 and boost > 0:
+                    for uid, amt in others:
+                        cut = min(amt, math.floor(boost * amt / others_sum))
+                        payouts_by_user[uid] = amt - cut
+                        taken += cut
+                payouts_by_user[leader_id] = leader_payout + taken
 
         clan_paid = 0
         top_report = []
         for m in members_list:
-            if m["eligible"] and total_eff > 0:
-                payout = math.floor(bank * m["eff"] / total_eff)
-            else:
-                payout = 0
+            payout = int(payouts_by_user.get(m["user_id"], 0))
             m["payout"] = payout
             clan_paid += payout
 
@@ -1029,27 +1281,17 @@ def close_cycle_and_pay(bot) -> bool:
                 m["reason"] = None
             elif not m["eligible"]:
                 m["reason"] = f"вклад в копилку меньше {MIN_CONTRIB_FOR_PAYOUT} DC"
-            elif bank <= 0:
-                m["reason"] = "банк клана пуст"
+            elif clan_pool <= 0:
+                m["reason"] = "призовой фонд сезона пуст"
             else:
                 m["reason"] = "доля вышла меньше 1 DC"
 
-            if payout > 0:
-                try:
-                    from modules.dc import add_dc
-                    bot.loop.create_task(add_dc(
-                        m["user_id"], payout,
-                        f"Клановая лига: выплата за {get_season_title(cycle['number'])}",
-                        notify=False, log=False, clan_share=0.0
-                    ))
-                except Exception as e:
-                    logger.exception(f"clan payout add_dc {m['user_id']}: {e}")
-
-                cur.execute(
-                    "INSERT INTO clan_payouts (cycle_id, clan_id, user_id, weight, bonus_mult, final_amount, paid_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()))
-                )
+            # Выплаты вручную (по решению админа): бот только считает и фиксирует.
+            cur.execute(
+                "INSERT INTO clan_payouts (cycle_id, clan_id, user_id, weight, bonus_mult, final_amount, paid_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()))
+            )
 
             if m["place"]:
                 top_report.append({
@@ -1073,6 +1315,9 @@ def close_cycle_and_pay(bot) -> bool:
                 "reason": m["reason"],
                 "bank": bank,
                 "eligible": m["eligible"],
+                "is_winner": is_winner,
+                "clan_pool": clan_pool,
+                "total_pool": total_pool,
             })
 
         db.commit()
@@ -1081,10 +1326,14 @@ def close_cycle_and_pay(bot) -> bool:
         report["clans"].append({
             "clan": c,
             "bank": bank,
+            "bonus_points": block.get("bonus_points", 0),
+            "score": block.get("score", bank),
             "members": len(members_list),
             "top": top_report,
             "paid": clan_paid,
             "not_eligible": sum(1 for m in members_list if not m["eligible"]),
+            "is_winner": is_winner,
+            "clan_pool": clan_pool,
         })
 
     report["total"] = total_paid
@@ -1093,9 +1342,49 @@ def close_cycle_and_pay(bot) -> bool:
                 (total_paid, cycle_id))
     db.commit()
 
+    # Роль победителя сезона всему клану-победителю
+    async def _assign_winner_roles():
+        try:
+            winner_role_id = SEASON_WINNER_ROLES.get(cycle["number"])
+            if not winner_role_id or not winner_clan_id:
+                return
+            guild = bot.get_guild(CONFIG["GUILD_ID"])
+            if not guild:
+                return
+            role = guild.get_role(winner_role_id)
+            if not role:
+                logger.warning(f"winner role not found: {winner_role_id}")
+                return
+            winner_rows = cur.execute(
+                "SELECT user_id FROM clan_members WHERE clan_id=? AND left_at IS NULL",
+                (winner_clan_id,)
+            ).fetchall()
+            for row in winner_rows:
+                uid = row["user_id"]
+                if is_hard_excluded(uid):
+                    continue
+                member = guild.get_member(uid)
+                if member is None:
+                    try:
+                        member = await guild.fetch_member(uid)
+                    except Exception:
+                        member = None
+                if member and role not in member.roles:
+                    try:
+                        await member.add_roles(role, reason="Clan League 2.0: winner season role")
+                    except Exception as e:
+                        logger.warning(f"winner role add failed {uid}: {e}")
+        except Exception as e:
+            logger.warning(f"winner role assignment failed: {e}")
+
+    try:
+        bot.loop.create_task(_assign_winner_roles())
+    except Exception as e:
+        logger.warning(f"winner role task failed: {e}")
+
     try:
         from clan.achievements import unlock_achievement
-        top_clan_data = max(report["clans"], key=lambda x: x["bank"]) if report["clans"] else None
+        top_clan_data = next((x for x in report["clans"] if x.get("is_winner")), None)
         if top_clan_data:
             for member_row in cur.execute(
                 "SELECT user_id FROM clan_members WHERE clan_id=? AND left_at IS NULL",
@@ -1120,21 +1409,32 @@ def close_cycle_and_pay(bot) -> bool:
     except Exception as e:
         logger.warning(f"post_news_season_end: {e}")
 
+    winner_name = "—"
+    for b in report["clans"]:
+        if b.get("is_winner"):
+            winner_name = f"{b['clan'].get('emoji','')} {b['clan'].get('name','')}".strip()
+
     asyncio.create_task(log_discord(
         title=f"🏁 Клановая лига: {get_season_title(cycle['number'])} завершён",
         description=(
-            f"> **Общий банк:** `{sum(c['bank'] for c in report['clans'])} DC`\n"
-            f"> **Выплачено:** `{total_paid} DC`\n"
-            f"> **Кланов:** `{len(report['clans'])}`"
+            f"> **Победитель:** {winner_name}\n"
+            f"> **Общий банк:** `{total_pool} DC`\n"
+            f"> **К победителю:** `{math.floor(total_pool * WINNER_CLAN_SHARE)} DC`\n"
+            f"> **Проигравшему:** `{math.floor(total_pool * LOSER_CLAN_SHARE)} DC`\n"
+            f"> **Рассчитано к выплате:** `{total_paid} DC`\n"
+            f"> **Выдача:** вручную (бот посчитал)"
         ),
         color=0xFFD700,
         channel_id=CONFIG["LOG_TICKET_CHANNEL_ID"]
     ))
 
-    logger.info(f"Клан-лига: {get_season_title(cycle['number'])} закрыт, выплачено {total_paid} DC")
+    logger.info(f"Клан-лига: {get_season_title(cycle['number'])} закрыт, total_pool={total_pool}, рассчитано={total_paid}")
 
     async def _delayed_start():
         await asyncio.sleep(300)
+        if get_current_cycle():
+            logger.info("Клан-лига: delayed_start пропущен — активный сезон уже есть")
+            return
         start_new_cycle()
         from clan.panels import (
             update_clan_pool_embed,
@@ -1152,8 +1452,127 @@ def close_cycle_and_pay(bot) -> bool:
 
 
 # ============================================================
-# ВКЛАДЫ
+# ОЧКИ СЕЗОНА (бонусы: клатч-день / цель дня / серия лидерства)
 # ============================================================
+
+def _msk_today_str() -> str:
+    return _msk_now().strftime("%Y-%m-%d")
+
+
+def _is_clutch_day(cycle: Optional[dict] = None) -> bool:
+    cycle = cycle or get_current_cycle()
+    if not cycle:
+        return False
+    now = _msk_now()
+    ends = datetime.fromtimestamp(cycle["ends_at"], MSK)
+    last_day = (ends - timedelta(days=1)).date()
+    return now.date() == last_day
+
+
+def get_clan_bonus_points(clan_id: int, cycle_id: Optional[int] = None) -> int:
+    if cycle_id is None:
+        cycle = get_current_cycle()
+        if not cycle:
+            return 0
+        cycle_id = cycle["id"]
+    row = cur.execute(
+        "SELECT COALESCE(SUM(points),0) AS s FROM clan_points_bonus WHERE cycle_id=? AND clan_id=?",
+        (cycle_id, clan_id)
+    ).fetchone()
+    return int(row["s"] or 0)
+
+
+def get_clan_score(clan_id: int, cycle_id: Optional[int] = None) -> int:
+    # Сезонный счёт = реальный банк DC + бонусные очки.
+    return int(get_clan_bank(clan_id, cycle_id)) + int(get_clan_bonus_points(clan_id, cycle_id))
+
+
+def _record_bonus_point(cycle_id: int, clan_id: int, day: str, kind: str, points: int, user_id: int = 0):
+    if not points:
+        return
+    cur.execute(
+        "INSERT INTO clan_points_bonus (cycle_id, clan_id, user_id, day, kind, points, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (cycle_id, clan_id, user_id, day, kind, int(points), int(time.time()))
+    )
+    db.commit()
+
+
+def _clan_day_contrib_total(clan_id: int, cycle_id: int, day: str) -> int:
+    try:
+        start = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=MSK).timestamp())
+        end = start + 86400
+    except Exception:
+        return 0
+    row = cur.execute(
+        "SELECT COALESCE(SUM(amount),0) AS s FROM clan_contributions WHERE cycle_id=? AND clan_id=? AND ts>=? AND ts<?",
+        (cycle_id, clan_id, start, end)
+    ).fetchone()
+    return int(row["s"] or 0)
+
+
+def _daily_goal_awarded(cycle_id: int, clan_id: int, day: str) -> bool:
+    row = cur.execute(
+        "SELECT 1 FROM clan_points_bonus WHERE cycle_id=? AND clan_id=? AND day=? AND kind='daily_goal' LIMIT 1",
+        (cycle_id, clan_id, day)
+    ).fetchone()
+    return bool(row)
+
+
+def _maybe_award_daily_goal(clan_id: int, cycle_id: int, day: str):
+    if _daily_goal_awarded(cycle_id, clan_id, day):
+        return
+    total = _clan_day_contrib_total(clan_id, cycle_id, day)
+    if total >= DAILY_GOAL_DC:
+        _record_bonus_point(cycle_id, clan_id, day, "daily_goal", DAILY_GOAL_BONUS_POINTS, 0)
+
+
+def _get_day_leader_clan_id(cycle_id: int, day: str) -> Optional[int]:
+    clans = get_all_clans()
+    best = None
+    best_score = None
+    for c in clans:
+        day_total = _clan_day_contrib_total(c["id"], cycle_id, day)
+        row = cur.execute(
+            "SELECT COALESCE(SUM(points),0) AS s FROM clan_points_bonus WHERE cycle_id=? AND clan_id=? AND day=?",
+            (cycle_id, c["id"], day)
+        ).fetchone()
+        score = day_total + int(row["s"] or 0)
+        if best_score is None or score > best_score:
+            best_score = score
+            best = c["id"]
+        elif score == best_score:
+            best = None
+    return best
+
+
+def _update_day_leader_snapshot(cycle_id: int, day: str):
+    leader = _get_day_leader_clan_id(cycle_id, day)
+    cur.execute(
+        "INSERT OR REPLACE INTO clan_day_state (cycle_id, day, leader_clan_id) VALUES (?, ?, ?)",
+        (cycle_id, day, leader)
+    )
+    db.commit()
+
+
+def _leader_streak_days(cycle_id: int, clan_id: int, today: str) -> int:
+    try:
+        d = datetime.strptime(today, "%Y-%m-%d").date()
+    except Exception:
+        return 0
+    streak = 0
+    for i in range(1, 15):
+        day = (d - timedelta(days=i)).strftime("%Y-%m-%d")
+        row = cur.execute(
+            "SELECT leader_clan_id FROM clan_day_state WHERE cycle_id=? AND day=?",
+            (cycle_id, day)
+        ).fetchone()
+        if row and row["leader_clan_id"] == clan_id:
+            streak += 1
+        else:
+            break
+    return streak
+
+
 async def add_clan_contribution(user_id: int, amount: int, reason: str):
     if is_hard_excluded(user_id):
         return False
@@ -1182,6 +1601,28 @@ async def add_clan_contribution(user_id: int, amount: int, reason: str):
 
     _add_daily_contributed(user_id, actual_amount)
 
+    # League 2.0: бонусные сезонные очки (не меняют реальный DC)
+    try:
+        day = _msk_today_str()
+        # Клатч-день: +50% к сезонным очкам за вклад (итого x1.5)
+        if _is_clutch_day(cycle):
+            clutch_bonus = math.floor(actual_amount * (CLUTCH_DAY_MULT - 1.0))
+            _record_bonus_point(cycle["id"], clan["id"], day, "clutch", clutch_bonus, user_id)
+
+        # Серия лидерства 3 дня: +10% к очкам вклада (кап 10%)
+        streak = _leader_streak_days(cycle["id"], clan["id"], day)
+        if streak >= STREAK_DAYS_REQUIRED:
+            streak_bonus = math.floor(actual_amount * min(STREAK_BONUS_PCT, STREAK_BONUS_CAP))
+            _record_bonus_point(cycle["id"], clan["id"], day, "streak", streak_bonus, user_id)
+
+        # Цель дня: +100 очков клану при достижении 500 DC за день (один раз в день)
+        _maybe_award_daily_goal(clan["id"], cycle["id"], day)
+
+        # Снимок лидера дня (для серии)
+        _update_day_leader_snapshot(cycle["id"], day)
+    except Exception as e:
+        logger.warning(f"clan season bonus points: {e}")
+
     try:
         from clan.achievements import check_and_unlock
         from core.bot import bot
@@ -1205,19 +1646,17 @@ async def send_welcome_dm(member: disnake.Member, clan: dict):
             description=(
                 f"> Ты теперь часть команды, {member.mention}!\n\n"
                 f"**Как играть:**\n"
-                f"> • Зарабатывай DC — **100%** от заработка идёт в копилку клана\n"
-                f"> • Выполняй квесты в <#1552700973753827509> — **100%** в копилку\n"
-                f"> • Топ-1 по вкладу получит бонус ×7.00\n"
-                f"> • Топ-2 по вкладу получит бонус ×5.00\n"
-                f"> • Топ-3 по вкладу получит бонус ×3.00\n"
-                f"> • Остальные участники получат бонус ×1.50\n"
-                f"> • В конце цикла банк делится между всеми участниками\n"
+                f"> • Вкладывай DC в банк клана — это твой вклад в сезон\n"
+                f"> • В конце сезона общий банк двух кланов делится: **65%** победителю / **35%** проигравшему\n"
+                f"> • Внутри клана награда распределяется по вкладу, топ-3 получают бонусы за место\n"
+                f"> • Лидер клана (топ-1 вкладчик) получает дополнительный буст\n"
+                f"> • Последний день сезона — **клатч-день** (×1.5 к сезонным очкам)\n\n"
                 f"**Где смотреть:**\n"
                 f"> 📊 Копилка — <#1552700960474800128>\n"
                 f"> 📊 Сезон — <#1552700989465956403>\n"
                 f"> 🎮 Игры и квесты — <#1552700973753827509>\n"
                 f"> 📰 Новости — <#1552700701128400979>\n\n"
-                f"> Удачи, воин!"
+                f"> Удачи!"
             ),
             color=clan["color"]
         )
