@@ -470,9 +470,6 @@ def _draw_left_panel(img, d, box, balance, extra_blocks=None):
             d.rounded_rectangle((bx1, by1, bx2, by2),
                                 radius=15, outline=border_color + (255,), width=3)
 
-            # цветная полоса слева
-            d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12),
-                                radius=2, fill=base_color + (255,))
 
             icon_size = 50
             ib2_x = bx1 + 20
@@ -924,7 +921,6 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     status_h = 108
     _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), st_color, st_color, alpha=22, radius=18)
     d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=_lighten(st_color,0.2) + (170,), width=2)
-    d.rounded_rectangle((lx1 + pad + 4, status_y + 14, lx1 + pad + 8, status_y + status_h - 14), radius=2, fill=st_color + (255,))
     _draw_icon(d, lx1 + pad + 34, status_y + 30, I_TROPHY, 20, st_color)
     d.text((lx1 + pad + 58, status_y + 18), "СТАТУС СЕЗОНА", font=_font(13), fill=MUTED)
     d.text((lx1 + pad + 58, status_y + 42), ("КЛАТЧ-ДЕНЬ x1.5" if clutch else "СЕЗОН АКТИВЕН"), font=_font(24), fill=SILVER_HI)
@@ -936,10 +932,8 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         ("Участников", f"{total_members}", I_USERS, PURPLE),
     ]
     sy = status_y + status_h + 24
-    available = (ly2 - pad) - sy
     sg = 14
-    sh = (available - sg * (len(stats)-1)) // len(stats)
-    sh = max(96, min(sh, 140))
+    sh = status_h
     for i,(label,val,icon,color) in enumerate(stats):
         y1 = sy + i*(sh+sg)
         y2 = y1 + sh
@@ -1108,7 +1102,6 @@ def render_clan_bank(
     status_h = 126
     _gradient_box(img, (lx1 + pad, status_y, lx2 - pad, status_y + status_h), dark, dark, alpha=28, radius=18)
     d.rounded_rectangle((lx1 + pad, status_y, lx2 - pad, status_y + status_h), radius=18, outline=border + (190,), width=2)
-    d.rounded_rectangle((lx1 + pad + 4, status_y + 14, lx1 + pad + 8, status_y + status_h - 14), radius=2, fill=dark + (255,))
     _draw_icon(d, lx1 + pad + 34, status_y + 34, I_TROPHY, 20, light)
     d.text((lx1 + pad + 58, status_y + 22), "ТВОЁ МЕСТО В КЛАНЕ", font=_font(13), fill=MUTED)
     rank_text = f"#{my_rank}" if my_rank else "—"
@@ -1133,7 +1126,6 @@ def render_clan_bank(
         border_color2 = _lighten(base_color, 0.25)
         _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
         d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color2 + (255,), width=3)
-        d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12), radius=2, fill=base_color + (255,))
         icon_size = 50
         ib2_x = bx1 + 20
         ib2_y = by1 + (bb_h - icon_size) // 2
@@ -1370,7 +1362,6 @@ def render_clan_top(
     pos_h = 126
     _gradient_box(img, (lx1 + pad, pos_y, lx2 - pad, pos_y + pos_h), dark, dark, alpha=28, radius=18)
     d.rounded_rectangle((lx1 + pad, pos_y, lx2 - pad, pos_y + pos_h), radius=18, outline=border + (190,), width=2)
-    d.rounded_rectangle((lx1 + pad + 4, pos_y + 14, lx1 + pad + 8, pos_y + pos_h - 14), radius=2, fill=dark + (255,))
     _draw_icon(d, lx1 + pad + 34, pos_y + 34, I_TROPHY, 20, light)
     d.text((lx1 + pad + 58, pos_y + 22), "ТВОЯ ПОЗИЦИЯ", font=_font(13), fill=MUTED)
     rank_text = f"#{my_rank}" if my_rank else "—"
@@ -1396,7 +1387,6 @@ def render_clan_top(
         border_color2 = _lighten(base_color, 0.25)
         _gradient_box(img, (bx1, by1, bx2, by2), base_color, base_color, alpha=30, radius=15)
         d.rounded_rectangle((bx1, by1, bx2, by2), radius=15, outline=border_color2 + (255,), width=3)
-        d.rounded_rectangle((bx1 + 4, by1 + 12, bx1 + 8, by2 - 12), radius=2, fill=base_color + (255,))
         icon_size = 50
         ib2_x = bx1 + 20
         ib2_y = by1 + (bb_h - icon_size) // 2
