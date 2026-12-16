@@ -1022,9 +1022,9 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
 
     # VS center
     _draw_vs_swords(d, mid_x, vs_y + 150)
-    d.text((mid_x - _tw(d, "VS", 28)//2, vs_y + 190), "VS", font=_font(28), fill=SILVER)
+    d.text((mid_x - _tw(d, "VS", _font(28))//2, vs_y + 190), "VS", font=_font(28), fill=SILVER)
     gap_txt = f"разрыв {_fmt(gap)}"
-    d.text((mid_x - _tw(d, gap_txt, 16)//2, vs_y + 226), gap_txt, font=_font(16), fill=MUTED)
+    d.text((mid_x - _tw(d, gap_txt, _font(16))//2, vs_y + 226), gap_txt, font=_font(16), fill=MUTED)
 
     # Progress bar
     bar_y = vs_y + vs_h + 28
@@ -1041,7 +1041,7 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
     ltxt = f"{left['clan'].get('name','—')} {left_pct:.1f}%"
     rtxt = f"{right_pct:.1f}% {right['clan'].get('name','—')}"
     d.text((rx1, bar_y-26), ltxt, font=_font(16), fill=_lighten(lc,0.35))
-    d.text((rx2-_tw(d, rtxt, 16), bar_y-26), rtxt, font=_font(16), fill=_lighten(rc,0.35))
+    d.text((rx2-_tw(d, rtxt, _font(16)), bar_y-26), rtxt, font=_font(16), fill=_lighten(rc,0.35))
 
     # Bottom reward info
     info_y = bar_y + 46
@@ -1489,7 +1489,7 @@ def render_clan_howto(
     right_x1 = left_x2 + gap
     right_x2 = CANVAS_W - M - PAD_X
 
-    # Левая панель — суть копилки лиги
+    # Левая панель
     _draw_stack_panel(img, d, (left_x1, body_y, left_x2, body_y + body_h), radius=22)
     lx1, ly1, lx2, ly2 = left_x1, body_y, left_x2, body_y + body_h
     pad = 28
@@ -1504,23 +1504,23 @@ def render_clan_howto(
     _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, I_GEM, 34, _lighten(GOLD, 0.35))
 
     lbl_x = ib_x + icon_size + 20
-    d.text((lbl_x, ib_y + 8), "Клубная лига", font=_font(14), fill=MUTED)
-    d.text((lbl_x, ib_y + 32), "Копилка", font=_font(40), fill=TEXT)
-    d.text((lbl_x, ib_y + 76), "общий банк клуба", font=_font(18), fill=GOLD)
+    d.text((lbl_x, ib_y + 8), "Клановая лига 2.0", font=_font(14), fill=MUTED)
+    d.text((lbl_x, ib_y + 32), "Награды", font=_font(40), fill=TEXT)
+    d.text((lbl_x, ib_y + 76), "2 клана · 1v1 · сезон", font=_font(18), fill=GOLD)
 
     sep_y = ib_y + icon_size + 34
     d.line((lx1 + pad, sep_y, lx2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
-    intro = "Копилка лиги — общий банк клуба. Участники усиливают его активностью, а в конце сезона банк распределяется по месту в топе."
+    intro = "В Лиге 2.0 соревнуются два клана: Кристализация и Аметистизация. Счёт сезона = вклад DC + бонусные очки. В конце сезона общий банк двух кланов делится между кланами."
     iy = sep_y + 18
-    for line in _wrap(d, intro, _font(16), lx2 - lx1 - pad * 2, 3):
-        d.text((lx1 + pad, iy), line, font=_font(16), fill=TEXT_TEXT_SOFT)
+    for line in _wrap(d, intro, _font(16), lx2 - lx1 - pad * 2, 4):
+        d.text((lx1 + pad, iy), line, font=_font(16), fill=TEXT_SOFT)
         iy += 26
 
     info_blocks = [
-        {"label": "Суть копилки", "value": "Общий банк всех участников ", "icon": I_USERS, "color": PURPLE},
-        {"label": "Откуда растёт", "value": "Активность, квесты и игры ", "icon": I_COINS, "color": GREEN},
-        {"label": "Как получить больше", "value": "Больше вклад и выше место ", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Победитель", "value": "65% общего банка + роль сезона", "icon": I_TROPHY, "color": GOLD},
+        {"label": "Проигравший", "value": "35% общего банка (утешение)", "icon": I_COINS, "color": BLUE},
+        {"label": "Как начисляются очки", "value": "Вклад DC + бонусы сезона", "icon": I_GEM, "color": GREEN},
     ]
     bb_h = 86
     bb_gap = 10
@@ -1545,34 +1545,34 @@ def render_clan_howto(
         d.text((bx1 + 76, by1 + 16), blk["label"], font=_font(14), fill=MUTED)
         d.text((bx1 + 76, by1 + 42), blk["value"], font=_font(20), fill=TEXT)
 
-    # Правая панель — награды лиги
+    # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
     rx1 = right_x1 + 30
     rx2 = right_x2 - 30
 
     _draw_right_head(d, rx1, body_y + 22, rx2,
-                     "Награды клубной лиги",
-                     "Чем выше вклад и место, тем ценнее доля")
+                     "Как делятся награды",
+                     "Актуальные правила Клановой лиги 2.0")
 
     cards = [
         {
             "icon": I_TROPHY,
-            "title": "Топ-1 лиги",
-            "text": "Лидер клуба забирает максимальную награду — x7.00 от своей доли в копилке. Чем больше личный вклад, тем больше итоговая выплата.",
+            "title": "Победа клана (65/35)",
+            "text": "Общий реальный банк двух кланов делится 65% победителю и 35% проигравшему. Весь клан-победитель получает роль победителя сезона.",
             "color": GOLD,
             "bg": GOLD_BG,
         },
         {
-            "icon": I_TROPHY,
-            "title": "Топ-2 и Топ-3",
-            "text": "Призовые места получают усиленные множители: Топ-2 — x5.00, Топ-3 — x3.00. Высокое место в топе клуба заметно увеличивает награду.",
+            "icon": I_COINS,
+            "title": "Топ-3 внутри клана",
+            "text": "85% доли клана делится пропорционально вкладу. 15% — бонус топ-3: 50/30/20. Лидер клана (топ-1) получает буст +10% к своей выплате.",
             "color": SILVER,
             "bg": SILVER_BG,
         },
         {
-            "icon": I_COINS,
-            "title": "Остальные участники клуба",
-            "text": "Каждый участник, который вносил вклад в копилку, получает награду с множителем x1.50. Даже без топ-места вклад в клуб окупается.",
+            "icon": I_CHART,
+            "title": "Бонусы сезона",
+            "text": "Клатч-день (последний день): x1.5 к сезонным очкам. Цель дня: 500 DC за день = +100 очков. Серия лидерства 3 дня: +10% к очкам (кап 10%).",
             "color": GREEN,
             "bg": GREEN_BG,
         },
@@ -1593,23 +1593,23 @@ def render_clan_howto(
                             outline=_lighten(color, 0.25) + (220,), width=2)
         d.rounded_rectangle((rx1, cy, rx1 + 6, cy + card_h), radius=3, fill=color + (255,))
 
-        icon_size = 64
-        ib_x = rx1 + 24
-        ib_y = cy + 24
-        _alpha_fill(img, (ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), color, alpha=55, radius=16)
-        d.rounded_rectangle((ib_x, ib_y, ib_x + icon_size, ib_y + icon_size), radius=16,
+        icon_size_c = 64
+        _alpha_fill(img, (rx1 + 24, cy + 20, rx1 + 24 + icon_size_c, cy + 20 + icon_size_c), color, alpha=45, radius=16)
+        d.rounded_rectangle((rx1 + 24, cy + 20, rx1 + 24 + icon_size_c, cy + 20 + icon_size_c), radius=16,
                             outline=color + (180,), width=2)
-        _draw_icon(d, ib_x + icon_size // 2, ib_y + icon_size // 2 + 1, card["icon"], 28, color)
+        _draw_icon(d, rx1 + 24 + icon_size_c // 2, cy + 20 + icon_size_c // 2 + 1, card["icon"], 28, _lighten(color, 0.35))
 
-        tx = ib_x + icon_size + 22
-        d.text((tx, cy + 24), card["title"], font=_font(30), fill=TEXT)
+        tx = rx1 + 110
+        d.text((tx, cy + 20), card["title"], font=_font(28), fill=TEXT)
+        yy = cy + 62
+        for line in _wrap(d, card["text"], _font(18), rx2 - tx - 24, 3):
+            d.text((tx, yy), line, font=_font(18), fill=TEXT_SOFT)
+            yy += 28
 
-        lines = _wrap(d, card["text"], _font(16), rx2 - tx - 28, 4)
-        for li, line in enumerate(lines):
-            d.text((tx, cy + 72 + li * 30), line, font=_font(16), fill=TEXT_TEXT_SOFT)
+    _draw_footer(d, "Актуальные правила Лиги 2.0", "стр. 6 / 6")
 
-    _draw_footer(d, "Diamond Shop  •  Clan League", "О наградах лиги")
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    img.convert("RGB").save(buf, format="PNG")
     buf.seek(0)
     return buf
+
