@@ -949,28 +949,25 @@ def render_clan_total_pool(user_id, balance, total_bank, clans_data, total_membe
         d.text((bx1+60, y1+14), label, font=_font(13), fill=MUTED)
         d.text((bx1+60, y1+40), val, font=_font(24), fill=_lighten(color,0.42))
 
-    # Награды (цветные рамки)
-    rew_y = sy + len(stats)*(sh+sg) + 8
+    # Награды (компактно)
+    rew_y = sy + len(stats)*(sh+sg) + 16
     rew_h = ly2 - pad - rew_y
     _gradient_box(img, (lx1+pad, rew_y, lx2-pad, rew_y+rew_h), PURPLE, BLUE, alpha=14, radius=18)
     d.rounded_rectangle((lx1+pad, rew_y, lx2-pad, rew_y+rew_h), radius=18, outline=_lighten(PURPLE,0.18)+(130,), width=2)
     d.text((lx1+pad+20, rew_y+16), "НАГРАДЫ СЕЗОНА", font=_font(14), fill=MUTED)
     lines = [
-        ("Победитель", "65% банка + роль", GOLD),
-        ("Проигравший", "35% банка", BLUE),
-        ("Топ-3", "15% фонда (50/30/20)", SILVER),
-        ("Лидер клана", "+10% к выплате", GREEN),
+        ("Победитель / Проигравший", "65% / 35%", GOLD),
+        ("Топ-3 и лидер", "15% топ-3 · +10% лидеру", GREEN),
     ]
-    yy = rew_y + 46
+    yy = rew_y + 54
     for label,val,color in lines:
-        _gradient_box(img, (lx1+pad+16, yy, lx2-pad-16, yy+42), color, color, alpha=22, radius=10)
-        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+42), radius=10, outline=_lighten(color,0.22)+(170,), width=2)
-        d.rounded_rectangle((lx1+pad+20, yy+8, lx1+pad+24, yy+34), radius=2, fill=color+(230,))
-        d.text((lx1+pad+34, yy+11), label, font=_font(15), fill=TEXT)
-        vw = _tw(d, val, _font(15))
-        d.text((lx2-pad-30-vw, yy+11), val, font=_font(15), fill=_lighten(color,0.45))
-        yy += 50
-    d.text((lx1+pad+20, yy+4), "Клатч x1.5 · Цель дня +100 · Серия +10%", font=_font(13), fill=TEXT_SOFT)
+        _gradient_box(img, (lx1+pad+16, yy, lx2-pad-16, yy+52), color, color, alpha=20, radius=12)
+        d.rounded_rectangle((lx1+pad+16, yy, lx2-pad-16, yy+52), radius=12, outline=_lighten(color,0.22)+(160,), width=2)
+        d.rounded_rectangle((lx1+pad+20, yy+10, lx1+pad+24, yy+42), radius=2, fill=color+(230,))
+        d.text((lx1+pad+36, yy+15), label, font=_font(16), fill=TEXT)
+        vw = _tw(d, val, _font(16))
+        d.text((lx2-pad-30-vw, yy+15), val, font=_font(16), fill=_lighten(color,0.45))
+        yy += 66
 
     # Правая панель
     _draw_stack_panel(img, d, (right_x1, body_y, right_x2, body_y + body_h), radius=22)
