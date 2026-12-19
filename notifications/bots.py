@@ -86,6 +86,9 @@ class EconomyPersistentView(disnake.ui.View):
                 pass
 
 
+STRIPE_URL = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aeaabe3&is=6ae95a63&hm=9f64fd7deb75b088ad88aec985099620a358aa0dde41e94db426b5a0d8b4fa36&"
+
+
 def _build_embed(msg):
     lines = [f"**{msg.title}**", ""]
     if msg.body:
@@ -97,6 +100,7 @@ def _build_embed(msg):
         lines.append("")
     desc = "\n".join(lines).strip()
     e = disnake.Embed(description=desc, color=msg.color)
+    e.set_image(url=STRIPE_URL)
     return e
 
 
