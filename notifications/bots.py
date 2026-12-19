@@ -90,16 +90,16 @@ STRIPE_URL = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851
 
 
 def _build_embed(msg):
-    lines = [f"**{msg.title}**", ""]
+    lines = []
     if msg.body:
         lines.append(f"> {msg.body}")
-        lines.append("")
+        if msg.fields:
+            lines.append("")
     for name, value in msg.fields:
         lines.append(f"**{name}**")
         lines.append(f"> {value}")
-        lines.append("")
-    desc = "\n".join(lines).strip()
-    e = disnake.Embed(description=desc, color=msg.color)
+    desc = "\n".join(lines).strip() if lines else None
+    e = disnake.Embed(title=msg.title, description=desc, color=msg.color)
     e.set_image(url=STRIPE_URL)
     return e
 
