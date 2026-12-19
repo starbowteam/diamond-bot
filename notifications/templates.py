@@ -20,14 +20,14 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
             [_f("Роль", p.get("new_role")), _f("Было → стало", f"{p.get('old_role','—')} → {p.get('new_role','—')}"), _f("Что даёт", p.get("benefit", "—"))],
             0xf1c40f)
     if event_type == "clan_quest_done":
-        return NotifyMessage(bot, event_type, "✅ Квест клана выполнен",
-            "Квест засчитан.",
-            [_f("Квест", p.get("quest_name")), _f("Прогресс", p.get("progress", "выполнено")), _f("Награда", p.get("reward", "—")), _f("Клан", p.get("clan_name", "—"))],
+        return NotifyMessage(bot, event_type, "✅ Квест выполнен!",
+            f"**Квест:** {p.get('quest_name','—')}\n**Награда:** `{p.get('reward','—')}`\n**Клан:** {p.get('clan_name','—')}\n\nПродолжай выполнять квесты, чтобы поднять свой вклад!",
+            [],
             0x2ecc71)
     if event_type == "achievement_unlocked":
-        return NotifyMessage(bot, event_type, "🏆 Достижение разблокировано",
-            "Получено новое достижение.",
-            [_f("Достижение", p.get("name")), _f("Описание", p.get("desc", "—")), _f("Категория", p.get("category", "—")), _f("Награда", p.get("reward", "—"))],
+        return NotifyMessage(bot, event_type, "🏆 Достижение разблокировано!",
+            f"Поздравляем! Получено новое достижение.\n\n**{p.get('name','—')}**\n**Описание:** {p.get('desc','—')}\n**Категория:** {p.get('category','—')}\n**Награда:** {p.get('reward','—')}",
+            [],
             0xf1c40f)
     if event_type == "achievement_bonus":
         return NotifyMessage(bot, event_type, "🎁 Бонус получен",
@@ -129,15 +129,17 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
             [_f("Предложение", p.get("offer_name")), _f("Выгода", p.get("benefit", "—")), _f("Цена", p.get("price", "—"))],
             0x3498db)
     if event_type == "dc_credit":
-        return NotifyMessage(bot, event_type, "💰 Начисление DC",
-            "На баланс начислены Diamond Coins.",
-            [_f("Сумма", f"+{p.get('amount', 0)} DC"), _f("Причина", p.get("reason", "—")), _f("Баланс", p.get("balance", "—"))],
+        amount = p.get('amount', 0)
+        return NotifyMessage(bot, event_type, f"💎 Вам начислено {amount} DC",
+            f"**Причина:** {p.get('reason','—')}\n**Новый баланс:** `{p.get('balance','—')}`",
+            [],
             0x2ecc71)
     if event_type == "dc_debit":
-        return NotifyMessage(bot, event_type, "💸 Списание DC",
-            "С баланса списаны Diamond Coins.",
-            [_f("Сумма", f"-{p.get('amount', 0)} DC"), _f("Причина", p.get("reason", "—")), _f("Баланс", p.get("balance", "—"))],
-            0xe74c3c)
+        amount = p.get('amount', 0)
+        return NotifyMessage(bot, event_type, f"💎 У вас списано {amount} DC",
+            f"**Причина:** {p.get('reason','—')}\n**Новый баланс:** `{p.get('balance','—')}`",
+            [],
+            0xff6600)
     if event_type == "dc_transfer_sent":
         return NotifyMessage(bot, event_type, "📤 Перевод отправлен",
             "Перевод DC отправлен.",

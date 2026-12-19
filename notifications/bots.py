@@ -92,7 +92,14 @@ STRIPE_URL = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851
 def _build_embed(msg):
     lines = []
     if msg.body:
-        lines.append(f"> {msg.body}")
+        for line in str(msg.body).split("\n"):
+            line = line.rstrip()
+            if not line:
+                lines.append("")
+            elif line.startswith(">"):
+                lines.append(line)
+            else:
+                lines.append(f"> {line}")
         if msg.fields:
             lines.append("")
     for name, value in msg.fields:
