@@ -1406,7 +1406,7 @@ async def _publish_giveaway_message(channel_id: int, *, content=None, embeds=Non
     """Публикует сообщение розыгрыша от лица бота розыгрышей (NOTIFY_GIVEAWAYS_TOKEN), если он задан.
     Иначе fallback на основной бот (канал)."""
     token = (os.getenv("NOTIFY_GIVEAWAYS_TOKEN") or "").strip()
-    # Fallback: in-process giveaway bot or main bot channel
+
     async def _fallback():
         bot = _giveaway_publish_bot or _bot
         ch = bot.get_channel(int(channel_id)) if bot else None
@@ -1425,35 +1425,41 @@ async def _publish_giveaway_message(channel_id: int, *, content=None, embeds=Non
     if embeds:
         payload["embeds"] = [e.to_dict() for e in embeds]
     if view is not None:
-        # Support GiveawayView (single join button)
-        components = []
         rows = []
         for child in view.children:
             if hasattr(child, "custom_id") and child.custom_id == "giveaway_join":
+                style = child.style.value if hasattr(getattr(child, "style", None), "value") else int(getattr(child, "style", 2))
                 rows.append({
                     "type": 2,
-                    "style": int(child.style.value) if hasattr(child.style, 'value') else 2,
-                    "label": child.label,
-                    "custom_id": child.custom_id,
+                    "style": int(style),
+                    "label": str(getattr(child, "label", "Участвовать")),
+                    "custom_id": str(child.custom_id),
                 })
         if rows:
             payload["components"] = [{"type": 1, "components": rows}]
 
-    headers = {"Authorization": f"Bot {token}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bot {token}",
+        "Content-Type": "application/json",
+        "User-Agent": "DiamondGiveawayPublisher/1.0",
+    }
     url = f"https://discord.com/api/v10/channels/{int(channel_id)}/messages"
     try:
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(url, headers=headers, json=payload) as resp:
-                data = await resp.json()
-                if resp.status >= 200 and resp.status < 300:
-                    # return lightweight object with id
+                raw = await resp.text()
+                try:
+                    data = json.loads(raw) if raw else {}
+                except Exception:
+                    data = {"raw": raw[:500]}
+                if 200 <= resp.status < 300 and isinstance(data, dict) and data.get("id"):
                     class _Msg:
                         pass
                     m = _Msg()
                     m.id = int(data["id"])
-                    m.channel_id = int(data["channel_id"])
+                    m.channel_id = int(data.get("channel_id", channel_id))
                     return m
-                # fallback on failure
                 logger.warning(f"[giveaways] publish via giveaways token failed {resp.status}: {data}")
                 return await _fallback()
     except Exception as e:
