@@ -915,6 +915,51 @@ async def abandoned_carts_task(bot):
 @bot.event
 async def on_ready():
     logger.info(f"{bot.user} is ready")
+    # Очистка каналов с панелями при перезапуске (новый токен/перезалив)
+    try:
+        import asyncio, os as _os2
+        panel_cleanup = (_os2.getenv('PANEL_CLEANUP_ON_START', '1').strip().lower() in ('1', 'true', 'yes', 'on'))
+        if panel_cleanup:
+            ids = []
+            for key in [
+                'PANEL_CHANNEL_ID', 'CLAN_POOL_CHANNEL_ID', 'CLAN_SEASON_CHANNEL_ID', 'CLAN_GAMES_CHANNEL_ID',
+                'ACTIONS_CHANNEL_ID', 'TICKET_PANEL_CHANNEL_ID',
+            ]:
+                try:
+                    v = int(CONFIG.get(key) or 0)
+                except Exception:
+                    v = 0
+                if v:
+                    ids.append(v)
+            # известные каналы панелей (hardcoded в проекте)
+            for v in (1551276116679860314, 1462136361711829053):
+                if v not in ids:
+                    ids.append(v)
+            seen = set()
+            ids = [x for x in ids if not (x in seen or seen.add(x))]
+            for cid in ids:
+                try:
+                    ch = bot.get_channel(cid) or await bot.fetch_channel(cid)
+                    if not ch:
+                        continue
+                    deleted = 0
+                    try:
+                        deleted_msgs = await ch.purge(limit=None, check=lambda m: True)
+                        deleted = len(deleted_msgs) if deleted_msgs else 0
+                    except Exception:
+                        # fallback: удаляем по одному (в т.ч. старые сообщения)
+                        async for msg in ch.history(limit=None):
+                            try:
+                                await msg.delete()
+                                deleted += 1
+                                await asyncio.sleep(0.25)
+                            except Exception:
+                                pass
+                    logger.info(f'panel cleanup: channel={cid} deleted={deleted}')
+                except Exception as e:
+                    logger.warning(f'panel cleanup failed channel={cid}: {e}')
+    except Exception as e:
+        logger.warning(f'panel cleanup startup: {e}')
     # Очистка ЛС основного бота по флагу из сервисного меню
     try:
         import json, asyncio, os as _os
