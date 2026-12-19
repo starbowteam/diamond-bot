@@ -51,7 +51,7 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
     # GIVEAWAYS
     if event_type == "giveaway_joined":
         return NotifyMessage(bot, event_type, "🎉 Участие засчитано!",
-            f"Ты участвуешь в розыгрыше.\n\n**Розыгрыш:** {_v(p.get('giveaway_name'))}\n**Приз:** {_v(p.get('prize','—'))}\n**Твой статус:** Участник\n**Номер/место в списке:** {_v(p.get('entry_no','учтён'))}\n**Окончание:** {_v(p.get('ends_at','—'))}",
+            "Ты участвуешь в розыгрыше.",
             [], 0x3498db)
 
     if event_type == "giveaway_updated":
@@ -61,12 +61,12 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
 
     if event_type == "giveaway_won":
         return NotifyMessage(bot, event_type, "🏆 Ты выиграл в розыгрыше!",
-            f"Поздравляем! Ты победил в розыгрыше.\n\n**Розыгрыш:** {_v(p.get('giveaway_name'))}\n**Приз:** {_v(p.get('prize','—'))}\n**Результат:** Победа\n**Что дальше:** {_v(p.get('next_step','Ожидай выдачу приза.'))}",
+            "Поздравляем! Ты победил в розыгрыше.\n\n**Что дальше:** Оставь отзыв, если это шаблонный розыгрыш - приз поступит на твой аккаунт после принятия отзыва, если ручной - отпиши <@796293832751972352>!",
             [], 0xf1c40f)
 
     if event_type == "giveaway_lost":
-        return NotifyMessage(bot, event_type, "🎉 Розыгрыш завершён",
-            f"Розыгрыш завершился.\n\n**Розыгрыш:** {_v(p.get('giveaway_name'))}\n**Результат:** Не в этот раз\n**Победитель:** {_v(p.get('winner','—'))}",
+        return NotifyMessage(bot, event_type, "🎉 Розыгрыш завершён!",
+            "Увы, в этот раз без приза, желаем удачи позже!",
             [], 0x95a5a6)
 
     # CLAN
