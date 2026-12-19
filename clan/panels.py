@@ -216,8 +216,18 @@ async def send_detailed_report_dm(bot, user_id, clan_id, inter_guild):
     e3.add_field(name="⚠️ Минусы", value="\n".join(f"• {c}" for c in cons) or "• Пока нет", inline=False)
     
     try:
-        user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-        await user.send(embeds=[e1, e2, e3])
+        from notifications import emit as notify_emit
+        notify_emit(
+            "clan_season_status",
+            int(user_id),
+            {
+                "status": "Отчёт по сезону",
+                "season": str(globals().get('current_season', 'текущий')),
+                "meaning": "Отчёт по клану сформирован. Подробности в клановой панели.",
+                "dedupe_key": f"clan_report:{user_id}",
+            },
+            event_id=f"clan_report:{user_id}:{int(time.time()//3600)}",
+        )
     except Exception as e:
         logger.warning(f"Не удалось отправить отчёт в ЛС {user_id}: {e}")
 

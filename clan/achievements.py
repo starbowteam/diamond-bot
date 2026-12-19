@@ -294,20 +294,21 @@ async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None, no
                         if disc > 0:
                             bonus_lines.append(f"скидка **{disc}%** (в инвентаре)")
                         bonus_lines.append(f"бесплатный кейс **{case_name}**")
-                        e1 = disnake.Embed(
-                            title="🎁 Награда за достижение получена",
-                            description=(
-                                f"Поздравляем! Ты получил бонус за новый порог.\n\n"
-                                f"> **Достижение:** {ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key)}\n"
-                                f"> **Бонусы:** " + ", ".join(bonus_lines) + "\n"
-                                f"> **Кейс:** уже в инвентаре, можно открыть кнопкой ниже\n\n"
-                                f"Награда за порог выдаётся один раз."
-                            ),
-                            color=disnake.Color.light_grey(),
-                        )
-                        view = disnake.ui.View(timeout=None)
-                        view.add_item(FreeCaseOpenButton(case_num=case_num, user_id=user_id, case_name=case_name))
-                        await user.send(embed=e1, view=view)
+                        try:
+                            from notifications import emit as notify_emit
+                            notify_emit(
+                                "achievement_bonus",
+                                int(user_id),
+                                {
+                                    "bonus_name": ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key),
+                                    "amount": ", ".join(bonus_lines),
+                                    "reason": "Бонус за достижение (кейс уже в инвентаре, открой в профиле)",
+                                    "dedupe_key": f"buyer_milestone:{user_id}:{ach_key}",
+                                },
+                                event_id=f"buyer_milestone:{user_id}:{ach_key}",
+                            )
+                        except Exception as _ne:
+                            logger.warning(f"buyer milestone notify {user_id}: {_ne}")
                 except Exception as e:
                     logger.warning(f"buyer case DM {user_id}: {e}")
     except Exception as e:
@@ -344,44 +345,23 @@ async def _send_achievement_dm(bot, user_id: int, ach_key: str, extra_lines=None
         ach = ACHIEVEMENTS.get(ach_key)
         if not ach:
             return
-        user = bot.get_user(user_id)
-        if not user:
-            try:
-                user = await bot.fetch_user(user_id)
-            except Exception:
-                return
-        if not user:
-            return
-        color_map = {
-            "gold": 0xf7c991, "green": 0x2ecc71, "blue": 0x6a9bd1,
-            "purple": 0xb39ddb, "red": 0xff6b6b, "silver": 0xc6d0e0,
-            "orange": 0xe08c5a, "steel": 0x96b4dc,
-        }
         cat_key = ach.get("category")
-        cat_color = CATEGORY_MAP.get(cat_key, {}).get("color", "gold")
-        color = color_map.get(cat_color, 0xf7c991)
         cat_label = CATEGORY_MAP.get(cat_key, {}).get("label", "")
         reward = int(ach.get("reward", 0) or 0)
-        extra_text = ""
-        if extra_lines:
-            extra_text = "\n> **Бонус:** " + ", ".join(extra_lines)
-        embed = disnake.Embed(
-            title="🏆 Достижение разблокировано!",
-            description=(
-                f"Поздравляем! Получено новое достижение.\n\n"
-                f"**{ach['name']}**\n"
-                f"> {ach['desc']}\n"
-                f"> Категория: **{cat_label}**\n"
-                f"> Награда: **+{reward} DC**{extra_text}\n\n"
-                f"Награда за порог выдаётся один раз при достижении."
-            ),
-            color=disnake.Color.light_grey(),
-            timestamp=datetime.now(timezone.utc)
+        from notifications import emit as notify_emit
+        extra = (", ".join(extra_lines)) if extra_lines else "—"
+        notify_emit(
+            "achievement_unlocked",
+            int(user_id),
+            {
+                "name": ach.get('name'),
+                "desc": ach.get('desc'),
+                "category": cat_label,
+                "reward": f"+{reward} DC" + (f" | Бонус: {extra}" if extra_lines else ""),
+                "dedupe_key": f"ach:{user_id}:{ach_key}",
+            },
+            event_id=f"achievement_unlocked:{user_id}:{ach_key}",
         )
-        embed.set_footer(text="Все достижения — в профиле")
-        await user.send(embed=embed)
-    except disnake.Forbidden:
-        logger.debug(f"ЛС закрыты у {user_id}")
     except Exception as e:
         logger.warning(f"_send_achievement_dm {user_id}: {e}")
 

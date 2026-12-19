@@ -890,20 +890,20 @@ async def abandoned_carts_task(bot):
             channel = bot.get_channel(r["channel_id"])
             if channel:
                 try:
-                    user = bot.get_user(r["user_id"])
-                    if not user:
-                        user = await bot.fetch_user(r["user_id"])
-                    
-                    if user:
-                        # Даем бонус 3% или просто напоминаем
-                        await user.send(
-                            f"👋 **Привет! Заметил, что ты хотел сделать заказ в магазине, но не оплатил.**\n\n"
-                            f"> Если у тебя возникли вопросы по оплате, дай знать.\n"
-                            f"> Если надумаешь — мы здесь! 😉"
-                        )
-                        logger.info(f"Отправлено напоминание о брошенной корзине {r['user_id']}")
+                    from notifications import emit as notify_emit
+                    notify_emit(
+                        "cart_abandoned",
+                        int(r["user_id"]),
+                        {
+                            "item_name": "Заказ в магазине",
+                            "amount": "—",
+                            "dedupe_key": f"cart:{r['channel_id']}",
+                        },
+                        event_id=f"cart_abandoned:channel:{r['channel_id']}:user:{r['user_id']}",
+                    )
+                    logger.info(f"Поставлено напоминание о брошенной корзине {r['user_id']}")
                 except Exception as e:
-                    logger.warning(f"abandoned_cart DM {r['user_id']}: {e}")
+                    logger.warning(f"abandoned_cart notify {r['user_id']}: {e}")
                 
                 # Ставим escalated=1, чтобы не спамить
                 cur.execute("UPDATE ai_manager_sessions SET escalated=1 WHERE channel_id=?", (r["channel_id"],))
@@ -914,6 +914,61 @@ async def abandoned_carts_task(bot):
 
 @bot.event
 async def on_ready():
+    logger.info(f"{bot.user} is ready")
+    # Очистка ЛС основного бота по флагу из сервисного меню
+    try:
+        import json, asyncio, os as _os
+        from core.utils import DATA_DIR, CONFIG, db, cur
+        _flag = _os.path.join(DATA_DIR, "main_dm_cleanup.flag")
+        if _os.path.exists(_flag):
+            async def _cleanup_main_dms():
+                user_ids = set()
+                for table, col in [("dc_cache","user_id"),("invites","member_id"),("invites","inviter_id")]:
+                    try:
+                        rows = cur.execute(f"SELECT DISTINCT {col} FROM {table} WHERE {col} IS NOT NULL").fetchall()
+                        for r in rows:
+                            try:
+                                uid = int(r[0])
+                                if uid > 0:
+                                    user_ids.add(uid)
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+                guild = bot.get_guild(int(CONFIG.get('GUILD_ID', 0) or 0))
+                if guild:
+                    for m in guild.members:
+                        if not m.bot:
+                            user_ids.add(m.id)
+                deleted = 0
+                users_done = 0
+                for uid in list(user_ids):
+                    try:
+                        user = bot.get_user(uid) or await bot.fetch_user(uid)
+                        if not user:
+                            continue
+                        dm = user.dm_channel or await user.create_dm()
+                        async for msg in dm.history(limit=100):
+                            if msg.author and bot.user and msg.author.id == bot.user.id:
+                                try:
+                                    await msg.delete()
+                                    deleted += 1
+                                    await asyncio.sleep(0.5)
+                                except Exception:
+                                    pass
+                        users_done += 1
+                    except Exception:
+                        pass
+                    await asyncio.sleep(0.3)
+                try:
+                    if _os.path.exists(_flag):
+                        _os.remove(_flag)
+                except Exception:
+                    pass
+                logger.info(f"main DM cleanup (startup) done: users={users_done} deleted={deleted}")
+            asyncio.create_task(_cleanup_main_dms())
+    except Exception as e:
+        logger.warning(f"main DM cleanup startup: {e}")
     try:
         await bot.change_presence(activity=disnake.Game(name="Магазин и Экономика"))
 

@@ -94,37 +94,23 @@ async def set_user_balance(user_id: int, amount: int):
 
 
 async def _notify_dc_change(user_id: int, delta: int, reason: str, new_balance: int):
+    """Уведомление о начислении/списании DC через бот «Экономика»."""
     try:
-        from core.bot import bot
-        user = bot.get_user(user_id)
-        if user is None:
-            try:
-                user = await bot.fetch_user(user_id)
-            except Exception:
-                return
-        if user is None:
+        if delta == 0:
             return
-
-        if delta >= 0:
-            title = f"💎 Вам начислено {abs(delta)} DC"
-            color = 0x2ecc71
-        else:
-            title = f"💎 У вас списано {abs(delta)} DC"
-            color = 0xff6600
-
-        embed = disnake.Embed(
-            title=title,
-            description=(
-                f"> **Причина:** {reason}\n"
-                f"> **Новый баланс:** `{new_balance} DC`"
-            ),
-            color=color,
-            timestamp=datetime.now(timezone.utc)
+        from notifications import emit as notify_emit
+        etype = "dc_credit" if delta >= 0 else "dc_debit"
+        notify_emit(
+            etype,
+            int(user_id),
+            {
+                "amount": abs(int(delta)),
+                "reason": reason,
+                "balance": f"{new_balance} DC",
+                "dedupe_key": f"{etype}:{user_id}:{reason}:{abs(int(delta))}:{new_balance}:{int(time.time())}",
+            },
+            event_id=f"{etype}:{user_id}:{abs(int(delta))}:{new_balance}:{int(time.time()*1000)}",
         )
-        embed.set_image(url=IMG_STRIPE)
-        await user.send(embed=embed)
-    except disnake.Forbidden:
-        logger.debug(f"ЛС закрыты у {user_id}")
     except Exception as e:
         logger.warning(f"_notify_dc_change {user_id}: {e}")
 
@@ -619,9 +605,17 @@ async def daily_bonus():
         try:
             gift = get_daily_gift_status(member.id)
             if gift.get("ready"):
-                await member.send(
-                    "🎁 Твой **ежедневный подарок** в Diamond доступен.\n"
-                    "Забери его в профиле: <#1540018373503483934> (кнопка **«Подарок»**), чтобы не пропускать."
+                from notifications import emit as notify_emit
+                notify_emit(
+                    "daily_gift_available",
+                    int(member.id),
+                    {
+                        "gift_name": "Ежедневный подарок",
+                        "available_until": "до следующего сброса",
+                        "claimable": False,
+                        "dedupe_key": f"daily_gift:{member.id}:{datetime.now().strftime('%Y-%m-%d')}",
+                    },
+                    event_id=f"daily_gift_available:{member.id}:{datetime.now().strftime('%Y-%m-%d')}",
                 )
                 await asyncio.sleep(0.2)
         except Exception:
@@ -712,23 +706,18 @@ async def check_unused_purchases(bot):
             if len(old_unused) > 10:
                 more = f"\n\n> …и ещё **{len(old_unused) - 10}** товаров"
 
-            embed1 = disnake.Embed(color=6776679)
-            embed1.set_image(url=IMG_UNUSED)
-            embed2 = disnake.Embed(
-                title="🎁 У вас есть неиспользованные товары!",
-                description=(
-                    f"> Привет, **{user.display_name}**! Мы заметили, что у вас есть купленные товары, которые вы **ещё не активировали**.\n\n"
-                    f"**Товары:**\n{items_text}{more}\n\n"
-                    f"**Как активировать?**\n"
-                    f"> Перейдите в <#1462136361711829053>, нажмите кнопку **Купить** → выберите **Diamond Coins** → выберите нужный товар.\n\n"
-                    f"> Если возникли вопросы — обратитесь в поддержку.\n"
-                    f"> Приятных покупок! 💎"
-                ),
-                color=6776679,
-                timestamp=datetime.now(timezone.utc)
+            from notifications import emit as notify_emit
+            notify_emit(
+                "upsell_offer",
+                int(uid),
+                {
+                    "offer_name": "Неиспользованные товары в инвентаре",
+                    "benefit": items_text[:300],
+                    "price": "Уже куплено — осталось активировать",
+                    "dedupe_key": f"unused_items:{uid}:{int(time.time()//86400)}",
+                },
+                event_id=f"unused_items:{uid}:{int(time.time()//86400)}",
             )
-            embed2.set_image(url=IMG_STRIPE)
-            await user.send(embeds=[embed1, embed2])
 
             for idx, p in old_unused:
                 purchases[idx]["last_reminder"] = now

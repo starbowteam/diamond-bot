@@ -1204,14 +1204,20 @@ async def process_gift_dc(sender: disnake.Member, recipient_id: int, amount: int
         await check_and_unlock(sender.id, "gift_total", value=total_gifted, bot=bot)
     except Exception as e: logger.warning(f"gift ach: {e}")
     try:
-        dm_embed = disnake.Embed(
-            title="🎁 Вам подарили Diamond Coins!",
-            description=(f"> **Отправитель:** {sender.display_name}\n> **Получено:** `+{amount} DC`\n\n> Спасибо за то, что вы с нами! Оставить отзыв можно в <#1462074763437543435>."),
-            color=0x2ecc71, timestamp=datetime.now(timezone.utc)
+        from notifications import emit as notify_emit
+        notify_emit(
+            "dc_transfer_received",
+            int(recipient.id),
+            {
+                "amount": amount,
+                "from_user": sender.display_name,
+                "balance": "актуальный баланс в профиле",
+                "dedupe_key": f"gift:{sender.id}:{recipient.id}:{amount}:{int(time.time())}",
+            },
+            event_id=f"gift:{sender.id}:{recipient.id}:{amount}:{int(time.time()*1000)}",
         )
-        dm_embed.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aba8d23&is=6ab93ba3&hm=ae3ed04a3d7751d003df0753d1784af492fd0ad971a033f3dafca3a5b57cb26d&")
-        await recipient.send(embed=dm_embed)
-    except Exception as e: logger.warning(f"gift: не удалось отправить ЛС получателю {recipient.id}: {e}")
+    except Exception as e:
+        logger.warning(f"gift: не удалось уведомить получателя {recipient.id}: {e}")
     await log_discord(
         title="🎁 Подарок DC",
         description=(f"> **Отправитель:** {sender.mention}\n> **Получатель:** {recipient.mention}\n> **Сумма:** `{amount} DC`\n> **Комиссия:** `{price_paid - amount} DC`"),
@@ -1390,6 +1396,69 @@ def _init_tables():
 
 _bot = None
 _setup_done = False
+_giveaway_publish_bot = None
+
+def set_giveaway_publish_bot(bot):
+    global _giveaway_publish_bot
+    _giveaway_publish_bot = bot
+
+async def _publish_giveaway_message(channel_id: int, *, content=None, embeds=None, view=None):
+    """Публикует сообщение розыгрыша от лица бота розыгрышей (NOTIFY_GIVEAWAYS_TOKEN), если он задан.
+    Иначе fallback на основной бот (канал)."""
+    token = (os.getenv("NOTIFY_GIVEAWAYS_TOKEN") or "").strip()
+    # Fallback: in-process giveaway bot or main bot channel
+    async def _fallback():
+        bot = _giveaway_publish_bot or _bot
+        ch = bot.get_channel(int(channel_id)) if bot else None
+        if ch is None and bot:
+            ch = await bot.fetch_channel(int(channel_id))
+        if ch is None:
+            raise RuntimeError(f"channel {channel_id} not found")
+        return await ch.send(content=content, embeds=embeds, view=view)
+
+    if not token:
+        return await _fallback()
+
+    payload = {}
+    if content is not None:
+        payload["content"] = content
+    if embeds:
+        payload["embeds"] = [e.to_dict() for e in embeds]
+    if view is not None:
+        # Support GiveawayView (single join button)
+        components = []
+        rows = []
+        for child in view.children:
+            if hasattr(child, "custom_id") and child.custom_id == "giveaway_join":
+                rows.append({
+                    "type": 2,
+                    "style": int(child.style.value) if hasattr(child.style, 'value') else 2,
+                    "label": child.label,
+                    "custom_id": child.custom_id,
+                })
+        if rows:
+            payload["components"] = [{"type": 1, "components": rows}]
+
+    headers = {"Authorization": f"Bot {token}", "Content-Type": "application/json"}
+    url = f"https://discord.com/api/v10/channels/{int(channel_id)}/messages"
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, headers=headers, json=payload) as resp:
+                data = await resp.json()
+                if resp.status >= 200 and resp.status < 300:
+                    # return lightweight object with id
+                    class _Msg:
+                        pass
+                    m = _Msg()
+                    m.id = int(data["id"])
+                    m.channel_id = int(data["channel_id"])
+                    return m
+                # fallback on failure
+                logger.warning(f"[giveaways] publish via giveaways token failed {resp.status}: {data}")
+                return await _fallback()
+    except Exception as e:
+        logger.warning(f"[giveaways] publish via giveaways token error: {e}")
+        return await _fallback()
 
 def list_from_str(data):
     if not data: return []
@@ -1472,9 +1541,22 @@ class JoinButton(disnake.ui.Button):
             try: await inter.message.edit(embeds=embeds)
             except Exception: pass
             await inter.response.send_message("✅ Ты успешно присоединился к розыгрышу!", ephemeral=True)
-            embed_dm = disnake.Embed(title="✅ Ты участвуешь в розыгрыше!", description=f"> **Приз:** {row['prize']}\n> **ID розыгрыша:** `{gid}`\n> **Участников:** {len(participants)}", color=0x00ff00)
-            try: await inter.user.send(embed=embed_dm)
-            except Exception: pass
+            try:
+                from notifications import emit as notify_emit
+                notify_emit(
+                    "giveaway_joined",
+                    int(inter.user.id),
+                    {
+                        "giveaway_name": f"#{gid}",
+                        "prize": row["prize"],
+                        "entry_no": len(participants),
+                        "ends_at": datetime.fromtimestamp(row["end_time"], timezone.utc).strftime("%d.%m.%Y %H:%M МСК") if row["end_time"] else "—",
+                        "dedupe_key": f"giveaway_join:{gid}:{inter.user.id}",
+                    },
+                    event_id=f"giveaway_joined:{gid}:{inter.user.id}",
+                )
+            except Exception:
+                pass
         except Exception as e: logger.warning(f"[JoinButton] {e}")
 
 class GiveawayView(disnake.ui.View):
@@ -1529,7 +1611,7 @@ class GiveawayModal(disnake.ui.Modal):
         await inter.response.send_message("⏳ Создаю розыгрыш...", ephemeral=True)
         channel = _bot.get_channel(GIVEAWAY_CHANNEL_ID)
         if not channel: return await inter.edit_original_message(content="❌ Канал для розыгрышей не найден.")
-        msg = await channel.send(content="|| @everyone ||", embeds=embeds, view=GiveawayView())
+        msg = await _publish_giveaway_message(GIVEAWAY_CHANNEL_ID, content="|| @everyone ||", embeds=embeds, view=GiveawayView())
         cur.execute("""INSERT INTO giveaways (guild_id, channel_id, message_id, host_id, prize, description, winners_count, end_time, created_at, required_invites, participants, winners, status, auto_payout, payout_done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (inter.guild.id, channel.id, msg.id, inter.author.id, prize, description, winners_count, end_time, created_at, 0, "[]", "[]", "active", 0, 0))
         db.commit(); gid = cur.lastrowid
         asyncio.create_task(schedule_end(gid))
@@ -1612,17 +1694,20 @@ async def process_pending_payouts(bot, user_id: int) -> int:
             cur.execute("UPDATE giveaway_pending_payouts SET paid_at=? WHERE id=?", (now_ts(), pid)); db.commit()
             total_paid += amount
             try:
-                user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-                dm_channel = user.dm_channel or await user.create_dm()
-                new_embeds = _build_paid_winner_dm(gid=gid, amount=amount, prize_name=prize_name)
-                edited = False
-                if dm_mid:
-                    try: msg = await dm_channel.fetch_message(dm_mid); await msg.edit(embeds=new_embeds); edited = True
-                    except Exception as e: logger.warning(f"[giveaways] не отредактировал DM {dm_mid}: {e}")
-                if not edited:
-                    try: await dm_channel.send(embeds=new_embeds)
-                    except Exception as e: logger.warning(f"[giveaways] не отправил DM {user_id}: {e}")
-            except Exception as e: logger.warning(f"[giveaways] DM payout {user_id}: {e}")
+                from notifications import emit as notify_emit
+                notify_emit(
+                    "dc_credit",
+                    int(user_id),
+                    {
+                        "amount": amount,
+                        "reason": f"Приз за розыгрыш #{gid}",
+                        "balance": "актуальный баланс в профиле",
+                        "dedupe_key": f"gw_payout:{gid}:{user_id}:{amount}",
+                    },
+                    event_id=f"gw_payout:{gid}:{user_id}:{amount}",
+                )
+            except Exception as e:
+                logger.warning(f"[giveaways] payout notify {user_id}: {e}")
             await log_discord_giveaway(title="💎 Приз за розыгрыш выдан", description=f"> **Победитель:** <@{user_id}>\n> **Розыгрыш:** `#{gid}`\n> **Приз:** `{reward_text}`\n> **Условие:** отзыв написан", color=0x00ff88)
         except Exception as e: logger.exception(f"[giveaways] process_pending_payouts id={pid}: {e}")
     return total_paid
@@ -1644,7 +1729,7 @@ async def finish_giveaway(gid: int):
         end_dt = datetime.fromtimestamp(row["end_time"], timezone.utc)
         finished_embeds = build_finished_giveaway_embed(row["prize"], row["description"], len(participants), winners_mentions, end_dt)
         try:
-            embed_msg = await channel.send(embeds=finished_embeds)
+            embed_msg = await _publish_giveaway_message(channel.id, embeds=finished_embeds)
             cur.execute("UPDATE giveaways SET final_embed_id=? WHERE giveaway_id=?", (embed_msg.id, gid)); db.commit()
         except Exception as e: logger.exception(f"[giveaways] финальный embed: {e}")
         share = await _queue_pending_payouts(gid, row, winners)
@@ -1655,11 +1740,39 @@ async def finish_giveaway(gid: int):
             try:
                 member = guild.get_member(uid)
                 if not member: continue
-                if uid in winner_ids: dm = _build_template_winner_dm(gid, prize_name, share if share > 0 else fallback_share) if is_auto else _build_manual_winner_dm(gid, prize_name)
-                else: dm = _build_loser_dm(gid, prize_name)
-                sent = await member.send(embeds=dm)
-                if is_auto and uid in winner_ids and sent:
-                    cur.execute("UPDATE giveaway_pending_payouts SET dm_message_id=? WHERE giveaway_id=? AND user_id=? AND paid_at=0", (sent.id, gid, uid)); db.commit()
+                if uid in winner_ids:
+                    try:
+                        from notifications import emit as notify_emit
+                        notify_emit(
+                            "giveaway_won",
+                            int(uid),
+                            {
+                                "giveaway_name": f"#{gid}",
+                                "prize": prize_name,
+                                "next_step": "Ожидай выдачу приза. Если нужен отзыв для получения — следуй инструкции в канале розыгрыша.",
+                                "dedupe_key": f"giveaway_won:{gid}:{uid}",
+                            },
+                            event_id=f"giveaway_won:{gid}:{uid}",
+                        )
+                    except Exception:
+                        pass
+                    sent = None
+                else:
+                    try:
+                        from notifications import emit as notify_emit
+                        notify_emit(
+                            "giveaway_lost",
+                            int(uid),
+                            {
+                                "giveaway_name": f"#{gid}",
+                                "winner": "См. итоги в канале розыгрыша",
+                                "dedupe_key": f"giveaway_lost:{gid}:{uid}",
+                            },
+                            event_id=f"giveaway_lost:{gid}:{uid}",
+                        )
+                    except Exception:
+                        pass
+                    sent = None
             except disnake.Forbidden: pass
             except Exception as e: logger.warning(f"[giveaways] DM {uid}: {e}")
     except Exception as e: logger.exception(f"[giveaways] finish_giveaway CRITICAL: {e}")
@@ -1726,7 +1839,7 @@ async def reroll_giveaway(inter, gid: int):
     except Exception: pass
     winners_mentions = " ".join(f"<@{u}>" for u in new_winners) if new_winners else "Нет победителей 😔"
     end_dt = datetime.fromtimestamp(row["end_time"], timezone.utc)
-    embed_msg = await channel.send(embeds=build_finished_giveaway_embed(row["prize"], row["description"] or "", len(list_from_str(row["participants"])), winners_mentions, end_dt))
+    embed_msg = await _publish_giveaway_message(channel.id, embeds=build_finished_giveaway_embed(row["prize"], row["description"] or "", len(list_from_str(row["participants"])), winners_mentions, end_dt))
     cur.execute("UPDATE giveaways SET final_embed_id=? WHERE giveaway_id=?", (embed_msg.id, gid)); db.commit()
     is_auto = bool(row["auto_payout"]); share = 0
     if is_auto and new_winners:
@@ -1741,11 +1854,20 @@ async def reroll_giveaway(inter, gid: int):
     if is_auto and new_winners:
         for uid in new_winners:
             try:
-                member = guild.get_member(uid)
-                if not member: continue
-                sent = await member.send(embeds=_build_template_winner_dm(gid, row["prize"], share))
-                if sent: cur.execute("UPDATE giveaway_pending_payouts SET dm_message_id=? WHERE giveaway_id=? AND user_id=? AND paid_at=0", (sent.id, gid, uid)); db.commit()
-            except Exception as e: logger.warning(f"[giveaways] reroll DM {uid}: {e}")
+                from notifications import emit as notify_emit
+                notify_emit(
+                    "giveaway_won",
+                    int(uid),
+                    {
+                        "giveaway_name": f"#{gid}",
+                        "prize": row["prize"],
+                        "next_step": "Ожидай выдачу приза. Если нужен отзыв для получения — следуй инструкции в канале розыгрыша.",
+                        "dedupe_key": f"giveaway_reroll_won:{gid}:{uid}",
+                    },
+                    event_id=f"giveaway_reroll_won:{gid}:{uid}",
+                )
+            except Exception as e:
+                logger.warning(f"[giveaways] reroll notify {uid}: {e}")
     await send_giveaway_report(gid=gid, prize=row["prize"], winners=new_winners, share=share, is_auto=is_auto)
     await inter.edit_original_message(content=f"✅ Перевыбор выполнен для розыгрыша #{gid}")
 
@@ -1808,7 +1930,7 @@ class TemplateSelect(disnake.ui.StringSelect):
         channel = _bot.get_channel(GIVEAWAY_CHANNEL_ID)
         if not channel: return await inter.edit_original_response(content="❌ Канал не найден.")
         embeds = build_giveaway_embeds(prize, description, winners_count, 0, end_dt_utc)
-        msg = await channel.send(content="|| @everyone ||", embeds=embeds, view=GiveawayView())
+        msg = await _publish_giveaway_message(GIVEAWAY_CHANNEL_ID, content="|| @everyone ||", embeds=embeds, view=GiveawayView())
         cur.execute("""INSERT INTO giveaways (guild_id, channel_id, message_id, host_id, prize, description, winners_count, end_time, created_at, required_invites, participants, winners, status, auto_payout, payout_done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (inter.guild.id, channel.id, msg.id, inter.author.id, prize, description, winners_count, end_time, created_at, 0, "[]", "[]", "active", 1, 0))
         db.commit(); gid = cur.lastrowid
         asyncio.create_task(schedule_end(gid))

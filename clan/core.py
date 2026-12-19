@@ -1916,21 +1916,26 @@ async def send_payout_dms(bot, report: dict):
                         "> В следующем сезоне всё в твоих руках.",
                     ]
 
-            e = disnake.Embed(
-                title="💎 Клановая лига — итоги сезона",
-                description="\n".join(lines),
-                color=color
+            from notifications import emit as notify_emit
+            ok = notify_emit(
+                "clan_season_payout",
+                int(p["user_id"]),
+                {
+                    "season": season,
+                    "clan_name": p.get('clan_name','—'),
+                    "place": f"#{p['place']}" if p.get('place') else '—',
+                    "contribution": f"{p.get('contrib',0)} DC",
+                    "payout": f"{p.get('payout',0)} DC" if p.get('payout',0) > 0 else '0 DC',
+                    "formula": f"банк клана {p.get('bank',0)} DC · множитель x{p.get('bonus',1):.2f}",
+                    "dedupe_key": f"season_payout:{season}:{p['user_id']}",
+                },
+                event_id=f"clan_season_payout:{season}:{p['user_id']}",
             )
-            e.set_footer(text="Diamond Shop · Клановая лига")
-
-            await user.send(embed=e)
-            sent += 1
-            await asyncio.sleep(0.5)
-        except disnake.Forbidden:
-            skipped += 1
-            continue
+            if ok:
+                sent += 1
         except Exception as e:
-            logger.warning(f"send_payout_dms {p['user_id']}: {e}")
+            logger.warning(f"send_payout_dms notify {p['user_id']}: {e}")
+            skipped += 1
 
     logger.info(
         f"send_payout_dms: отправлено {sent} ЛС, пропущено {skipped} "

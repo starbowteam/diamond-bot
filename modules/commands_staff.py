@@ -132,6 +132,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Тест Бонус", description="Отправить тебе в ЛС: акция дня + ежедневный подарок", emoji="🧪", value="test_bonus"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
+            disnake.SelectOption(label="Сброс ЛС основного бота", description="Очистить ЛС основного бота (при след. запуске/сейчас)", emoji="🧹", value="reset_main_dms"),
         ]
         super().__init__(placeholder="Выберите действие...", min_values=1, max_values=1, options=options, custom_id="service_actions_select")
 
@@ -195,6 +196,68 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                 ephemeral=True,
             )
 
+
+        if value == "reset_main_dms":
+            await inter.response.defer(ephemeral=True)
+            try:
+                import json, asyncio
+                from core.utils import DATA_DIR, db, cur
+                flag = os.path.join(DATA_DIR, "main_dm_cleanup.flag")
+                with open(flag, 'w', encoding='utf-8') as f:
+                    json.dump({"pending": True, "requested_by": inter.author.id, "ts": int(time.time())}, f)
+
+                async def _cleanup():
+                    bot = inter.bot
+                    user_ids = set()
+                    for table, col in [("dc_cache","user_id"),("invites","member_id"),("invites","inviter_id")]:
+                        try:
+                            rows = cur.execute(f"SELECT DISTINCT {col} FROM {table} WHERE {col} IS NOT NULL").fetchall()
+                            for r in rows:
+                                try:
+                                    uid = int(r[0])
+                                    if uid > 0:
+                                        user_ids.add(uid)
+                                except Exception:
+                                    pass
+                        except Exception:
+                            pass
+                    guild = bot.get_guild(int(CONFIG.get('GUILD_ID', 0) or 0))
+                    if guild:
+                        for m in guild.members:
+                            if not m.bot:
+                                user_ids.add(m.id)
+                    deleted = 0
+                    users_done = 0
+                    for uid in list(user_ids):
+                        try:
+                            user = bot.get_user(uid) or await bot.fetch_user(uid)
+                            if not user:
+                                continue
+                            dm = user.dm_channel or await user.create_dm()
+                            async for msg in dm.history(limit=100):
+                                if msg.author and bot.user and msg.author.id == bot.user.id:
+                                    try:
+                                        await msg.delete()
+                                        deleted += 1
+                                        await asyncio.sleep(0.5)
+                                    except Exception:
+                                        pass
+                            users_done += 1
+                        except Exception:
+                            pass
+                        await asyncio.sleep(0.3)
+                    try:
+                        if os.path.exists(flag):
+                            os.remove(flag)
+                    except Exception:
+                        pass
+                    logger.info(f"main DM cleanup done: users={users_done} deleted={deleted}")
+
+                asyncio.create_task(_cleanup())
+                return await inter.edit_original_response(content="Очистка ЛС основного бота запущена в фоне. Флаг на следующий запуск тоже установлен.")
+            except Exception as e:
+                logger.exception(f'reset_main_dms: {e}')
+                return await inter.edit_original_response(content=f"Ошибка: {str(e)[:200]}")
 
         if value == "refund_all_purchases":
             from clan.panels import _RefundAllConfirmView

@@ -157,31 +157,38 @@ async def announce_deal_change(bot, deal: dict):
         logger.info(f"🔥 Анонс акции: слот {slot} — товара нет")
         return
 
-    from bonus.views import DealDMView
+    # Уведомление уходит через бот «Экономика» (DM-бот), основной бот не рассылает ЛС.
+    try:
+        from notifications import emit as notify_emit
+    except Exception:
+        notify_emit = None
 
-    embed = build_deal_dm_embed(deal)
-    view = DealDMView()
-
-    # Рассылка в ЛС только тем, у кого есть роль Club
     guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
-    if guild:
+    sent_count = 0
+    if guild and notify_emit:
         club_role = guild.get_role(CLUB_ROLE_ID)
         if club_role:
             logger.info(f"🔥 Начинаю рассылку акции дня в ЛС клубным (слот {slot})")
-            success_count = 0
             for member in club_role.members:
                 if member.bot:
                     continue
-                try:
-                    await member.send(embed=embed, view=view)
-                    success_count += 1
-                    await asyncio.sleep(1.0) # Задержка, чтобы Discord не выдал Rate Limit
-                except disnake.Forbidden:
-                    pass # У пользователя закрыты ЛС
-                except Exception as e:
-                    logger.warning(f"Ошибка отправки ЛС {member.id}: {e}")
-
-            logger.info(f"🔥 Рассылка акции дня завершена. Отправлено: {success_count} чел.")
+                ok = notify_emit(
+                    "promo_started",
+                    member.id,
+                    {
+                        "promo_id": f"deal_day_slot_{slot}",
+                        "promo_name": deal.get("title") or "Акция дня",
+                        "benefit": deal.get("description") or deal.get("benefit") or "Скидка/бонус",
+                        "conditions": deal.get("conditions") or "Подробности в магазине",
+                        "ends_at": "до конца текущей акции",
+                        "buyable": True,
+                        "dedupe_key": f"slot:{slot}",
+                    },
+                    event_id=f"promo_started:slot:{slot}:user:{member.id}",
+                )
+                if ok:
+                    sent_count += 1
+            logger.info(f"🔥 События акции дня поставлены в очередь: {sent_count} чел.")
 
     state["slot"] = slot
     state["message_id"] = 0 # Больше не храним ID сообщения в канале
