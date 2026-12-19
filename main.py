@@ -86,6 +86,21 @@ async def start_all():
     print("✅ Все боты отправлены на подключение. Ожидание событий...\n")
 
     # Запускаем параллельно
+    # 4. DM Notification bots (Достижения / Розыгрыши / Клановая / Экономика)
+    try:
+        from notifications.config import BOTS, token_for, enabled_for
+        for b in BOTS:
+            tok = token_for(b.key)
+            if enabled_for(b.key) and tok:
+                from notifications.bots import run_bot
+                tasks.append(run_bot(b.key))
+                print(f"✅ Стартую notify-бот: {b.name} ({b.key})")
+            else:
+                print(f"⚠️ Notify-бот {b.name} пропущен (нет токена {b.token_env})")
+    except Exception as e:
+        logger.error(f"Ошибка запуска notify-ботов: {e}")
+        print(f"⚠️ Ошибка запуска notify-ботов: {e}")
+
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     for i, res in enumerate(results):
