@@ -87,10 +87,16 @@ class EconomyPersistentView(disnake.ui.View):
 
 
 def _build_embed(msg):
-    e = disnake.Embed(title=msg.title, description=msg.body, color=msg.color)
+    lines = [f"**{msg.title}**", ""]
+    if msg.body:
+        lines.append(f"> {msg.body}")
+        lines.append("")
     for name, value in msg.fields:
-        e.add_field(name=name, value=value, inline=False)
-    e.set_footer(text="Diamond Notifications")
+        lines.append(f"**{name}**")
+        lines.append(f"> {value}")
+        lines.append("")
+    desc = "\n".join(lines).strip()
+    e = disnake.Embed(description=desc, color=msg.color)
     return e
 
 
