@@ -134,6 +134,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="Тест уведомлений", description="Отправить тестовые уведомления (акция/подарок/экономика)", emoji="📨", value="test_notifications"),
             disnake.SelectOption(label="Тесты системы", description="Проверка уведомлений, кнопок, дедупа, токенов, доставки", emoji="✅", value="system_tests"),
             disnake.SelectOption(label="Очистить очередь уведомлений", description="Снять все pending уведомления (стоп спама)", emoji="🛑", value="clear_notify_queue"),
+            disnake.SelectOption(label="Сбросить мой вклад в клане", description="Обнулить мой вклад в текущем клане (бонусы клана остаются)", emoji="♻️", value="reset_my_clan_contribution"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
             disnake.SelectOption(label="Сброс ЛС основного бота", description="Очистить ЛС основного бота (при след. запуске/сейчас)", emoji="🧹", value="reset_main_dms"),
         ]
@@ -363,6 +364,64 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             except Exception as e:
                 logger.exception(f"system_tests: {e}")
                 return await inter.edit_original_response(content=f"❌ Ошибка тестов: {str(e)[:300]}")
+
+        if value == "reset_my_clan_contribution":
+            await inter.response.defer(ephemeral=True)
+            try:
+                from core.utils import db, cur
+                from clan.core import get_user_clan, get_current_cycle
+
+                uid = inter.author.id
+                clan_id = get_user_clan(uid)
+                if not clan_id:
+                    return await inter.edit_original_response(content="❌ Ты не состоишь в клане.")
+
+                cycle = get_current_cycle()
+                cycle_id = int(cycle["cycle_id"])
+
+                row = cur.execute(
+                    "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions WHERE cycle_id=? AND clan_id=? AND user_id=?",
+                    (cycle_id, int(clan_id), int(uid)),
+                ).fetchone()
+                total = int(row["s"] or 0) if row else 0
+
+                cur.execute(
+                    "DELETE FROM clan_contributions WHERE cycle_id=? AND clan_id=? AND user_id=?",
+                    (cycle_id, int(clan_id), int(uid)),
+                )
+                try:
+                    cur.execute(
+                        "UPDATE clan_activity SET messages_count=0 WHERE cycle_id=? AND user_id=?",
+                        (cycle_id, int(uid)),
+                    )
+                except Exception:
+                    pass
+                db.commit()
+
+                try:
+                    from core.utils import log_discord
+                    await log_discord(
+                        title="♻️ Сброс вклада в клане",
+                        description=(
+                            f"**Пользователь:** {inter.author.mention} (`{uid}`)\n"
+                            f"**Клан ID:** `{clan_id}`\n"
+                            f"**Цикл:** `{cycle_id}`\n"
+                            f"**Обнулено вклада:** `{total} DC`\n"
+                            f"**Бонусы клана:** сохранены"
+                        ),
+                        color=0xf39c12,
+                        category="clan",
+                        source="DiamondBot",
+                    )
+                except Exception:
+                    pass
+
+                return await inter.edit_original_response(
+                    content=f"✅ Твой вклад в клане обнулён. Удалено из вклада: {total} DC (цикл {cycle_id}). Бонусы клана не трогал."
+                )
+            except Exception as e:
+                logger.exception(f"reset_my_clan_contribution: {e}")
+                return await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
 
         if value == "clear_notify_queue":
             await inter.response.defer(ephemeral=True)
