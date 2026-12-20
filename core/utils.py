@@ -8,7 +8,7 @@ import functools
 import asyncio
 import time
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any, List
 from PIL import Image, ImageDraw, ImageFont
 import disnake
