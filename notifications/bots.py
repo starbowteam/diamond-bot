@@ -185,7 +185,9 @@ class NotificationBot(commands.InteractionBot):
     @tasks.loop(seconds=20)
     async def delivery_loop(self):
         # Safety limits: small batches + delay to avoid spam/anti-spam flags.
-        rows = ndb.fetch_pending(self.bot_key, limit=1)
+        limit = max(1, int(os.getenv("NOTIFY_DELIVERY_BATCH", "1") or "1"))
+        delay = max(3, int(os.getenv("NOTIFY_DELIVERY_DELAY_SEC", "6") or "6"))
+        rows = ndb.fetch_pending(self.bot_key, limit=limit)
         for row in rows:
             event = ndb.get_event(row["event_id"])
             if not event:
@@ -224,7 +226,7 @@ class NotificationBot(commands.InteractionBot):
                 await user.send(embed=embed, view=view)
                 ndb.mark_delivery(row["event_id"], user_id, "sent", "")
                 log.info(f"[notify:{self.bot_key}] sent type={event_type} user={user_id} event={row['event_id']}")
-                await asyncio.sleep(6)
+                await asyncio.sleep(delay)
             except disnake.Forbidden as e:
                 # 20026 = quarantined/anti-spam. Stop this cycle to avoid worsening it.
                 text = str(e)
