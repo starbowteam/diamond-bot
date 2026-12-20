@@ -182,11 +182,11 @@ class NotificationBot(commands.InteractionBot):
         except Exception:
             pass
 
-    @tasks.loop(seconds=20)
+    @tasks.loop(seconds=2)
     async def delivery_loop(self):
         # Safety limits: small batches + delay to avoid spam/anti-spam flags.
         limit = max(1, int(os.getenv("NOTIFY_DELIVERY_BATCH", "1") or "1"))
-        delay = max(3, int(os.getenv("NOTIFY_DELIVERY_DELAY_SEC", "6") or "6"))
+        delay = max(0, int(os.getenv("NOTIFY_DELIVERY_DELAY_SEC", "1") or "1"))
         rows = ndb.fetch_pending(self.bot_key, limit=limit)
         for row in rows:
             event = ndb.get_event(row["event_id"])
