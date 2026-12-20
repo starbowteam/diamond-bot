@@ -247,7 +247,6 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                 sent = []
                 tests = [
                     ("promo_started", {"promo_id":"deal_day_slot_test","promo_name":"Акция дня (тест)","benefit":"Скидка 20%","conditions":"Тестовая отправка из сервисного меню","ends_at":"до 00:00 МСК","buyable":True}),
-                    ("daily_gift_available", {"gift_name":"Ежедневный подарок","available_until":"до 00:00 МСК","claimable":True,"gift_id":"daily"}),
                     ("dc_credit", {"amount":100,"reason":"Тестовое начисление","balance":"—"}),
                     ("dc_debit", {"amount":50,"reason":"Тестовое списание","balance":"—"}),
                     ("achievement_unlocked", {"name":"Тестовое достижение","desc":"Проверка уведомления","category":"Система","reward":"+10 DC"}),
