@@ -145,18 +145,26 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
 
         if value == "deal_restart":
             from modules.systems import refresh_daily_deal
-            from bonus.core import build_deal_dm_embed
-            from bonus.views import DealDMView
             from bonus.core import CLUB_ROLE_ID, current_deal_slot
             from core.utils import db, cur
+            from notifications import emit as notify_emit
             deal = refresh_daily_deal(force=True)
             if not deal:
                 return await inter.response.send_message("❌ Акция дня не настроена.", ephemeral=True)
+            slot = current_deal_slot()
             # сброс покупок акции (текущий слот), чтобы не ловили "уже купил" после перезапуска
             try:
-                slot = current_deal_slot()
                 cur.execute("DELETE FROM deal_purchases WHERE slot=?", (int(slot),))
                 db.commit()
+            except Exception:
+                pass
+            # сброс отметки анонса, чтобы расписание/повтор не блокировались
+            try:
+                from bonus.core import _load_announce_state, _save_announce_state
+                st = _load_announce_state()
+                st["slot"] = 0
+                st["message_id"] = 0
+                _save_announce_state(st)
             except Exception:
                 pass
             await inter.response.defer(ephemeral=True)
@@ -169,13 +177,28 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             fail = 0
             for m in members:
                 try:
-                    await m.send(embed=build_deal_dm_embed(deal), view=DealDMView())
-                    ok += 1
+                    queued = notify_emit(
+                        "promo_started",
+                        m.id,
+                        {
+                            "promo_id": f"deal_day_slot_{slot}",
+                            "promo_name": deal.get("title") or "Акция дня",
+                            "benefit": deal.get("description") or deal.get("benefit") or "Скидка/бонус",
+                            "conditions": deal.get("conditions") or "Подробности в магазине",
+                            "ends_at": "до конца текущей акции",
+                            "buyable": True,
+                            "dedupe_key": f"slot:{slot}:manual:{int(time.time())}",
+                        },
+                        event_id=f"promo_started:slot:{slot}:user:{m.id}:manual:{int(time.time())}",
+                    )
+                    if queued:
+                        ok += 1
+                    else:
+                        fail += 1
                 except Exception:
                     fail += 1
-                await asyncio.sleep(0.7)
-            logger.info(f"deal_restart global: ok={ok} fail={fail} by={inter.author.id}")
-            return await inter.edit_original_response(content=f"✅ Перезапуск акции выполнен: покупки слота сброшены, рассылка отправлена. Успешно: {ok}, ошибок: {fail}.")
+            logger.info(f"deal_restart queued: ok={ok} fail={fail} by={inter.author.id} slot={slot}")
+            return await inter.edit_original_response(content=f"✅ Перезапуск акции выполнен. Покупки слота сброшены, уведомления акции поставлены в очередь (бот Экономика). В очередь: {ok}, ошибок: {fail}.")
 
         if value == "test_bonus":
             from modules.systems import refresh_daily_deal
