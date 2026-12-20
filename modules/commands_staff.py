@@ -203,24 +203,38 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
 
         if value == "test_bonus":
             from modules.systems import refresh_daily_deal
-            from bonus.core import build_deal_dm_embed
-            from bonus.views import DealDMView
-
+            from bonus.core import current_deal_slot
+            from notifications import emit as notify_emit
+            await inter.response.defer(ephemeral=True)
             deal = refresh_daily_deal()
-            if not deal:
-                return await inter.response.send_message("❌ Акция дня не настроена.", ephemeral=True)
-            try:
-                await inter.author.send(embed=build_deal_dm_embed(deal), view=DealDMView())
-            except Exception as e:
-                logger.warning(f"test_bonus DM: {e}")
-                return await inter.response.send_message(
-                    f"❌ Не удалось отправить ЛС (проверь, что ЛС открыты): {str(e)[:150]}",
-                    ephemeral=True,
+            stamp = int(time.time())
+            results = []
+            if deal:
+                slot = current_deal_slot()
+                ok = notify_emit(
+                    "promo_started",
+                    inter.author.id,
+                    {
+                        "promo_id": f"deal_day_slot_{slot}",
+                        "promo_name": deal.get("title") or "Акция дня",
+                        "benefit": deal.get("description") or deal.get("benefit") or "Скидка/бонус",
+                        "conditions": deal.get("conditions") or "Подробности в магазине",
+                        "ends_at": "до конца текущей акции",
+                        "buyable": True,
+                    },
+                    event_id=f"test:promo:{inter.author.id}:{stamp}",
                 )
-            return await inter.response.send_message(
-                "✅ Тестовое сообщение «Акция дня + ежедневный подарок» отправлено тебе в ЛС.",
-                ephemeral=True,
+                results.append(f"{'✅' if ok else '⚠️'} Акция дня поставлена в очередь")
+            else:
+                results.append("⚠️ Акция дня не настроена")
+            ok2 = notify_emit(
+                "daily_gift_available",
+                inter.author.id,
+                {"gift_name": "Ежедневный подарок", "available_until": "до 00:00 МСК", "claimable": True, "gift_id": "daily"},
+                event_id=f"test:gift:{inter.author.id}:{stamp}",
             )
+            results.append(f"{'✅' if ok2 else '⚠️'} Ежедневный подарок поставлен в очередь")
+            return await inter.edit_original_response(content="**Тест бонус-уведомлений**\n" + "\n".join(results) + "\n\nПроверяй ЛС от бота «Экономика».")
 
 
         if value == "test_notifications":
@@ -243,22 +257,8 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                 for etype, payload in tests:
                     ok = notify_emit(etype, uid, payload, event_id=f"test:{etype}:{uid}:{stamp}")
                     sent.append(f"{'✅' if ok else '⚠️'} {etype}")
-                # также отправим реальное тестовое сообщение акции (как видит пользователь) в ЛС
-                extra = ""
-                try:
-                    from modules.systems import refresh_daily_deal
-                    from bonus.core import build_deal_dm_embed
-                    from bonus.views import DealDMView
-                    deal = refresh_daily_deal()
-                    if deal:
-                        await inter.author.send(embed=build_deal_dm_embed(deal), view=DealDMView())
-                        extra = "\n✅ Реальное сообщение акции дня (основной бот) отправлено в ЛС."
-                    else:
-                        extra = "\n⚠️ Акция дня не настроена (refresh_daily_deal вернул пусто)."
-                except Exception as e:
-                    extra = f"\n⚠️ Реальное сообщение акции не отправлено: {str(e)[:180]}"
                 return await inter.edit_original_response(
-                    content="**Тест уведомлений запущен**\n" + "\n".join(sent) + extra + "\n\nЕсли notify-боты запущены, тестовые уведомления придут в ЛС от соответствующих ботов."
+                    content="**Тест уведомлений запущен**\n" + "\n".join(sent) + "\n\nПроверяй ЛС от соответствующих notify-ботов (без дублей от основного бота)."
                 )
             except Exception as e:
                 logger.exception(f"test_notifications: {e}")
