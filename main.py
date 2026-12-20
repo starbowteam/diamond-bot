@@ -94,9 +94,13 @@ async def start_all():
             if enabled_for(b.key) and tok:
                 from notifications.bots import run_bot
                 tasks.append(run_bot(b.key))
-                print(f"✅ Стартую notify-бот: {b.name} ({b.key})")
+                msg = f"Стартую notify-бот: {b.name} ({b.key})"
+                logger.info(msg)
+                print(f"✅ {msg}")
             else:
-                print(f"⚠️ Notify-бот {b.name} пропущен (нет токена {b.token_env})")
+                msg = f"Notify-бот {b.name} пропущен (нет токена {b.token_env} или disabled)"
+                logger.warning(msg)
+                print(f"⚠️ {msg}")
     except Exception as e:
         logger.error(f"Ошибка запуска notify-ботов: {e}")
         print(f"⚠️ Ошибка запуска notify-ботов: {e}")
