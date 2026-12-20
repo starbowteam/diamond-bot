@@ -218,7 +218,32 @@ class NotificationBot(commands.InteractionBot):
             try:
                 embed = _build_embed(msg)
                 view = disnake.utils.MISSING
-                if self.bot_key == "economy" and msg.action:
+                # Спец-кейс: акция дня — красивый старый вид + реальная кнопка покупки.
+                if self.bot_key == "economy" and event_type == "promo_started":
+                    try:
+                        from bonus.core import build_deal_dm_embed
+                        from bonus.views import DealView
+                        from modules.systems import refresh_daily_deal
+                        deal = payload.get("deal")
+                        if not isinstance(deal, dict):
+                            deal = refresh_daily_deal()
+                        if deal:
+                            embed = build_deal_dm_embed(deal)
+                            class _PromoView(disnake.ui.View):
+                                def __init__(self, deal_obj):
+                                    super().__init__(timeout=None)
+                                    self.deal = deal_obj
+                                    try:
+                                        buy = DealView(deal_obj).children[0]
+                                        self.add_item(buy)
+                                    except Exception:
+                                        pass
+                                    # кнопка подарка (реальный claim)
+                                    self.add_item(disnake.ui.Button(label="Забрать подарок", style=disnake.ButtonStyle.green, custom_id="notify:economy:claim_gift"))
+                            view = _PromoView(deal)
+                    except Exception as e:
+                        log.warning(f"[notify:economy] promo embed fallback: {e}")
+                elif self.bot_key == "economy" and msg.action:
                     if msg.action.kind == "claim_gift":
                         view = EconomyPersistentView()
                     elif msg.action.kind == "buy_promo":
