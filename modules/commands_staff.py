@@ -133,6 +133,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             disnake.SelectOption(label="Тест Бонус", description="Отправить тебе в ЛС: акция дня + ежедневный подарок", emoji="🧪", value="test_bonus"),
             disnake.SelectOption(label="Тест уведомлений", description="Отправить тестовые уведомления (акция/подарок/экономика)", emoji="📨", value="test_notifications"),
             disnake.SelectOption(label="Тесты системы", description="Проверка уведомлений, кнопок, дедупа, токенов, доставки", emoji="✅", value="system_tests"),
+            disnake.SelectOption(label="Очистить очередь уведомлений", description="Снять все pending уведомления (стоп спама)", emoji="🛑", value="clear_notify_queue"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
             disnake.SelectOption(label="Сброс ЛС основного бота", description="Очистить ЛС основного бота (при след. запуске/сейчас)", emoji="🧹", value="reset_main_dms"),
         ]
@@ -363,6 +364,21 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             except Exception as e:
                 logger.exception(f"system_tests: {e}")
                 return await inter.edit_original_response(content=f"❌ Ошибка тестов: {str(e)[:300]}")
+
+        if value == "clear_notify_queue":
+            await inter.response.defer(ephemeral=True)
+            try:
+                from notifications import db as ndb
+                c = ndb.conn()
+                row = c.execute("SELECT COUNT(*) AS c FROM notify_deliveries WHERE status='pending'").fetchone()
+                pending = int(row["c"] if row else 0)
+                c.execute("UPDATE notify_deliveries SET status='skipped', error='manual_clear_service_menu' WHERE status='pending'")
+                c.commit()
+                logger.info(f"notify queue cleared by {inter.author.id}: pending={pending}")
+                return await inter.edit_original_response(content=f"🛑 Очередь уведомлений очищена. Снято pending: {pending}.")
+            except Exception as e:
+                logger.exception(f"clear_notify_queue: {e}")
+                return await inter.edit_original_response(content=f"❌ Ошибка очистки очереди: {str(e)[:200]}")
 
         if value == "reset_main_dms":
             await inter.response.defer(ephemeral=True)

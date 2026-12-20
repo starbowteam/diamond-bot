@@ -182,15 +182,17 @@ class NotificationBot(commands.InteractionBot):
         except Exception:
             pass
 
-    @tasks.loop(seconds=5)
+    @tasks.loop(seconds=15)
     async def delivery_loop(self):
-        rows = ndb.fetch_pending(self.bot_key, limit=20)
+        # Safety limits: small batches + delay to avoid spam/anti-spam flags.
+        rows = ndb.fetch_pending(self.bot_key, limit=3)
         for row in rows:
             event = ndb.get_event(row["event_id"])
             if not event:
                 ndb.mark_delivery(row["event_id"], row["user_id"], "failed", "event missing")
                 continue
             user_id = int(row["user_id"])
+            event_type = str(event["event_type"])
             if not ndb.is_subscribed(user_id, self.bot_key):
                 ndb.mark_delivery(row["event_id"], user_id, "skipped", "unsubscribed")
                 continue
@@ -199,7 +201,7 @@ class NotificationBot(commands.InteractionBot):
             except Exception:
                 payload = {}
             try:
-                msg = build_message(event["event_type"], payload)
+                msg = build_message(event_type, payload)
             except Exception as e:
                 ndb.mark_delivery(row["event_id"], user_id, "failed", f"template:{e}")
                 continue
@@ -208,6 +210,7 @@ class NotificationBot(commands.InteractionBot):
                 user = self.get_user(user_id) or await self.fetch_user(user_id)
             except Exception as e:
                 ndb.mark_delivery(row["event_id"], user_id, "failed", f"fetch_user:{e}")
+                await asyncio.sleep(1)
                 continue
 
             try:
@@ -221,11 +224,28 @@ class NotificationBot(commands.InteractionBot):
                 await user.send(embed=embed, view=view)
                 ndb.mark_delivery(row["event_id"], user_id, "sent", "")
                 log.info(f"[notify:{self.bot_key}] sent type={event_type} user={user_id} event={row['event_id']}")
-            except disnake.Forbidden:
-                ndb.mark_delivery(row["event_id"], user_id, "failed", "dm_closed")
+                await asyncio.sleep(2)
+            except disnake.Forbidden as e:
+                # 20026 = quarantined/anti-spam. Stop this cycle to avoid worsening it.
+                text = str(e)
+                ndb.mark_delivery(row["event_id"], user_id, "failed", f"forbidden:{text[:200]}")
+                if "20026" in text or "anti-spam" in text.lower():
+                    log.error(f"[notify:{self.bot_key}] quarantined/blocked by Discord anti-spam; pausing deliveries: {e}")
+                    await self._log(f"[notify:{self.bot_key}] PAUSED (anti-spam/quarantine): {text[:300]}")
+                    self.delivery_loop.change_interval(seconds=300)
+                    return
+            except disnake.HTTPException as e:
+                status = getattr(e, "status", None)
+                ndb.mark_delivery(row["event_id"], user_id, "failed", f"http:{status}:{str(e)[:200]}")
+                if status == 429:
+                    log.warning(f"[notify:{self.bot_key}] rate limited; backing off")
+                    self.delivery_loop.change_interval(seconds=120)
+                    return
+                await asyncio.sleep(2)
             except Exception as e:
-                ndb.mark_delivery(row["event_id"], user_id, "failed", str(e))
+                ndb.mark_delivery(row["event_id"], user_id, "failed", str(e)[:300])
                 await self._log(f"[notify:{self.bot_key}] delivery error user={user_id} event={row['event_id']}: {e}")
+                await asyncio.sleep(2)
 
     @delivery_loop.before_loop
     async def before_delivery(self):
