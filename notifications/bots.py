@@ -220,6 +220,7 @@ class NotificationBot(commands.InteractionBot):
                         view = EconomyActionView(msg.action)
                 await user.send(embed=embed, view=view)
                 ndb.mark_delivery(row["event_id"], user_id, "sent", "")
+                log.info(f"[notify:{self.bot_key}] sent type={event_type} user={user_id} event={row['event_id']}")
             except disnake.Forbidden:
                 ndb.mark_delivery(row["event_id"], user_id, "failed", "dm_closed")
             except Exception as e:

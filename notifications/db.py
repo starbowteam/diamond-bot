@@ -55,6 +55,16 @@ def init_db(c: sqlite3.Connection = None) -> None:
     );
 
     CREATE INDEX IF NOT EXISTS idx_notify_deliveries_status ON notify_deliveries(status, bot_key, created_at);
+
+    CREATE TABLE IF NOT EXISTS notify_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        actor_id INTEGER DEFAULT 0,
+        target_id INTEGER DEFAULT 0,
+        details TEXT DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_notify_audit_ts ON notify_audit(ts DESC);
     """)
     c.commit()
 
@@ -127,3 +137,14 @@ def mark_delivery(event_id: str, user_id: int, status: str, error: str = "") -> 
         (status, (error or "")[:500], status, int(time.time()), event_id, int(user_id)),
     )
     c.commit()
+
+def audit(action: str, actor_id: int = 0, target_id: int = 0, details: str = "") -> None:
+    try:
+        c = conn()
+        c.execute(
+            "INSERT INTO notify_audit(ts, action, actor_id, target_id, details) VALUES(?,?,?,?,?)",
+            (int(time.time()), str(action), int(actor_id or 0), int(target_id or 0), str(details or "")[:1000]),
+        )
+        c.commit()
+    except Exception:
+        pass

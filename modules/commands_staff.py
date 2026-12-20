@@ -131,6 +131,8 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
         options = [
             disnake.SelectOption(label="Перезапуск акции дня", description="Сброс покупок акции + глобальная рассылка всем", emoji="🔄", value="deal_restart"),
             disnake.SelectOption(label="Тест Бонус", description="Отправить тебе в ЛС: акция дня + ежедневный подарок", emoji="🧪", value="test_bonus"),
+            disnake.SelectOption(label="Тест уведомлений", description="Отправить тестовые уведомления (акция/подарок/экономика)", emoji="📨", value="test_notifications"),
+            disnake.SelectOption(label="Тесты системы", description="Проверка уведомлений, кнопок, дедупа, токенов, доставки", emoji="✅", value="system_tests"),
             disnake.SelectOption(label="Вернуть всем товары за DC", description="Очистить DC-инвентарь и вернуть стоимость на баланс", emoji="⚠️", value="refund_all_purchases"),
             disnake.SelectOption(label="Сброс ЛС основного бота", description="Очистить ЛС основного бота (при след. запуске/сейчас)", emoji="🧹", value="reset_main_dms"),
         ]
@@ -196,6 +198,148 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                 ephemeral=True,
             )
 
+
+        if value == "test_notifications":
+            await inter.response.defer(ephemeral=True)
+            try:
+                from notifications import emit as notify_emit
+                from datetime import datetime, timezone, timedelta
+                uid = inter.author.id
+                stamp = datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')
+                sent = []
+                tests = [
+                    ("promo_started", {"promo_id":"deal_day_slot_test","promo_name":"Акция дня (тест)","benefit":"Скидка 20%","conditions":"Тестовая отправка из сервисного меню","ends_at":"до 00:00 МСК","buyable":True}),
+                    ("daily_gift_available", {"gift_name":"Ежедневный подарок","available_until":"до 00:00 МСК","claimable":True,"gift_id":"daily"}),
+                    ("dc_credit", {"amount":100,"reason":"Тестовое начисление","balance":"—"}),
+                    ("dc_debit", {"amount":50,"reason":"Тестовое списание","balance":"—"}),
+                    ("achievement_unlocked", {"name":"Тестовое достижение","desc":"Проверка уведомления","category":"Система","reward":"+10 DC"}),
+                    ("giveaway_joined", {"giveaway_name":"Тестовый розыгрыш","prize":"Тестовый приз","entry_no":"#1","ends_at":"скоро"}),
+                    ("clan_bonus", {"clan_name":"Кристализация","bonus":"+100 очков","reason":"Тест","season":"Сезон 1"}),
+                ]
+                for etype, payload in tests:
+                    ok = notify_emit(etype, uid, payload, event_id=f"test:{etype}:{uid}:{stamp}")
+                    sent.append(f"{'✅' if ok else '⚠️'} {etype}")
+                # также отправим реальное тестовое сообщение акции (как видит пользователь) в ЛС
+                extra = ""
+                try:
+                    from modules.systems import refresh_daily_deal
+                    from bonus.core import build_deal_dm_embed
+                    from bonus.views import DealDMView
+                    deal = refresh_daily_deal()
+                    if deal:
+                        await inter.author.send(embed=build_deal_dm_embed(deal), view=DealDMView())
+                        extra = "\n✅ Реальное сообщение акции дня (основной бот) отправлено в ЛС."
+                    else:
+                        extra = "\n⚠️ Акция дня не настроена (refresh_daily_deal вернул пусто)."
+                except Exception as e:
+                    extra = f"\n⚠️ Реальное сообщение акции не отправлено: {str(e)[:180]}"
+                return await inter.edit_original_response(
+                    content="**Тест уведомлений запущен**\n" + "\n".join(sent) + extra + "\n\nЕсли notify-боты запущены, тестовые уведомления придут в ЛС от соответствующих ботов."
+                )
+            except Exception as e:
+                logger.exception(f"test_notifications: {e}")
+                return await inter.edit_original_response(content=f"❌ Ошибка теста уведомлений: {str(e)[:300]}")
+
+        if value == "system_tests":
+            await inter.response.defer(ephemeral=True)
+            results = []
+            try:
+                # 1) templates
+                try:
+                    from notifications.templates import build_message
+                    from notifications.models import EVENT_BOT
+                    from notifications.bots import _build_embed, EconomyActionView, EconomyPersistentView
+                    import asyncio as _aio
+                    for et, bot_key in EVENT_BOT.items():
+                        msg = build_message(et, {"promo_id":"deal_day_slot_1","claimable":True,"buyable":True,"amount":10,"balance":"10 DC","reason":"test"})
+                        emb = _build_embed(msg)
+                        assert emb.title or emb.description
+                    results.append(f"✅ Шаблоны: {len(EVENT_BOT)}/{len(EVENT_BOT)}")
+                except Exception as e:
+                    results.append(f"❌ Шаблоны: {e}")
+
+                # 2) queue dedupe
+                try:
+                    from notifications.dispatcher import emit as notify_emit
+                    from notifications import db as ndb
+                    import tempfile, os as _os
+                    old_db = _os.environ.get('NOTIFY_DB_PATH')
+                    tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.db'); tmp.close()
+                    _os.environ['NOTIFY_DB_PATH'] = tmp.name
+                    # reset singleton
+                    ndb._conn = None
+                    eid = "test:system:1"
+                    a = notify_emit('dc_credit', inter.author.id, {'amount':1,'reason':'t','balance':'1'}, event_id=eid)
+                    b = notify_emit('dc_credit', inter.author.id, {'amount':1,'reason':'t','balance':'1'}, event_id=eid)
+                    if old_db:
+                        _os.environ['NOTIFY_DB_PATH'] = old_db
+                    else:
+                        _os.environ.pop('NOTIFY_DB_PATH', None)
+                    ndb._conn = None
+                    results.append("✅ Очередь/дедуп: OK" if (a and not b) else f"❌ Очередь/дедуп: first={a} second={b}")
+                    try:
+                        _os.unlink(tmp.name)
+                    except Exception:
+                        pass
+                except Exception as e:
+                    results.append(f"❌ Очередь/дедуп: {e}")
+
+                # 3) economy buttons
+                try:
+                    from notifications.templates import build_message
+                    from notifications.bots import EconomyActionView, EconomyPersistentView, _build_embed
+                    msg = build_message('daily_gift_available', {'gift_name':'Подарок','available_until':'до 00:00 МСК','claimable':True,'gift_id':'daily'})
+                    v = EconomyPersistentView()
+                    assert len(v.children) >= 1
+                    msg2 = build_message('promo_started', {'promo_name':'Акция','benefit':'-20%','conditions':'x','ends_at':'soon','buyable':True,'promo_id':'deal_day_slot_1'})
+                    v2 = EconomyActionView(msg2.action)
+                    assert len(v2.children) == 1
+                    url = getattr(v2.children[0], 'url', None)
+                    results.append(f"✅ Кнопки экономики: OK (promo url={'есть' if url else 'нет'})")
+                except Exception as e:
+                    results.append(f"❌ Кнопки экономики: {e}")
+
+                # 4) tokens/config
+                try:
+                    from notifications.config import BOTS, token_for, enabled_for
+                    for b in BOTS:
+                        tok = token_for(b.key)
+                        en = enabled_for(b.key)
+                        results.append(f"{'✅' if (tok and en) else '⚠️'} Bot {b.key}: token={'есть' if tok else 'НЕТ'}, enabled={en}")
+                except Exception as e:
+                    results.append(f"❌ Конфиг notify-ботов: {e}")
+
+                # 5) giveaway publish token
+                gw = (os.getenv('NOTIFY_GIVEAWAYS_TOKEN') or '').strip()
+                results.append(f"{'✅' if gw else '⚠️'} NOTIFY_GIVEAWAYS_TOKEN: {'есть' if gw else 'НЕТ (публикация уйдёт в fallback)'}")
+
+                # 6) daily gift status check (no state change)
+                try:
+                    from modules.dc import get_daily_gift_status
+                    st = get_daily_gift_status(inter.author.id)
+                    results.append(f"✅ Daily gift status: ready={st.get('ready')} next_ts={st.get('next_ts')}")
+                except Exception as e:
+                    results.append(f"❌ Daily gift status: {e}")
+
+                # 7) deal status
+                try:
+                    from modules.systems import refresh_daily_deal
+                    deal = refresh_daily_deal()
+                    if deal:
+                        item = (deal.get('item_data') or {}).get('name') or '?'
+                        results.append(f"✅ Акция дня: {item} / {deal.get('new_price')} DC")
+                    else:
+                        results.append("⚠️ Акция дня: не настроена")
+                except Exception as e:
+                    results.append(f"❌ Акция дня: {e}")
+
+                text = "**Тесты системы (итог)**\n" + "\n".join(results)
+                if len(text) > 1900:
+                    text = text[:1900] + "\n..."
+                return await inter.edit_original_response(content=text)
+            except Exception as e:
+                logger.exception(f"system_tests: {e}")
+                return await inter.edit_original_response(content=f"❌ Ошибка тестов: {str(e)[:300]}")
 
         if value == "reset_main_dms":
             await inter.response.defer(ephemeral=True)

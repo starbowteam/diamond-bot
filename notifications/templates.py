@@ -69,6 +69,11 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
             "Увы, в этот раз без приза, желаем удачи позже!",
             [], 0x95a5a6)
 
+    if event_type == "giveaway_ending_soon":
+        return NotifyMessage(bot, event_type, "⏳ Розыгрыш скоро завершится!",
+            f"Розыгрыш скоро закончится.\n\n**Розыгрыш:** {_v(p.get('giveaway_name'))}\n**Приз:** {_v(p.get('prize','—'))}\n**Осталось:** {_v(p.get('left','меньше часа'))}\n**Окончание:** {_v(p.get('ends_at','—'))}",
+            [], 0xf39c12)
+
     # CLAN
     if event_type == "clan_season_payout":
         return NotifyMessage(bot, event_type, "⚔️ Итоги сезона клана",

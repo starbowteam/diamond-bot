@@ -727,6 +727,7 @@ async def daily_gift_reminder_task():
     try:
         from core.utils import CONFIG, get_item, give_item, GUILD_ID
         from modules.dc import get_daily_gift_status
+        from notifications import emit as notify_emit
         guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or GUILD_ID))
         if not guild:
             return
@@ -742,21 +743,24 @@ async def daily_gift_reminder_task():
                 if get_item(m.id, "daily_gift_reminder") is not None:
                     continue
                 give_item(m.id, "daily_gift_reminder", hours=20)
-                embed = disnake.Embed(
-                    title="🎁 Ежедневный подарок ждёт тебя",
-                    description=(
-                        "Не забудь забрать **ежедневный подарок**.\n\n"
-                        "Профиль: <#1540018373503483934> → кнопка **«Подарок»**"
-                    ),
-                    color=6776679,
+                ok = notify_emit(
+                    "daily_gift_available",
+                    m.id,
+                    {
+                        "gift_name": "Ежедневный подарок",
+                        "available_until": "до 00:00 МСК",
+                        "claimable": True,
+                        "gift_id": "daily",
+                    },
+                    event_id=f"daily_gift_available:{m.id}:{datetime.now(MSK).strftime('%Y-%m-%d')}:reminder",
                 )
-                await m.send(embed=embed)
-                sent += 1
-                await asyncio.sleep(0.5)
+                if ok:
+                    sent += 1
+                await asyncio.sleep(0.1)
             except Exception:
                 pass
         if sent:
-            logger.info(f"daily_gift_reminder: sent={sent}")
+            logger.info(f"daily_gift_reminder queued={sent}")
     except Exception as e:
         logger.exception(f"daily_gift_reminder_task: {e}")
 
@@ -805,6 +809,54 @@ async def salary_main_task():
         await try_pay_salary()
     except Exception as e:
         logger.exception(f"salary_main_task: {e}")
+
+@tasks.loop(minutes=5)
+async def giveaway_ending_soon_task():
+    await bot.wait_until_ready()
+    try:
+        from core.utils import cur
+        from notifications import emit as notify_emit
+        import json as _json
+        now = int(time.time())
+        soon = now + 3600
+        rows = cur.execute(
+            "SELECT giveaway_id, prize, end_time, participants FROM giveaways WHERE status='active' AND end_time > ? AND end_time <= ?",
+            (now, soon),
+        ).fetchall()
+        for row in rows:
+            try:
+                gid = row["giveaway_id"]
+                prize = row["prize"] or "Приз"
+                ends_at = datetime.fromtimestamp(row["end_time"], MSK).strftime("%d.%m.%Y %H:%M МСК")
+                left_min = max(1, int((row["end_time"] - now) // 60))
+                left = f"{left_min} мин."
+                participants = []
+                try:
+                    participants = _json.loads(row["participants"] or "[]")
+                except Exception:
+                    participants = []
+                for uid in participants:
+                    try:
+                        uid = int(uid)
+                    except Exception:
+                        continue
+                    notify_emit(
+                        "giveaway_ending_soon",
+                        uid,
+                        {
+                            "giveaway_name": f"#{gid}",
+                            "prize": prize,
+                            "left": left,
+                            "ends_at": ends_at,
+                            "dedupe_key": f"giveaway_ending_soon:{gid}:{uid}",
+                        },
+                        event_id=f"giveaway_ending_soon:{gid}:{uid}",
+                    )
+            except Exception as e:
+                logger.warning(f"giveaway_ending_soon row err: {e}")
+    except Exception as e:
+        logger.exception(f"giveaway_ending_soon_task: {e}")
+
 
 @tasks.loop(minutes=1)
 async def unused_purchase_reminder_task():
@@ -1018,7 +1070,7 @@ async def on_ready():
         await bot.change_presence(activity=disnake.Game(name="Слежу за магазином и экономикой"))
 
         try:
-            from modules.giveaways import setup_giveaways
+            from modules.systems import setup_giveaways
             setup_giveaways(bot)
             logger.info("🎁 Модуль розыгрышей подключён")
         except Exception as e:
@@ -1197,6 +1249,8 @@ async def on_ready():
             salary_main_task.start()
         if not unused_purchase_reminder_task.is_running():
             unused_purchase_reminder_task.start()
+        if not giveaway_ending_soon_task.is_running():
+            giveaway_ending_soon_task.start()
         if not daily_activity_payout_task.is_running():
             daily_activity_payout_task.start()
         if not banner_watchdog_task.is_running():
@@ -1685,7 +1739,7 @@ async def on_message(message: disnake.Message):
             logger.warning(f"clan review hook: {e}")
 
         try:
-            from modules.giveaways import process_pending_payouts
+            from modules.systems import process_pending_payouts
             paid = await process_pending_payouts(bot, user_id)
             if paid > 0:
                 logger.info(f"💰 Призы за розыгрыши выплачены: {user_id} → {paid} DC")

@@ -33,6 +33,7 @@ EVENT_BOT = {
     "giveaway_updated": "giveaways",
     "giveaway_won": "giveaways",
     "giveaway_lost": "giveaways",
+    "giveaway_ending_soon": "giveaways",
     # clan
     "clan_season_payout": "clan",
     "clan_bonus": "clan",
