@@ -3,6 +3,7 @@ import os
 import asyncio
 import logging
 import json
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 import disnake
@@ -178,7 +179,16 @@ class NotificationBot(commands.InteractionBot):
             except Exception:
                 return
         try:
-            await ch.send(text[:1900])
+            now = datetime.now(timezone(timedelta(hours=3))).strftime("%H:%M МСК")
+            embed = disnake.Embed(
+                title=f"📝 Лог уведомлений",
+                description=f"> {text[:1800]}",
+                color=0x2f3136,
+                timestamp=datetime.now(timezone.utc),
+            )
+            embed.set_image(url=STRIPE_URL)
+            embed.set_footer(text=f"{self.notify_name} • {now}")
+            await ch.send(embed=embed)
         except Exception:
             pass
 

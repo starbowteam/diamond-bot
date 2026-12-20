@@ -45,6 +45,8 @@ CONFIG = {
     "TICKET_MANAGE_ROLES": [1471844291595731016, 1127428607606796294],
     "LOG_CHANNEL_ID": 1462418981825810535,
     "LOG_CHANNEL_ID_PANEL": 1462418981825810535,
+    "LOG_CHANNEL_DC_ORDERS": 1530453871581855744,
+    "LOG_CHANNEL_CLAN_ACH": 1584076966317920309,
     "LOG_TICKET_CHANNEL_ID": 1530453871581855744,
     "MODERATION_LOG_CHANNEL": 1531731027272269895,
     "DC_PANEL_CHANNEL": 1531731804828991611,
@@ -439,16 +441,32 @@ def has_ticket_manage_roles(author):
 # ============================================================
 # Логирование в Discord
 # ============================================================
-async def log_discord(title: str, description: str, color: int = 0x00ff00, panel: bool = False, fields: list = None, channel_id: int = None):
+LOG_STRIPE_URL = "https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aeaabe3&is=6ae95a63&hm=9f64fd7deb75b088ad88aec985099620a358aa0dde41e94db426b5a0d8b4fa36&"
+MSK_TZ = timezone(timedelta(hours=3))
+
+
+def _log_channel_for(category: str = "", panel: bool = False, channel_id: int = None, title: str = "", description: str = "") -> int:
+    if channel_id:
+        return int(channel_id)
+    cat = (category or "").strip().lower()
+    text = f"{title} {description}".lower()
+    if cat in ("dc", "money", "order", "orders", "shop", "economy") or any(k in text for k in ["dc", "diamond coin", "баланс", "начисл", "списан", "покупк", "заказ", "оплат", "чек", "счёт", "счет", "возврат", "акци"]):
+        if not any(k in text for k in ["клан", "clan", "сезон", "достиж", "ачив"]):
+            return int(CONFIG.get("LOG_CHANNEL_DC_ORDERS") or CONFIG["LOG_CHANNEL_ID"])
+    if cat in ("clan", "clans", "achievement", "achievements") or any(k in text for k in ["клан", "clan", "сезон", "достиж", "ачив", "квест"]):
+        return int(CONFIG.get("LOG_CHANNEL_CLAN_ACH") or CONFIG["LOG_CHANNEL_ID"])
+    if panel:
+        return int(CONFIG.get("LOG_CHANNEL_ID_PANEL") or CONFIG["LOG_CHANNEL_ID"])
+    return int(CONFIG.get("LOG_CHANNEL_ID"))
+
+
+async def log_discord(title: str, description: str, color: int = 0x2f3136, panel: bool = False, fields: list = None, channel_id: int = None, category: str = "", source: str = ""):
     try:
         from core.bot import bot
     except ImportError:
         return
     try:
-        if channel_id:
-            ch_id = channel_id
-        else:
-            ch_id = CONFIG["LOG_CHANNEL_ID_PANEL"] if panel else CONFIG["LOG_CHANNEL_ID"]
+        ch_id = _log_channel_for(category=category, panel=panel, channel_id=channel_id, title=title, description=description)
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
         if not guild:
             logger.warning("log_discord: guild not found")
@@ -457,15 +475,35 @@ async def log_discord(title: str, description: str, color: int = 0x00ff00, panel
         if not log_ch:
             logger.warning("log_discord: channel %s not found", ch_id)
             return
+
+        lines = []
+        for raw in str(description or "").split("\n"):
+            line = raw.rstrip()
+            if not line:
+                lines.append("")
+            elif line.startswith(">"):
+                lines.append(line)
+            else:
+                lines.append(f"> {line}")
+        desc = "\n".join(lines).strip() or None
+
         embed = disnake.Embed(
             title=title,
-            description=description,
+            description=desc,
             color=color,
-            timestamp=datetime.now(timezone.utc)
+            timestamp=datetime.now(MSK_TZ)
         )
         if fields:
-            for name, value, inline in fields:
+            for item in fields:
+                try:
+                    name, value, inline = item
+                except Exception:
+                    continue
                 embed.add_field(name=name, value=value, inline=inline)
+        embed.set_image(url=LOG_STRIPE_URL)
+        now = datetime.now(MSK_TZ).strftime("%H:%M МСК")
+        src = source or "DiamondBot"
+        embed.set_footer(text=f"{src} • {now}")
         await log_ch.send(embed=embed)
     except Exception as e:
         logger.exception("Ошибка логирования в Discord: %s", e)
