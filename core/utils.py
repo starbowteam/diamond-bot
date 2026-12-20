@@ -47,7 +47,8 @@ CONFIG = {
     "LOG_CHANNEL_ID_PANEL": 1462418981825810535,
     "LOG_CHANNEL_DC_ORDERS": 1530453871581855744,
     "LOG_CHANNEL_CLAN_ACH": 1584076966317920309,
-    "LOG_TICKET_CHANNEL_ID": 1530453871581855744,
+    "LOG_CHANNEL_HR_TICKETS": 1584078362496995440,
+    "LOG_TICKET_CHANNEL_ID": 1584078362496995440,
     "MODERATION_LOG_CHANNEL": 1531731027272269895,
     "DC_PANEL_CHANNEL": 1531731804828991611,
     "TOP_CHANNEL_ID": 1532278656519635104,
@@ -450,11 +451,22 @@ def _log_channel_for(category: str = "", panel: bool = False, channel_id: int = 
         return int(channel_id)
     cat = (category or "").strip().lower()
     text = f"{title} {description}".lower()
-    if cat in ("dc", "money", "order", "orders", "shop", "economy") or any(k in text for k in ["dc", "diamond coin", "баланс", "начисл", "списан", "покупк", "заказ", "оплат", "чек", "счёт", "счет", "возврат", "акци"]):
+
+    # HR / консультант / тикеты на реальные деньги
+    if cat in ("hr", "consultant", "ticket", "tickets", "real_order", "real_money") or any(k in text for k in [
+        "hr", "консульт", "заявк", "анкета", "тикет", "ticket", "реальн", "рубл", "счёт", "счет", "оплат", "чек", "заказ"
+    ]):
+        # но клан/достижения отдельно
+        if not any(k in text for k in ["клан", "clan", "сезон", "достиж", "ачив", "квест"]):
+            return int(CONFIG.get("LOG_CHANNEL_HR_TICKETS") or CONFIG.get("LOG_CHANNEL_DC_ORDERS") or CONFIG["LOG_CHANNEL_ID"])
+
+    if cat in ("dc", "money", "order", "orders", "shop", "economy") or any(k in text for k in ["dc", "diamond coin", "баланс", "начисл", "списан", "покупк", "возврат", "акци"]):
         if not any(k in text for k in ["клан", "clan", "сезон", "достиж", "ачив"]):
             return int(CONFIG.get("LOG_CHANNEL_DC_ORDERS") or CONFIG["LOG_CHANNEL_ID"])
+
     if cat in ("clan", "clans", "achievement", "achievements") or any(k in text for k in ["клан", "clan", "сезон", "достиж", "ачив", "квест"]):
         return int(CONFIG.get("LOG_CHANNEL_CLAN_ACH") or CONFIG["LOG_CHANNEL_ID"])
+
     if panel:
         return int(CONFIG.get("LOG_CHANNEL_ID_PANEL") or CONFIG["LOG_CHANNEL_ID"])
     return int(CONFIG.get("LOG_CHANNEL_ID"))

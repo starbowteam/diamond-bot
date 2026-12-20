@@ -245,14 +245,28 @@ def _log_usage(model: str, data: dict) -> None:
     )
 
 
-async def log_discord(title: str, description: str, color: int = 0x00ff00, channel_id: int = None):
+async def log_discord(title: str, description: str, color: int = 0x2f3136, channel_id: int = None, category: str = "real_order", source: str = "Consultant"):
     try:
-        ch_id = channel_id or LOG_CHANNEL
+        from core.utils import _log_channel_for, LOG_STRIPE_URL, MSK_TZ
+        ch_id = _log_channel_for(category=category, channel_id=channel_id, title=title, description=description)
         ch = bot.get_channel(ch_id)
         if not ch:
             ch = await bot.fetch_channel(ch_id)
-        if not ch: return
-        embed = disnake.Embed(title=title, description=description, color=color, timestamp=datetime.now(timezone.utc))
+        if not ch:
+            return
+        lines = []
+        for raw in str(description or "").split("\n"):
+            line = raw.rstrip()
+            if not line:
+                lines.append("")
+            elif line.startswith(">"):
+                lines.append(line)
+            else:
+                lines.append(f"> {line}")
+        desc = "\n".join(lines).strip() or None
+        embed = disnake.Embed(title=title, description=desc, color=color, timestamp=datetime.now(MSK_TZ))
+        embed.set_image(url=LOG_STRIPE_URL)
+        embed.set_footer(text=f"{source} • {datetime.now(MSK_TZ).strftime('%H:%M МСК')}")
         await ch.send(embed=embed)
     except Exception as e:
         ai_logger.warning(f"log_discord: {e}")
