@@ -222,24 +222,108 @@ class NotificationBot(commands.InteractionBot):
                 if self.bot_key == "economy" and event_type == "promo_started":
                     try:
                         from bonus.core import build_deal_dm_embed
-                        from bonus.views import DealView
                         from modules.systems import refresh_daily_deal
                         deal = payload.get("deal")
                         if not isinstance(deal, dict):
                             deal = refresh_daily_deal()
                         if deal:
                             embed = build_deal_dm_embed(deal)
-                            class _PromoView(disnake.ui.View):
+
+                            class _PromoDealView(disnake.ui.View):
                                 def __init__(self, deal_obj):
                                     super().__init__(timeout=None)
                                     self.deal = deal_obj
+                                    price = int((deal_obj or {}).get("new_price", 0) or 0)
+                                    btn = disnake.ui.Button(
+                                        label=f"Купить за {price} DC",
+                                        style=disnake.ButtonStyle.gray,
+                                        custom_id=f"notify:economy:buy_deal:{(deal_obj or {}).get('item_key','deal')}",
+                                    )
+                                    btn.callback = self._buy
+                                    self.add_item(btn)
+
+                                async def _buy(self, inter: disnake.MessageInteraction):
                                     try:
-                                        buy = DealView(deal_obj).children[0]
-                                        self.add_item(buy)
+                                        await inter.response.defer(ephemeral=True)
                                     except Exception:
                                         pass
+                                    try:
+                                        from bonus import core as bcore
+                                        from modules.dc import get_user_balance, add_purchase, remove_dc
+                                        from core.utils import logger as _logger
 
-                            view = _PromoView(deal)
+                                        slot = bcore.current_deal_slot()
+                                        if bcore.has_bought_deal(inter.author.id, slot):
+                                            return await inter.followup.send("❌ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
+
+                                        item = self.deal.get("item_data", {})
+                                        cat_key = self.deal.get("cat_key", "")
+                                        item_key = self.deal.get("item_key", "")
+                                        price = int(self.deal.get("new_price", 0) or 0)
+                                        name = item.get("name", "—")
+                                        role_id = item.get("role_id")
+
+                                        member = inter.author
+                                        guild = inter.guild
+                                        if role_id and member is not None and hasattr(member, "get_role"):
+                                            try:
+                                                if member.get_role(int(role_id)):
+                                                    return await inter.followup.send(f"❌ Роль <{name}> у тебя уже есть.", ephemeral=True)
+                                            except Exception:
+                                                pass
+
+                                        balance = await get_user_balance(inter.author.id)
+                                        if balance < price:
+                                            return await inter.followup.send(f"❌ Недостаточно DC. Нужно: {price}, у тебя: {balance}.", ephemeral=True)
+
+                                        if not bcore.try_mark_deal_bought(inter.author.id, slot, item_key):
+                                            return await inter.followup.send("❌ Ты уже купил акционный товар в этой акции. Дождись следующего обновления.", ephemeral=True)
+
+                                        ok = await remove_dc(inter.author.id, price, f"Акция дня: {name}")
+                                        if not ok:
+                                            bcore.unmark_deal_bought(inter.author.id, slot)
+                                            return await inter.followup.send("❌ Ошибка списания DC.", ephemeral=True)
+
+                                        if item.get("lootbox") or cat_key == "mystery":
+                                            try:
+                                                from modules.shop.handlers import _open_lootbox
+                                                lootbox_result = await _open_lootbox(inter.author.id, member, price, item)
+                                                name = lootbox_result.get("display_name", name)
+                                            except Exception as e:
+                                                _logger.warning(f"deal notify lootbox open: {e}")
+                                                await add_purchase(inter.author.id, cat_key, name)
+                                        elif role_id and str(cat_key).startswith("roles") and guild is not None:
+                                            try:
+                                                role = guild.get_role(int(role_id))
+                                                if role and hasattr(member, "add_roles") and role not in getattr(member, "roles", []):
+                                                    await member.add_roles(role, reason=f"Акция дня (notify): {name}")
+                                            except Exception as e:
+                                                _logger.warning(f"deal notify auto role: {e}")
+                                        elif item.get("boost_type"):
+                                            try:
+                                                from core.utils import activate_item
+                                                activate_item(
+                                                    user_id=inter.author.id,
+                                                    item_key=item_key,
+                                                    item_type=cat_key,
+                                                    value=float(item.get("value", 0) or 0),
+                                                    duration_hours=int(item.get("duration_hours", 0) or 0),
+                                                    uses=int(item.get("uses", -1)),
+                                                )
+                                            except Exception as e:
+                                                _logger.warning(f"deal notify boost: {e}")
+                                        else:
+                                            await add_purchase(inter.author.id, cat_key, name)
+
+                                        await inter.followup.send(f"✅ Куплено! Товар: **{name}**.", ephemeral=True)
+                                    except Exception as e:
+                                        log.exception(f"[notify:economy] deal buy failed: {e}")
+                                        try:
+                                            await inter.followup.send("❌ Ошибка покупки акции.", ephemeral=True)
+                                        except Exception:
+                                            pass
+
+                            view = _PromoDealView(deal)
                     except Exception as e:
                         log.warning(f"[notify:economy] promo embed fallback: {e}")
                 elif self.bot_key == "economy" and msg.action:
