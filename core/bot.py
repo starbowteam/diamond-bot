@@ -1015,7 +1015,7 @@ async def on_ready():
     except Exception as e:
         logger.warning(f"main DM cleanup startup: {e}")
     try:
-        await bot.change_presence(activity=disnake.Game(name="Магазин и Экономика"))
+        await bot.change_presence(activity=disnake.Game(name="Слежу за магазином и экономикой"))
 
         try:
             from modules.giveaways import setup_giveaways
