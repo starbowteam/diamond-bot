@@ -238,8 +238,7 @@ class NotificationBot(commands.InteractionBot):
                                         self.add_item(buy)
                                     except Exception:
                                         pass
-                                    # кнопка подарка (реальный claim)
-                                    self.add_item(disnake.ui.Button(label="Забрать подарок", style=disnake.ButtonStyle.green, custom_id="notify:economy:claim_gift"))
+
                             view = _PromoView(deal)
                     except Exception as e:
                         log.warning(f"[notify:economy] promo embed fallback: {e}")
