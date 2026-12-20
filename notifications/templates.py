@@ -104,9 +104,15 @@ def build_message(event_type: str, p: Dict[str, Any]) -> NotifyMessage:
 
     if event_type == "promo_started":
         action = NotifyAction("buy_promo", "Купить акцию", {"promo_id": p.get("promo_id")}) if p.get("buyable") else None
-        return NotifyMessage(bot, event_type, "🔥 Акция дня",
-            f"Доступна новая акция.\n\n**Акция:** {_v(p.get('promo_name'))}\n**Выгода:** {_v(p.get('benefit'))}\n**Условия:** {_v(p.get('conditions','—'))}\n**Действует до:** {_v(p.get('ends_at','—'))}",
-            [], 0xe74c3c, action)
+        promo = _v(p.get('promo_name'))
+        benefit = _v(p.get('benefit'))
+        conditions = _v(p.get('conditions', '—'))
+        ends = _v(p.get('ends_at', 'до 00:00 МСК'))
+        return NotifyMessage(
+            bot, event_type, "Акция дня и ежедневный подарок",
+            f"🔥 **Акция дня:** скидка на товар — {promo}.\n{benefit}\nУсловия: {conditions}\nДействует до: {ends}\n\n🎁 Ежедневный подарок уже ждёт тебя.\nЗабери его кнопкой ниже.",
+            [], 0x2b2d31, action
+        )
 
     if event_type == "promo_ending_soon":
         action = NotifyAction("buy_promo", "Купить акцию", {"promo_id": p.get("promo_id")}) if p.get("buyable") else None
