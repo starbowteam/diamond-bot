@@ -287,7 +287,7 @@ def _now_msk_str() -> str:
 # ============================================================
 # КАРКАС
 # ============================================================
-CANVAS_W, CANVAS_H = 1800, 1000
+CANVAS_W, CANVAS_H = 1800, 860
 M = 14
 PAD_X = 40
 PAD_Y = 40
@@ -498,9 +498,9 @@ def generate_receipt_png(
     _info_row("Сумма", f"{_fmt(amount)} Р", SILVER_HI)
     _info_row("Скидка", f"-{discount_percent}%" if discount_percent > 0 else "0%", GREEN if discount_percent > 0 else DIM)
 
-    # Реквизиты 2x2
+    # Реквизиты
     req_y1 = top_y2 + 20
-    req_y2 = req_y1 + 410
+    req_y2 = req_y1 + 250
     req_x1 = PAD_X
     req_x2 = CANVAS_W - M - PAD_X
 
@@ -519,18 +519,20 @@ def generate_receipt_png(
     grid_x2 = req_x2 - pad_req
     grid_w = grid_x2 - grid_x1
     cell_gap = 16
-    cell_w = (grid_w - cell_gap) // 2
+    cols = 3 if len(REQUISITES) <= 3 else 2
+    cell_w = (grid_w - cell_gap * (cols - 1)) // cols
     cell_h = 126
-    grid_total_h = cell_h * 2 + cell_gap
+    rows_n = (len(REQUISITES) + cols - 1) // cols
+    grid_total_h = cell_h * rows_n + cell_gap * max(0, rows_n - 1)
     grid_y1 = h3_y + 48
-    grid_y2 = req_y2 - pad_req
-    free_h = grid_y2 - grid_y1
+    grid_y2_inner = req_y2 - pad_req
+    free_h = grid_y2_inner - grid_y1
     if free_h > grid_total_h:
         grid_y1 += (free_h - grid_total_h) // 2
 
     for i, (bank_name, bank_num, bank_icon) in enumerate(REQUISITES):
-        col = i % 2
-        row = i // 2
+        col = i % cols
+        row = i // cols
         cx1 = grid_x1 + col * (cell_w + cell_gap)
         cy1 = grid_y1 + row * (cell_h + cell_gap)
         cx2 = cx1 + cell_w
