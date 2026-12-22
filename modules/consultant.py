@@ -354,9 +354,31 @@ _QTY_RE = re.compile(
 RATE_CATEGORIES = {"робуксы", "пополнение аккаунта steam"}
 
 
+_ALIASES = [
+    (r"\b(триал|трайал|пробник|пробная|пробный)\b", "trial"),
+    (r"\b(нитро|нитру)\b", "nitro"),
+    (r"\b(дискорд|дс)\b", "discord"),
+    (r"\b(телеграм|телега|тг)\b", "telegram"),
+    (r"\b(спотифай|споти)\b", "spotify"),
+    (r"\b(робукс|робуксы|робаксы|робакс)\b", "robux"),
+    (r"\b(стим)\b", "steam"),
+    (r"\b(бейсик|базовый|basic)\b", "basic"),
+    (r"\b(фулл|полный|full)\b", "full"),
+    (r"\b(месяц|месяца|месяцев|месячный|месячная|мес)\b", "month"),
+    (r"\b(год|года|лет|годовой|годовая)\b", "12 month"),
+]
+
+def _apply_aliases(text: str) -> str:
+    t = text or ""
+    for pat, repl in _ALIASES:
+        t = re.sub(pat, repl, t)
+    return t
+
 def _norm_cat(text: str) -> str:
     text = (text or "").lower().replace("ё", "е")
     text = re.sub(r"[^a-zа-я0-9]+", " ", text)
+    text = " ".join(text.split())
+    text = _apply_aliases(text)
     return " ".join(text.split())
 
 
@@ -413,9 +435,35 @@ CATALOG_ITEMS = build_catalog_index()
 def _best_category(q: str) -> Optional[str]:
     """Самая длинная категория каталога, упомянутая в запросе."""
     best = None
+    best_score = (-1, -1.0, -1)
+    tied = False
+    q_tokens = set((q or "").split())
     for cat in {it["category"] for it in CATALOG_ITEMS if it["category"]}:
-        if f" {cat} " in f" {q} " and (best is None or len(cat) > len(best)):
+        cat_norm = f" {cat} "
+        hay = f" {q} "
+        matched = False
+        score = (-1, -1.0, -1)
+        if cat_norm in hay:
+            matched = True
+            score = (100, 1.0, len(cat))  # exact category phrase
+        else:
+            cat_tokens = [t for t in cat.split() if len(t) >= 3]
+            overlap = [t for t in cat_tokens if t in q_tokens]
+            if overlap:
+                matched = True
+                # prefer more matched tokens, then higher coverage, then shorter category
+                score = (len(overlap), len(overlap) / max(len(cat_tokens), 1), -len(cat_tokens))
+        if not matched:
+            continue
+        if score > best_score:
             best = cat
+            best_score = score
+            tied = False
+        elif score == best_score and cat != best:
+            tied = True
+    # If ambiguous category (e.g. "discord" matches badges and nitro), don't over-filter.
+    if tied:
+        return None
     return best
 
 
@@ -427,10 +475,21 @@ def _name_score(q: str, name: str) -> int:
     if name in q:
         return 90
     q_tokens, n_tokens = set(q.split()), set(name.split())
-    if not n_tokens:
+    if not n_tokens or not q_tokens:
         return 0
-    jaccard = len(q_tokens & n_tokens) / len(q_tokens | n_tokens)
-    return int(jaccard * 80)
+    inter = len(q_tokens & n_tokens)
+    if inter == 0:
+        return 0
+    recall = inter / len(n_tokens)      # how much of item name is covered
+    precision = inter / len(q_tokens)   # how focused the query is / query coverage
+    jaccard = inter / len(q_tokens | n_tokens)
+    # All item-name tokens present => strong match (order-insensitive).
+    if recall == 1.0:
+        return 75 + int(precision * 20)
+    # All query tokens present in item name (broad query like "trial") => plausible match.
+    if precision == 1.0:
+        return 55 + int(recall * 20)
+    return int(max(jaccard * 80, recall * 60))
 
 
 def find_catalog_item(item_name: str) -> Tuple[Optional[dict], str]:
@@ -445,8 +504,30 @@ def find_catalog_item(item_name: str) -> Tuple[Optional[dict], str]:
     if not candidates:
         candidates = CATALOG_ITEMS
 
+    def _item_score(it):
+        name = it.get("name") or ""
+        cat = it.get("category") or ""
+        disp = (it.get("display") or "").lower()
+        base = max(
+            _name_score(q, name),
+            _name_score(q, f"{cat} {name}".strip()),
+            _name_score(q, _norm_cat(disp)),
+        )
+        # Bonus when query mentions this category/platform.
+        q_tokens = set(q.split())
+        cat_tokens = {t for t in _norm_cat(cat).split() if len(t) >= 3}
+        if cat_tokens and cat_tokens & q_tokens:
+            base += 10
+        # Small penalty when query has platform token that item category does not have.
+        platform_tokens = {"discord", "roblox", "steam", "telegram", "spotify"}
+        query_platforms = platform_tokens & q_tokens
+        item_platforms = platform_tokens & set(_norm_cat(cat).split())
+        if query_platforms and item_platforms and not (query_platforms & item_platforms):
+            base -= 20
+        return base
+
     scored = sorted(
-        ((_name_score(q, it["name"]), it) for it in candidates),
+        ((_item_score(it), it) for it in candidates),
         key=lambda pair: pair[0],
         reverse=True,
     )
@@ -2496,6 +2577,47 @@ async def _auto_confirm_receipt(channel, message, sess, receipt_att=None, tip: i
         post_invoice_text_count=0, last_ai_response_ts=int(time.time()), escalated=1,
         tip_amount=int(sess.get("tip_amount") or 0) + tip,
     )
+
+    # Point 7: Pillow success receipt (one-time on payment confirmation).
+    try:
+        from modules.tickets import generate_paid_receipt_png
+        from datetime import datetime, timezone, timedelta
+        paid_at = datetime.now(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M ???")
+        customer_name = "??????"
+        try:
+            member = channel.guild.get_member(int(user_id)) if channel.guild else None
+            if member:
+                customer_name = member.display_name
+        except Exception:
+            pass
+        item_name = (sess.get("invoice_items") or sess.get("invoice_items_detail") or "?????").strip()
+        amount_val = int(sess.get("invoice_amount") or 0)
+        tip_val = int(tip or 0)
+        buf = await asyncio.to_thread(
+            generate_paid_receipt_png,
+            order_id=str(sess.get("invoice_order_id") or "?"),
+            customer_name=customer_name,
+            item_name=item_name,
+            amount=amount_val,
+            tip=tip_val,
+            paid_at=paid_at,
+            ticket_name=str(getattr(channel, "name", "") or "?"),
+        )
+        file = disnake.File(buf, filename=f"paid_{sess.get('invoice_order_id') or channel.id}.png")
+        receipt_embed = disnake.Embed(
+            title="? ?????? ????????????",
+            description=(
+                f"> **???????:** {item_name[:120]}\n"
+                f"> **?????:** {amount_val} ?\n"
+                f"> **??????:** {('+' + str(tip_val) + ' ?') if tip_val > 0 else '?'}\n"
+                f"> **????????:** {paid_at}"
+            ),
+            color=COLOR_GREEN,
+        )
+        receipt_embed.set_image(url=f"attachment://paid_{sess.get('invoice_order_id') or channel.id}.png")
+        await channel.send(embed=receipt_embed, file=file)
+    except Exception as e:
+        ai_logger.warning(f"paid receipt send failed: {e}")
 
 # ------------------------------------------------------------
 # ПРОВЕРКА ЧЕКА: распознаём сумму (vision) и сверяем со счётом
