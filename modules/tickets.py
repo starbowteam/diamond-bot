@@ -30,31 +30,71 @@ from core.utils import (
 # ============================================================
 # ШРИФТЫ
 # ============================================================
-FONT_BOLD = os.path.join(ADD_DIR, "Fredoka_One.ttf")
-FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
-_FONT_CANDIDATES = [
-    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
-    os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
-    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
+FONT_BOLD_CANDIDATES = [
     os.path.join(ADD_DIR, "Fredoka_One.ttf"),
+    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
+    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
+    os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/arial.ttf",
 ]
+FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
 
 _FONT_CACHE: dict = {}
 _FA_CACHE: dict = {}
+_FONT_PATH: str | None = None
+
+
+def _font_supports_cyrillic(path: str) -> bool:
+    try:
+        font = ImageFont.truetype(path, 32)
+    except Exception:
+        return False
+    probe = "\u0411"  # Cyrillic Be
+    q = "?"
+    try:
+        m1 = font.getmask(probe)
+        m2 = font.getmask(q)
+        b1, b2 = m1.getbbox(), m2.getbbox()
+        if b1 is None:
+            return False
+        if b2 is None:
+            return True
+        if m1.size == m2.size and bytes(m1) == bytes(m2):
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _resolve_font_path() -> str | None:
+    global _FONT_PATH
+    if _FONT_PATH is not None:
+        return _FONT_PATH or None
+    for path in FONT_BOLD_CANDIDATES:
+        if not path or not os.path.exists(path):
+            continue
+        if _font_supports_cyrillic(path):
+            _FONT_PATH = path
+            return path
+    for path in FONT_BOLD_CANDIDATES:
+        if path and os.path.exists(path):
+            _FONT_PATH = path
+            return path
+    _FONT_PATH = ""
+    return None
+
 
 def _font(size: int):
     if size in _FONT_CACHE:
         return _FONT_CACHE[size]
-    f = None
-    for path in _FONT_CANDIDATES:
-        if not os.path.exists(path):
-            continue
-        try:
-            f = ImageFont.truetype(path, size)
-            break
-        except Exception:
-            continue
-    if f is None:
+    path = _resolve_font_path()
+    try:
+        f = ImageFont.truetype(path, size) if path else ImageFont.load_default()
+    except Exception:
         f = ImageFont.load_default()
     _FONT_CACHE[size] = f
     return f
@@ -647,7 +687,7 @@ def generate_paid_receipt_png(
     paid_at: str = "",
     ticket_name: str = "",
 ) -> io.BytesIO:
-    """???????? Pillow-??? ???????? ?????? (? ????? ?????)."""
+    """???????? ??? ???????? ?????? (????? ??? ? ?????)."""
     order_id = (_sanitize(order_id, fallback="?") or "?")[:32]
     customer_name = (_sanitize(customer_name, fallback="??????") or "??????")[:28]
     item_name = (_sanitize(item_name, fallback="?????") or "?????")[:60]
@@ -668,7 +708,7 @@ def generate_paid_receipt_png(
     _alpha_fill(img, (M, M, W - M, H - M), SILVER, alpha=10, radius=32)
     d.rounded_rectangle((M, M, W - M, H - M), radius=32, outline=INNER_BRD + (255,), width=2)
 
-    # header (??? ? ?????)
+    # header
     hx = PAD_X
     hy = PAD_Y
     logo_size = 68
@@ -696,10 +736,9 @@ def generate_paid_receipt_png(
     d.line((PAD_X, hy + logo_size + 28, W - M - PAD_X, hy + logo_size + 28),
            fill=STACK_HDR + (255,), width=2)
 
-    x1, x2 = PAD_X, W - M - PAD_X
     y1 = hy + logo_size + 28
 
-    # hero (same structure as invoice)
+    # hero
     top_y1 = y1 + 24
     top_h = 170
     top_y2 = top_y1 + top_h
@@ -725,7 +764,7 @@ def generate_paid_receipt_png(
     d.text((tx, top_y1 + 58), amount_text, font=_font(82), fill=GREEN)
     d.text((tx, top_y1 + 136), "??????: ????????????  ?  ?????? ????????", font=_font(16), fill=MUTED)
 
-    # details block (compact, same style as invoice blocks)
+    # details
     det_y1 = top_y2 + 20
     det_y2 = H - PAD_Y - 18
     det_x1 = PAD_X
