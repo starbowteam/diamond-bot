@@ -635,11 +635,11 @@ def generate_paid_receipt_png(
     ticket_name: str = "",
 ) -> io.BytesIO:
     """Pillow-??? ???????? ??????."""
-    order_id = _sanitize(order_id, fallback="?", maxlen=32)
-    customer_name = _sanitize(customer_name, fallback="??????", maxlen=28)
-    item_name = _sanitize(item_name, fallback="?????", maxlen=60)
-    ticket_name = _sanitize(ticket_name, fallback="?", maxlen=32)
-    paid_at = _sanitize(paid_at, fallback="?", maxlen=32)
+    order_id = (_sanitize(order_id, fallback="?") or "?")[:32]
+    customer_name = (_sanitize(customer_name, fallback="??????") or "??????")[:28]
+    item_name = (_sanitize(item_name, fallback="?????") or "?????")[:60]
+    ticket_name = (_sanitize(ticket_name, fallback="?") or "?")[:32]
+    paid_at = (_sanitize(paid_at, fallback="?") or "?")[:32]
     amount = max(0, int(amount or 0))
     tip = max(0, int(tip or 0))
     total = amount + tip
