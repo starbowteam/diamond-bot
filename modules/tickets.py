@@ -32,6 +32,12 @@ from core.utils import (
 # ============================================================
 FONT_BOLD = os.path.join(ADD_DIR, "Fredoka_One.ttf")
 FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
+_FONT_CANDIDATES = [
+    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
+    os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
+    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
+    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
+]
 
 _FONT_CACHE: dict = {}
 _FA_CACHE: dict = {}
@@ -39,9 +45,16 @@ _FA_CACHE: dict = {}
 def _font(size: int):
     if size in _FONT_CACHE:
         return _FONT_CACHE[size]
-    try:
-        f = ImageFont.truetype(FONT_BOLD, size)
-    except Exception:
+    f = None
+    for path in _FONT_CANDIDATES:
+        if not os.path.exists(path):
+            continue
+        try:
+            f = ImageFont.truetype(path, size)
+            break
+        except Exception:
+            continue
+    if f is None:
         f = ImageFont.load_default()
     _FONT_CACHE[size] = f
     return f
