@@ -51,9 +51,9 @@ HR_STAFF_COMMON_ROLE_ID = 1423360115335106570
 HR_DATA_FILE = os.path.join(DATA_DIR, "hr_applications.json")
 
 IMG_WORK_TOP = (
-    "https://cdn.discordapp.com/attachments/1510234879709675570/1580444854876504184/"
-    "image.png?ex=6b1b7f78&is=6b1a2df8&"
-    "hm=8918843bd0323034b9d4c93f526afe0c82e4d24b546cba2c9209b5b96baf4ed1&"
+    "https://cdn.discordapp.com/attachments/1527006158282555412/1584970300867477674/"
+    "image.png?ex=6b2bf61f&is=6b2aa49f&"
+    "hm=928ec654f7457a68a030cb624299c8b236096fac9fe659e9d5db91036dbb3269&"
 )
 
 # направление -> роль

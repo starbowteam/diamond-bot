@@ -717,7 +717,7 @@ class QuestionModal(Modal):
             slowmode_delay=TICKET_SLOWMODE_SECONDS,
         )
         embed1 = disnake.Embed(color=6776679)
-        embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735388092203191/image.png?backend=b2&ex=6ac53e4f&is=6ac3eccf&hm=990684ba1d817e183ea64f7483e8ef0b3476bd86ff3f8645cab1b129fa492580&")
+        embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1584970360904880330/image.png?ex=6b2bf62d&is=6b2aa4ad&hm=df34b6c97c59de4bceba61fe93d5eac517d8f720fdc88025fdac6b54f293afa9&")
         current_time = int(_time.time())
         embed2 = disnake.Embed(title="Что за вопрос был задан:", description=f"> Время: <t:{current_time}:f>\n> Ответ на вопрос от персонала.", color=6776679)
         embed2.set_image(url=_IMG_STRIPE)
