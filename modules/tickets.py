@@ -30,7 +30,7 @@ from core.utils import (
 # ============================================================
 # ШРИФТЫ
 # ============================================================
-FONT_BOLD = os.path.join(ADD_DIR, "Fredoka_One.ttf")
+FONT_BOLD = os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf")
 FONT_FA   = os.path.join(ADD_DIR, "fa-solid-900.ttf")
 
 _FONT_CACHE: dict = {}
