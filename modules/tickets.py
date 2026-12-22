@@ -31,10 +31,10 @@ from core.utils import (
 # ШРИФТЫ
 # ============================================================
 FONT_BOLD_CANDIDATES = [
-    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
-    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
-    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
     os.path.join(ADD_DIR, "NotoSans-Bold.ttf"),
+    os.path.join(ADD_DIR, "FredokaOneCyrillic-Regular.ttf"),
+    os.path.join(ADD_DIR, "Fredoka_One.ttf"),
+    os.path.join(ADD_DIR, "ProximaNova-ExtraBold.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
