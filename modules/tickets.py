@@ -649,7 +649,7 @@ def generate_paid_receipt_png(
     PAD_X = M + 34
     PAD_Y = M + 28
 
-    img = _bg(W, H)
+    img = Image.new("RGBA", (W, H), BG + (255,))
     d = ImageDraw.Draw(img)
 
     # outer frame
@@ -659,7 +659,7 @@ def generate_paid_receipt_png(
     # header
     x1, x2 = PAD_X, W - M - PAD_X
     y1 = PAD_Y
-    _draw_icon(d, x1 + 12, y1 + 8, I_DOC, 28, SILVER)
+    _draw_icon(d, x1 + 12, y1 + 8, I_RECEIPT, 28, SILVER)
     d.text((x1 + 38, y1), "DIAMOND SHOP", font=_font(32), fill=TEXT)
     right = f"????? #{order_id}".upper()
     rw = _tw(d, right, _font(15))
@@ -699,7 +699,7 @@ def generate_paid_receipt_png(
 
     pad = 30
     h_y = grid_y1 + 24
-    _draw_icon(d, grid_x1 + pad + 12, h_y + 9, I_CREDIT, 20, SILVER)
+    _draw_icon(d, grid_x1 + pad + 12, h_y + 9, I_LIST, 20, SILVER)
     d.text((grid_x1 + pad + 38, h_y), "?????? ??????", font=_font(16), fill=SILVER)
     hint = "???????  ?  ?????? ????????????"
     hint_w = _tw(d, hint, _font(13))
@@ -717,12 +717,12 @@ def generate_paid_receipt_png(
 
     tip_text = f"+{tip:,}".replace(',', ' ') + " ?" if tip > 0 else "?"
     cells = [
-        ("???????", item_name, I_PKG),
+        ("???????", item_name, I_CART),
         ("??????", customer_name, I_USER),
         ("????????", paid_at, I_CLOCK),
-        ("?????", amount_text, I_DOC),
+        ("?????", amount_text, I_MONEY),
         ("??????", tip_text, I_GIFT),
-        ("?????", ticket_name, I_LINK),
+        ("?????", ticket_name, I_COMMENTS),
     ]
     for i, (label, value, icon) in enumerate(cells):
         col = i % cols
