@@ -2582,35 +2582,35 @@ async def _auto_confirm_receipt(channel, message, sess, receipt_att=None, tip: i
     try:
         from modules.tickets import generate_paid_receipt_png
         from datetime import datetime, timezone, timedelta
-        paid_at = datetime.now(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M ???")
-        customer_name = "??????"
+        paid_at = datetime.now(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M МСК")
+        customer_name = "Клиент"
         try:
             member = channel.guild.get_member(int(user_id)) if channel.guild else None
             if member:
                 customer_name = member.display_name
         except Exception:
             pass
-        item_name = (sess.get("invoice_items") or sess.get("invoice_items_detail") or "?????").strip()
+        item_name = (sess.get("invoice_items") or sess.get("invoice_items_detail") or "Заказ").strip()
         amount_val = int(sess.get("invoice_amount") or 0)
         tip_val = int(tip or 0)
         buf = await asyncio.to_thread(
             generate_paid_receipt_png,
-            order_id=str(sess.get("invoice_order_id") or "?"),
+            order_id=str(sess.get("invoice_order_id") or "—"),
             customer_name=customer_name,
             item_name=item_name,
             amount=amount_val,
             tip=tip_val,
             paid_at=paid_at,
-            ticket_name=str(getattr(channel, "name", "") or "?"),
+            ticket_name=str(getattr(channel, "name", "") or "—"),
         )
         file = disnake.File(buf, filename=f"paid_{sess.get('invoice_order_id') or channel.id}.png")
         receipt_embed = disnake.Embed(
-            title="? ?????? ????????????",
+            title="✅ Оплата подтверждена",
             description=(
-                f"> **???????:** {item_name[:120]}\n"
-                f"> **?????:** {amount_val} ?\n"
-                f"> **??????:** {('+' + str(tip_val) + ' ?') if tip_val > 0 else '?'}\n"
-                f"> **????????:** {paid_at}"
+                f"> **Позиция:** `{item_name[:120]}`\n"
+                f"> **Сумма:** `{amount_val} ₽`\n"
+                f"> **Чаевые:** `{('+' + str(tip_val) + ' ₽') if tip_val > 0 else '—'}`\n"
+                f"> **Оплачено:** `{paid_at}`"
             ),
             color=COLOR_GREEN,
         )
@@ -3917,7 +3917,51 @@ async def on_message(message: disnake.Message):
 
     if _is_paid_category(channel):
         touch_ai_response(channel.id)
-        return bool(row["enabled"]) if row else True
+        return
+
+    if _is_coins_category(channel): return
+
+    owner_id = get_ticket_owner(channel.id)
+    is_ticket_owner = (owner_id is not None and message.author.id == owner_id)
+
+    if isinstance(message.author, disnake.Member) and _is_manager(message.author) and not is_ticket_owner:
+        if _is_ai_ticket(channel):
+            if get_user_ai_pref(owner_id) and not _is_paid_category(channel):
+                return
+            else:
+                sess = get_session(channel.id)
+                if sess is None: create_session(channel.id, message.author.id)
+                touch_manager_msg(channel.id)
+                DEBOUNCE.pop(channel.id, None)
+        return
+
+    if not _is_ai_ticket(channel): return
+    if owner_id and not is_ticket_owner: return
+
+    touch_client_msg(channel.id, message.author.id)
+
+    if message.attachments:
+        sess = get_session(channel.id)
+        if sess and sess.get("invoice_sent"):
+            await _handle_receipt(channel, message, sess)
+        else:
+            if sess is None:
+                create_session(channel.id, message.author.id)
+                sess = get_session(channel.id)
+            await _handle_tip_only(channel, message, sess)
+        return
+
+    text = (message.content or "").strip()
+    if not text: return
+
+    state = DEBOUNCE.setdefault(channel.id, {"messages": [], "gen": 0})
+    state["messages"].append(text)
+    state["gen"] += 1
+    asyncio.create_task(_debounce_flush(channel, message.author, state["gen"]))
+
+def get_user_ai_pref(user_id: int) -> bool:
+    row = cur.execute("SELECT enabled FROM ai_manager_user_prefs WHERE user_id=?", (user_id,)).fetchone()
+    return bool(row["enabled"]) if row else True
 
 def set_user_ai_pref(user_id: int, enabled: bool):
     cur.execute("INSERT INTO ai_manager_user_prefs (user_id, enabled) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled", (user_id, 1 if enabled else 0))
