@@ -166,21 +166,24 @@ async def announce_deal_change(bot, deal: dict):
     guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
     sent_count = 0
     if guild and notify_emit:
+        promo_enabled = (os.getenv("NOTIFY_PROMO_DM_ENABLED", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+        max_recipients = max(0, int(os.getenv("NOTIFY_PROMO_MAX_RECIPIENTS", "0") or "0"))
         club_role = guild.get_role(CLUB_ROLE_ID)
-        if club_role:
-            logger.info(f"🔥 Начинаю рассылку акции дня в ЛС клубным (слот {slot})")
-            for member in club_role.members:
-                if member.bot:
-                    continue
+        if club_role and promo_enabled:
+            members = [m for m in club_role.members if not getattr(m, "bot", False)]
+            if max_recipients > 0:
+                members = members[:max_recipients]
+            logger.info(f"[notify:promo] queueing deal promo slot={slot} recipients={len(members)}")
+            for member in members:
                 ok = notify_emit(
                     "promo_started",
                     member.id,
                     {
                         "promo_id": f"deal_day_slot_{slot}",
-                        "promo_name": ((deal.get("item_data") or {}).get("name")) or deal.get("title") or "Акция дня",
-                        "benefit": f"Цена по скидке — {deal.get('new_price', 0)} DC, без скидки — {deal.get('original_price', 0)} DC",
-                        "conditions": "Только один раз на текущую акцию",
-                        "ends_at": "до 00:00 МСК",
+                        "promo_name": ((deal.get("item_data") or {}).get("name")) or deal.get("title") or "????? ???",
+                        "benefit": f"???? ?? ????? - {deal.get('new_price', 0)} DC, ??? ????? - {deal.get('original_price', 0)} DC",
+                        "conditions": "?????? ???? ??? ?? ??????? ?????",
+                        "ends_at": "?? 00:00 ???",
                         "buyable": True,
                         "deal": deal,
                         "dedupe_key": f"slot:{slot}",
@@ -189,7 +192,9 @@ async def announce_deal_change(bot, deal: dict):
                 )
                 if ok:
                     sent_count += 1
-            logger.info(f"🔥 События акции дня поставлены в очередь: {sent_count} чел.")
+            logger.info(f"[notify:promo] queued deal promo slot={slot} queued={sent_count}")
+        elif club_role and not promo_enabled:
+            logger.info(f"[notify:promo] auto promo DM disabled by NOTIFY_PROMO_DM_ENABLED; slot={slot}")
 
     state["slot"] = slot
     state["message_id"] = 0 # Больше не храним ID сообщения в канале

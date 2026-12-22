@@ -172,9 +172,17 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
             await inter.response.defer(ephemeral=True)
             guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
             if not guild:
-                return await inter.edit_original_response(content="❌ Сервер не найден.")
+                return await inter.edit_original_response(content="? ?????? ?? ??????.")
             role = guild.get_role(CLUB_ROLE_ID)
-            members = [m for m in (role.members if role else guild.members) if not m.bot]
+            promo_enabled = (os.getenv("NOTIFY_PROMO_DM_ENABLED", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+            max_recipients = max(0, int(os.getenv("NOTIFY_PROMO_MAX_RECIPIENTS", "0") or "0"))
+            members = [m for m in (role.members if role else guild.members) if not getattr(m, "bot", False)]
+            total_members = len(members)
+            if not promo_enabled:
+                logger.info(f"deal_restart skipped DM queue: promo DM disabled by={inter.author.id} slot={slot}")
+                return await inter.edit_original_response(content="?? ????? ????????????, ?? ???????? DM-???????? ????????? (`NOTIFY_PROMO_DM_ENABLED=0`).")
+            if max_recipients > 0:
+                members = members[:max_recipients]
             ok = 0
             fail = 0
             for m in members:
@@ -184,10 +192,10 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                         m.id,
                         {
                             "promo_id": f"deal_day_slot_{slot}",
-                            "promo_name": deal.get("title") or "Акция дня",
-                            "benefit": deal.get("description") or deal.get("benefit") or "Скидка/бонус",
-                            "conditions": deal.get("conditions") or "Подробности в магазине",
-                            "ends_at": "до конца текущей акции",
+                            "promo_name": deal.get("title") or "????? ???",
+                            "benefit": deal.get("description") or deal.get("benefit") or "??????/??????",
+                            "conditions": deal.get("conditions") or "??????????? ? ????????",
+                            "ends_at": "?? ????? ??????? ?????",
                             "buyable": True,
                             "dedupe_key": f"slot:{slot}:manual:{int(time.time())}",
                         },
@@ -199,8 +207,9 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                         fail += 1
                 except Exception:
                     fail += 1
-            logger.info(f"deal_restart queued: ok={ok} fail={fail} by={inter.author.id} slot={slot}")
-            return await inter.edit_original_response(content=f"✅ Перезапуск акции выполнен. Покупки слота сброшены, уведомления акции поставлены в очередь (бот Экономика). В очередь: {ok}, ошибок: {fail}.")
+            logger.info(f"deal_restart queued: ok={ok} fail={fail} total={total_members} capped={len(members)} by={inter.author.id} slot={slot}")
+            cap_note = f" (????? {max_recipients} ?? {total_members})" if max_recipients > 0 and total_members > max_recipients else ""
+            return await inter.edit_original_response(content=f"? ????? ????????????. ??????????? ?????????? ? ??????? ???????????????{cap_note}: {ok}, ??????: {fail}.")
 
         if value == "test_bonus":
             from modules.systems import refresh_daily_deal

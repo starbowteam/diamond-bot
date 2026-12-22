@@ -3,6 +3,7 @@ import os
 import asyncio
 import logging
 import json
+import random
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -118,6 +119,7 @@ class NotificationBot(commands.InteractionBot):
         self.bot_key = bot_key
         self.notify_name = name
         self._log_channel_id = log_channel_id()
+        self._paused_until_ts = 0.0
         self._register_commands()
 
     def _register_commands(self):
@@ -192,12 +194,39 @@ class NotificationBot(commands.InteractionBot):
         except Exception:
             pass
 
-    @tasks.loop(seconds=2)
+    def _delivery_cfg(self):
+        # Safe defaults: sequential DM delivery with jitter to reduce anti-spam risk.
+        batch = max(1, int(os.getenv("NOTIFY_DELIVERY_BATCH", "1") or "1"))
+        base_delay = max(5, int(os.getenv("NOTIFY_DELIVERY_DELAY_SEC", "25") or "25"))
+        jitter = max(0, int(os.getenv("NOTIFY_DELIVERY_JITTER_SEC", "10") or "10"))
+        loop_sec = max(10, int(os.getenv("NOTIFY_DELIVERY_LOOP_SEC", "20") or "20"))
+        quarantine_pause = max(300, int(os.getenv("NOTIFY_QUARANTINE_PAUSE_SEC", "21600") or "21600"))  # 6h
+        rate_limit_pause = max(60, int(os.getenv("NOTIFY_RATE_LIMIT_PAUSE_SEC", "600") or "600"))  # 10m
+        return batch, base_delay, jitter, loop_sec, quarantine_pause, rate_limit_pause
+
+    def _is_paused(self) -> bool:
+        return self._paused_until_ts > datetime.now(timezone.utc).timestamp()
+
+    async def _pause_for(self, seconds: int, reason: str):
+        self._paused_until_ts = datetime.now(timezone.utc).timestamp() + max(1, int(seconds))
+        try:
+            self.delivery_loop.change_interval(seconds=max(30, int(seconds)))
+        except Exception:
+            pass
+        log.warning(f"[notify:{self.bot_key}] paused for {int(seconds)}s: {reason}")
+        await self._log(f"PAUSED for {int(seconds)}s: {reason[:300]}")
+
+    @tasks.loop(seconds=20)
     async def delivery_loop(self):
-        # Safety limits: small batches + delay to avoid spam/anti-spam flags.
-        limit = max(1, int(os.getenv("NOTIFY_DELIVERY_BATCH", "1") or "1"))
-        delay = max(0, int(os.getenv("NOTIFY_DELIVERY_DELAY_SEC", "1") or "1"))
-        rows = ndb.fetch_pending(self.bot_key, limit=limit)
+        batch, base_delay, jitter, loop_sec, quarantine_pause, rate_limit_pause = self._delivery_cfg()
+        try:
+            if not self._is_paused() and self.delivery_loop.seconds != loop_sec:
+                self.delivery_loop.change_interval(seconds=loop_sec)
+        except Exception:
+            pass
+        if self._is_paused():
+            return
+        rows = ndb.fetch_pending(self.bot_key, limit=batch)
         for row in rows:
             event = ndb.get_event(row["event_id"])
             if not event:
@@ -344,28 +373,41 @@ class NotificationBot(commands.InteractionBot):
                 await user.send(embed=embed, view=view)
                 ndb.mark_delivery(row["event_id"], user_id, "sent", "")
                 log.info(f"[notify:{self.bot_key}] sent type={event_type} user={user_id} event={row['event_id']}")
-                await asyncio.sleep(delay)
+                # Sequential pacing with jitter to avoid DM spam bursts.
+                sleep_for = base_delay + random.randint(0, jitter)
+                await asyncio.sleep(sleep_for)
             except disnake.Forbidden as e:
-                # 20026 = quarantined/anti-spam. Stop this cycle to avoid worsening it.
                 text = str(e)
                 ndb.mark_delivery(row["event_id"], user_id, "failed", f"forbidden:{text[:200]}")
-                if "20026" in text or "anti-spam" in text.lower():
+                if "20026" in text or "anti-spam" in text.lower() or "quarantine" in text.lower():
                     log.error(f"[notify:{self.bot_key}] quarantined/blocked by Discord anti-spam; pausing deliveries: {e}")
-                    await self._log(f"[notify:{self.bot_key}] PAUSED (anti-spam/quarantine): {text[:300]}")
-                    self.delivery_loop.change_interval(seconds=300)
+                    # Stop draining the rest of the queue to avoid repeated anti-spam hits after restart.
+                    try:
+                        cleared = ndb.pause_pending(self.bot_key, f"quarantine_paused:{text[:180]}")
+                    except Exception:
+                        cleared = 0
+                    await self._pause_for(quarantine_pause, f"anti-spam/quarantine ({cleared} pending paused): {text[:200]}")
                     return
+                # DM closed / no permission - skip and continue slowly.
+                await asyncio.sleep(max(5, base_delay // 2))
             except disnake.HTTPException as e:
                 status = getattr(e, "status", None)
+                retry_after = 0
+                try:
+                    retry_after = int(float(getattr(e, "retry_after", 0) or 0))
+                except Exception:
+                    retry_after = 0
                 ndb.mark_delivery(row["event_id"], user_id, "failed", f"http:{status}:{str(e)[:200]}")
                 if status == 429:
-                    log.warning(f"[notify:{self.bot_key}] rate limited; backing off")
-                    self.delivery_loop.change_interval(seconds=120)
+                    pause = max(rate_limit_pause, retry_after + 5)
+                    log.warning(f"[notify:{self.bot_key}] rate limited; backing off for {pause}s")
+                    await self._pause_for(pause, f"rate_limited:{retry_after}s")
                     return
-                await asyncio.sleep(2)
+                await asyncio.sleep(max(5, base_delay // 2))
             except Exception as e:
                 ndb.mark_delivery(row["event_id"], user_id, "failed", str(e)[:300])
-                await self._log(f"[notify:{self.bot_key}] delivery error user={user_id} event={row['event_id']}: {e}")
-                await asyncio.sleep(2)
+                await self._log(f"delivery error user={user_id} event={row['event_id']}: {str(e)[:250]}")
+                await asyncio.sleep(max(5, base_delay // 2))
 
     @delivery_loop.before_loop
     async def before_delivery(self):

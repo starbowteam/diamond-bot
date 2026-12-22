@@ -138,6 +138,17 @@ def mark_delivery(event_id: str, user_id: int, status: str, error: str = "") -> 
     )
     c.commit()
 
+
+def pause_pending(bot_key: str, error: str = "paused") -> int:
+    """Mark pending deliveries as failed to stop queue drain (used on anti-spam quarantine)."""
+    c = conn()
+    cur = c.execute(
+        "UPDATE notify_deliveries SET status='failed', error=?, attempts=attempts+1 WHERE bot_key=? AND status='pending'",
+        ((error or "paused")[:500], bot_key),
+    )
+    c.commit()
+    return int(cur.rowcount or 0)
+
 def audit(action: str, actor_id: int = 0, target_id: int = 0, details: str = "") -> None:
     try:
         c = conn()
