@@ -634,7 +634,7 @@ def generate_paid_receipt_png(
     paid_at: str = "",
     ticket_name: str = "",
 ) -> io.BytesIO:
-    """Pillow-??? ???????? ??????."""
+    """???????? Pillow-??? ???????? ?????? (? ????? ?????)."""
     order_id = (_sanitize(order_id, fallback="?") or "?")[:32]
     customer_name = (_sanitize(customer_name, fallback="??????") or "??????")[:28]
     item_name = (_sanitize(item_name, fallback="?????") or "?????")[:60]
@@ -642,9 +642,8 @@ def generate_paid_receipt_png(
     paid_at = (_sanitize(paid_at, fallback="?") or "?")[:32]
     amount = max(0, int(amount or 0))
     tip = max(0, int(tip or 0))
-    total = amount + tip
 
-    W, H = 1800, 760
+    W, H = 1800, 820
     M = 56
     PAD_X = M + 34
     PAD_Y = M + 28
@@ -652,30 +651,54 @@ def generate_paid_receipt_png(
     img = Image.new("RGBA", (W, H), BG + (255,))
     d = ImageDraw.Draw(img)
 
-    # outer frame
+    # frame
     _alpha_fill(img, (M, M, W - M, H - M), SILVER, alpha=10, radius=32)
     d.rounded_rectangle((M, M, W - M, H - M), radius=32, outline=INNER_BRD + (255,), width=2)
 
-    # header
-    x1, x2 = PAD_X, W - M - PAD_X
-    y1 = PAD_Y
-    _draw_icon(d, x1 + 12, y1 + 8, I_RECEIPT, 28, SILVER)
-    d.text((x1 + 38, y1), "DIAMOND SHOP", font=_font(32), fill=TEXT)
-    right = f"????? #{order_id}".upper()
-    rw = _tw(d, right, _font(15))
-    d.text((x2 - rw, y1 + 8), right, font=_font(15), fill=MUTED)
-    d.line((x1, y1 + 56, x2, y1 + 56), fill=STACK_HDR + (255,), width=2)
+    # header (??? ? ?????)
+    hx = PAD_X
+    hy = PAD_Y
+    logo_size = 68
 
-    # status hero
-    hero_y1 = y1 + 84
-    hero_y2 = hero_y1 + 170
-    hero_x1, hero_x2 = PAD_X, W - M - PAD_X
-    _gradient_box(img, (hero_x1, hero_y1, hero_x2, hero_y2), GREEN, GREEN, alpha=18, radius=22)
-    d.rounded_rectangle((hero_x1, hero_y1, hero_x2, hero_y2), radius=22, outline=GREEN + (150,), width=2)
+    _gradient_box(img, (hx, hy, hx + logo_size, hy + logo_size),
+                  (74, 74, 82), (42, 42, 48), alpha=255, radius=18)
+    d.rounded_rectangle((hx, hy, hx + logo_size, hy + logo_size),
+                        radius=18, outline=(90, 90, 98) + (255,), width=2)
+    _draw_icon(d, hx + logo_size // 2, hy + logo_size // 2 + 1,
+               I_RECEIPT, 32, SILVER_HI)
+
+    bx = hx + logo_size + 20
+    d.text((bx, hy + 6), "DIAMOND", font=_font(34), fill=TEXT)
+    d.text((bx + 4, hy + 48), "SHOP & ECOSYSTEM", font=_font(15), fill=MUTED)
+
+    meta_r = W - M - PAD_X
+    lbl = "??? ?? ??????"
+    lbl_w = _tw(d, lbl, _font(14))
+    d.text((meta_r - lbl_w, hy + 8), lbl, font=_font(14), fill=MUTED)
+
+    id_lbl = f"????? #{order_id}"
+    id_w = _tw(d, id_lbl, _font(18))
+    d.text((meta_r - id_w, hy + 36), id_lbl, font=_font(18), fill=TEXT)
+
+    d.line((PAD_X, hy + logo_size + 28, W - M - PAD_X, hy + logo_size + 28),
+           fill=STACK_HDR + (255,), width=2)
+
+    x1, x2 = PAD_X, W - M - PAD_X
+    y1 = hy + logo_size + 28
+
+    # hero (same structure as invoice)
+    top_y1 = y1 + 24
+    top_h = 170
+    top_y2 = top_y1 + top_h
+    hero_x1 = PAD_X
+    hero_x2 = W - M - PAD_X
+
+    _gradient_box(img, (hero_x1, top_y1, hero_x2, top_y2), GREEN, GREEN, alpha=18, radius=22)
+    d.rounded_rectangle((hero_x1, top_y1, hero_x2, top_y2), radius=22, outline=GREEN + (150,), width=2)
 
     icon_size = 96
     icon_x1 = hero_x1 + 40
-    icon_y1 = hero_y1 + (hero_y2 - hero_y1 - icon_size) // 2
+    icon_y1 = top_y1 + (top_h - icon_size) // 2
     icon_x2 = icon_x1 + icon_size
     icon_y2 = icon_y1 + icon_size
     _alpha_fill(img, (icon_x1 - 10, icon_y1 - 10, icon_x2 + 10, icon_y2 + 10), GREEN, alpha=28, radius=30)
@@ -684,38 +707,37 @@ def generate_paid_receipt_png(
     _draw_icon(d, (icon_x1 + icon_x2) // 2, (icon_y1 + icon_y2) // 2 + 1, I_CHECK, 46, GREEN)
 
     tx = icon_x2 + 34
-    d.text((tx, hero_y1 + 28), "?????? ????????", font=_font(15), fill=GREEN)
+    d.text((tx, top_y1 + 28), "?????? ????????", font=_font(15), fill=GREEN)
     amount_text = f"{amount:,}".replace(",", " ") + " ?"
-    d.text((tx, hero_y1 + 58), amount_text, font=_font(82), fill=GREEN)
-    d.text((tx, hero_y1 + 136), "??????: ????????????  ?  ?????? ????????", font=_font(16), fill=MUTED)
+    d.text((tx, top_y1 + 58), amount_text, font=_font(82), fill=GREEN)
+    d.text((tx, top_y1 + 136), "??????: ????????????  ?  ?????? ????????", font=_font(16), fill=MUTED)
 
-    # details grid
-    grid_y1 = hero_y2 + 24
-    grid_y2 = H - PAD_Y - 18
-    grid_x1 = PAD_X
-    grid_x2 = W - M - PAD_X
-    _gradient_box(img, (grid_x1, grid_y1, grid_x2, grid_y2), SILVER, SILVER, alpha=6, radius=22)
-    d.rounded_rectangle((grid_x1, grid_y1, grid_x2, grid_y2), radius=22, outline=INNER_BRD + (255,), width=2)
+    # details block (compact, same style as invoice blocks)
+    det_y1 = top_y2 + 20
+    det_y2 = H - PAD_Y - 18
+    det_x1 = PAD_X
+    det_x2 = W - M - PAD_X
+    _gradient_box(img, (det_x1, det_y1, det_x2, det_y2), SILVER, SILVER, alpha=6, radius=22)
+    d.rounded_rectangle((det_x1, det_y1, det_x2, det_y2), radius=22, outline=INNER_BRD + (255,), width=2)
 
     pad = 30
-    h_y = grid_y1 + 24
-    _draw_icon(d, grid_x1 + pad + 12, h_y + 9, I_LIST, 20, SILVER)
-    d.text((grid_x1 + pad + 38, h_y), "?????? ??????", font=_font(16), fill=SILVER)
+    h_y = det_y1 + 24
+    _draw_icon(d, det_x1 + pad + 12, h_y + 9, I_LIST, 20, SILVER)
+    d.text((det_x1 + pad + 38, h_y), "?????? ??????", font=_font(16), fill=SILVER)
     hint = "???????  ?  ?????? ????????????"
     hint_w = _tw(d, hint, _font(13))
-    d.text((grid_x2 - pad - hint_w, h_y + 2), hint, font=_font(13), fill=MUTED)
+    d.text((det_x2 - pad - hint_w, h_y + 2), hint, font=_font(13), fill=MUTED)
 
     cols = 3
-    rows = 2
     gap = 16
-    inner_x1 = grid_x1 + pad
-    inner_x2 = grid_x2 - pad
+    inner_x1 = det_x1 + pad
+    inner_x2 = det_x2 - pad
     inner_w = inner_x2 - inner_x1
     cell_w = (inner_w - gap * (cols - 1)) // cols
     cell_h = 96
     start_y = h_y + 46
 
-    tip_text = f"+{tip:,}".replace(',', ' ') + " ?" if tip > 0 else "?"
+    tip_text = f"+{tip:,}".replace(",", " ") + " ?" if tip > 0 else "?"
     cells = [
         ("???????", item_name, I_CART),
         ("??????", customer_name, I_USER),
@@ -724,6 +746,7 @@ def generate_paid_receipt_png(
         ("??????", tip_text, I_GIFT),
         ("?????", ticket_name, I_COMMENTS),
     ]
+
     for i, (label, value, icon) in enumerate(cells):
         col = i % cols
         row = i // cols
@@ -731,10 +754,10 @@ def generate_paid_receipt_png(
         cy1 = start_y + row * (cell_h + gap)
         cx2 = cx1 + cell_w
         cy2 = cy1 + cell_h
-        d.rounded_rectangle((cx1, cy1, cx2, cy2), radius=14, fill=(24, 24, 32) + (255,), outline=(40, 40, 47) + (255,), width=2)
-        _draw_icon(d, cx1 + 22, cy1 + 24, icon, 18, SILVER_HI)
-        d.text((cx1 + 44, cy1 + 14), label.upper(), font=_font(12), fill=MUTED)
-        shown = _ellipsis(d, value, _font(20), cell_w - 56)
+        d.rounded_rectangle((cx1, cy1, cx2, cy2), radius=16, fill=(24, 24, 32) + (255,), outline=(40, 40, 47) + (255,), width=2)
+        _draw_icon(d, cx1 + 24, cy1 + 24, icon, 18, SILVER_HI)
+        d.text((cx1 + 46, cy1 + 14), label.upper(), font=_font(12), fill=MUTED)
+        shown = _ellipsis(d, str(value), _font(20), cell_w - 56)
         d.text((cx1 + 20, cy1 + 46), shown, font=_font(20), fill=TEXT)
 
     d.text((PAD_X, H - PAD_Y - 2), "??????? ?? ??????? ? Diamond Shop", font=_font(13), fill=MUTED)
