@@ -3795,55 +3795,7 @@ async def on_message(message: disnake.Message):
 
     if _is_paid_category(channel):
         touch_ai_response(channel.id)
-        if message.attachments:
-            try: await message.add_reaction(YES_EMOJI)
-            except Exception: pass
-            ai_logger.info(f"Доплата принята (файл): {channel.id} {message.attachments[0].filename}")
-        return
-
-    if _is_coins_category(channel): return
-
-    owner_id = get_ticket_owner(channel.id)
-    is_ticket_owner = (owner_id is not None and message.author.id == owner_id)
-
-    if isinstance(message.author, disnake.Member) and _is_manager(message.author) and not is_ticket_owner:
-        if _is_ai_ticket(channel):
-            if get_user_ai_pref(owner_id) and not _is_paid_category(channel):
-                return
-            else:
-                sess = get_session(channel.id)
-                if sess is None: create_session(channel.id, message.author.id)
-                touch_manager_msg(channel.id)
-                DEBOUNCE.pop(channel.id, None)
-        return
-
-    if not _is_ai_ticket(channel): return
-    if owner_id and not is_ticket_owner: return
-
-    touch_client_msg(channel.id, message.author.id)
-
-    if message.attachments:
-        sess = get_session(channel.id)
-        if sess and sess.get("invoice_sent"):
-            await _handle_receipt(channel, message, sess)
-        else:
-            if sess is None:
-                create_session(channel.id, message.author.id)
-                sess = get_session(channel.id)
-            await _handle_tip_only(channel, message, sess)
-        return
-
-    text = (message.content or "").strip()
-    if not text: return
-
-    state = DEBOUNCE.setdefault(channel.id, {"messages": [], "gen": 0})
-    state["messages"].append(text)
-    state["gen"] += 1
-    asyncio.create_task(_debounce_flush(channel, message.author, state["gen"]))
-
-def get_user_ai_pref(user_id: int) -> bool:
-    row = cur.execute("SELECT enabled FROM ai_manager_user_prefs WHERE user_id=?", (user_id,)).fetchone()
-    return bool(row["enabled"]) if row else True
+        return bool(row["enabled"]) if row else True
 
 def set_user_ai_pref(user_id: int, enabled: bool):
     cur.execute("INSERT INTO ai_manager_user_prefs (user_id, enabled) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled", (user_id, 1 if enabled else 0))
