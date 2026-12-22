@@ -68,7 +68,7 @@ EMOJI_COINFLIP  = "<:coins:1539649259245408340>"
 
 IMG_SLOTS_TOP = ("https://cdn.discordapp.com/attachments/1527006158282555412/1568106675116970034/image.png?ex=6aee9ca5&is=6aed4b25&hm=d13635215a5bb1487bd9d770ee087a10fd471fec726a5d28f4ba63ee2191fe0b&")
 
-IMG_SEASON_TOP = ("https://cdn.discordapp.com/attachments/1527006158282555412/1556729820300316823/image.png?backend=b2&ex=6ac5391f&is=6ac3e79f&hm=0c9118861dcf05bc1ee7902240a762035c086b1bbd67ed2f23d1a59ad1949f0f&")
+IMG_SEASON_TOP = ("https://cdn.discordapp.com/attachments/1527006158282555412/1584968336310145074/image.png?ex=6b2bf44a&is=6b2aa2ca&hm=d6b5cb5b510a02dd6588501f1e1a2a9c5cb99ce2bdf75f9f8b7cac77e9352fb2&")
 
 IMG_NEWS_TOP = ("https://cdn.discordapp.com/attachments/1527006158282555412/1556729818517741649/image.png?backend=b2&ex=6ac5391f&is=6ac3e79f&hm=700cd6018aa1de7b77e8c0eafd8e2cb5d2534b7f280e6fa5bd90e6a83471bf46&")
 

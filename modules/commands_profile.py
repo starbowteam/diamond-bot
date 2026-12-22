@@ -757,7 +757,7 @@ async def send_profile_panel():
             break
 
     embed1 = disnake.Embed(color=6776679)
-    embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1556735380877746368/image.png?backend=b2&ex=6ac53e4d&is=6ac3eccd&hm=2f257e6fbd905bcfc836b4cecef7048e3608a14cb0af356a7e8868ca1c6ed110&")
+    embed1.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1584968335773278319/image.png?ex=6b2bf44a&is=6b2aa2ca&hm=f07d2c899968da1e24aecf59f145d1f1079d3a76aff5c742ee06f32814964d96&")
     embed2 = disnake.Embed(
         title="Твой профиль на сервере Diamond Shop",
         description=(
