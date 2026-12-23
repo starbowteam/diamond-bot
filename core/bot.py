@@ -475,7 +475,7 @@ async def _verify_banner_later(guild_id: int, digest: str, count: int, source: s
 async def update_server_banner(review_count: int, silent: bool = False, force: bool = False):
     async with _banner_lock:
         try:
-            gif_path = os.path.join(ADD_DIR, "banner.png")
+            gif_path = os.path.join(ADD_DIR, "banner-gife.gif")
             font_path = os.path.join(ADD_DIR, "Fredoka_One.ttf")
 
             if not os.path.exists(gif_path) or not os.path.exists(font_path):
@@ -514,8 +514,8 @@ async def update_server_banner(review_count: int, silent: bool = False, force: b
 
             source = _source_sha256(gif_path)
             gif_broken = state.get("gif_broken_source") == source
-            want_gif = False  # static banner mode (add/banner.png)
-            expected_kind = "png"
+            want_gif = "ANIMATED_BANNER" in features and not gif_broken
+            expected_kind = "gif" if want_gif else "png"
 
             # Быстрая проверка до тяжёлой сборки GIF: если счётчик, файл и
             # формат те же, а баннер на месте — делать нечего.
