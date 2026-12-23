@@ -1863,126 +1863,66 @@ async def send_payout_report_dm(bot, report: dict):
 
 
 async def send_payout_dms(bot, report: dict):
-    season = get_season_title(report["cycle"]["number"])
-    payouts = report.get("payouts", [])
-    sent = 0
-    skipped = 0
-
-    for p in payouts:
-        try:
-            user = bot.get_user(p["user_id"])
-            if user is None:
-                try:
-                    user = await bot.fetch_user(p["user_id"])
-                except Exception:
-                    skipped += 1
-                    continue
-            if user is None:
-                skipped += 1
-                continue
-
-            got = p["payout"] > 0
-            color = (p["clan_color"] or 0x2ecc71) if got else 0x2f3136
-
-            lines = [
-                f"> Сезон **«{season}»** завершён.",
-                f"> Клан: {p['clan_emoji']} **{p['clan_name'].upper()}**",
-                "",
-                "**Твой итог за сезон**",
-                f"> Вклад в копилку: `{p['contrib']} DC`",
-                f"> Банк клана: `{p['bank']} DC`",
-            ]
-            if p["place"]:
-                lines.append(f"> Место по вкладу: `#{p['place']}`")
-                lines.append(f"> Множитель: `×{p['bonus']:.2f}`")
-            else:
-                lines.append(f"> Множитель: `×{p['bonus']:.2f}`")
-
-            lines += ["", "────────────────────"]
-
-            if got:
-                lines += [
-                    f"**💎 Получено: `{p['payout']} DC`**",
-                    "",
-                    "> Выплата уже на балансе.",
-                    "> Спасибо, что держал копилку клана!",
-                ]
-            else:
-                lines += ["**Выплата не начислена**", ""]
-                lines.append(f"> Причина: {p['reason']}.")
-                if not p.get("eligible", True):
-                    lines += [
-                        f"> Для выплаты нужно внести минимум `{MIN_CONTRIB_FOR_PAYOUT} DC` за сезон.",
-                        "> В следующем сезоне всё в твоих руках.",
-                    ]
-
-            from notifications import emit as notify_emit
-            ok = notify_emit(
-                "clan_season_payout",
-                int(p["user_id"]),
-                {
-                    "season": season,
-                    "clan_name": p.get('clan_name','—'),
-                    "place": f"#{p['place']}" if p.get('place') else '—',
-                    "contribution": f"{p.get('contrib',0)} DC",
-                    "payout": f"{p.get('payout',0)} DC" if p.get('payout',0) > 0 else '0 DC',
-                    "formula": f"банк клана {p.get('bank',0)} DC · множитель x{p.get('bonus',1):.2f}",
-                    "dedupe_key": f"season_payout:{season}:{p['user_id']}",
-                },
-                event_id=f"clan_season_payout:{season}:{p['user_id']}",
-            )
-            if ok:
-                sent += 1
-        except Exception as e:
-            logger.warning(f"send_payout_dms notify {p['user_id']}: {e}")
-            skipped += 1
-
-    logger.info(
-        f"send_payout_dms: отправлено {sent} ЛС, пропущено {skipped} "
-        f"(всего участников: {len(payouts)})"
-    )
+    # Clan payout DMs removed (anti-spam/quarantine). Season finale is posted to news channel.
+    logger.info("send_payout_dms: skipped (DM notifications disabled)")
+    return
 
 
 async def post_payout_results(bot, report: dict):
+    """Публикует итоги сезона в канал новостей."""
     try:
-        ch = bot.get_channel(CONFIG["CLAN_POOL_CHANNEL_ID"])
+        news_channel_id = 1462070136856117258
+        ch = bot.get_channel(news_channel_id)
         if not ch:
-            ch = await bot.fetch_channel(CONFIG["CLAN_POOL_CHANNEL_ID"])
+            ch = await bot.fetch_channel(news_channel_id)
 
         cycle = report["cycle"]
+        season_title = get_season_title(cycle["number"])
+        total_bank = sum(c["bank"] for c in report["clans"])
+        total_paid = sum(c.get("paid", 0) for c in report["clans"])
+        top_clan = max(report["clans"], key=lambda x: x["bank"]) if report["clans"] else None
+
         lines = []
         for c_data in report["clans"]:
             c = c_data["clan"]
-            lines.append(f"**{c['emoji']} {c['name'].upper()}** — банк `{c_data['bank']} DC`, "
-                         f"выплачено `{c_data['paid']} DC` ({c_data['members']} чел.)")
-            for t in c_data["top"]:
-                medal = ["🥇", "🥈", "🥉"][t["place"] - 1]
-                lines.append(f"> {medal} <@{t['user_id']}> — вклад `{t['contrib']} DC` (×{t['bonus']})")
+            lines.append(
+                f"{c['emoji']} **{c['name'].upper()}**\n"
+                f"> Банк: `{c_data['bank']} DC` • Выплачено: `{c_data.get('paid', 0)} DC` • Участников: `{c_data['members']}`"
+            )
+            top = c_data.get("top") or []
+            if top:
+                medals = ["🥇", "🥈", "🥉"]
+                for t in top:
+                    medal = medals[t["place"] - 1] if 1 <= t["place"] <= 3 else "•"
+                    lines.append(f"> {medal} <@{t['user_id']}> — вклад `{t['contrib']} DC` (x{t.get('bonus', 1):.2f})")
+            lines.append("")
 
-        top_clan = max(report["clans"], key=lambda x: x["bank"]) if report["clans"] else None
+        winner_text = (
+            f"{top_clan['clan']['emoji']} **{top_clan['clan']['name'].upper()}**"
+            if top_clan else "—"
+        )
 
         e1 = disnake.Embed(color=0xFFD700)
         e1.set_image(url=IMG_STRIPE)
         e2 = disnake.Embed(
-            title=f"🏆 {get_season_title(cycle['number']).upper()} ЗАВЕРШЁН!",
-            description="".join(lines) + (
-                f"\n\n━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"💰 **Общий оборот:** `{sum(c['bank'] for c in report['clans'])} DC`\n"
-                + (f"🏆 **Победитель:** {top_clan['clan']['emoji']} "
-                   f"**{top_clan['clan']['name'].upper()}**" if top_clan else "") +
-                f"\n\n> Новый сезон стартует через **5 минут**!"
+            title=f"🏆 {season_title.upper()} ЗАВЕРШЁН!",
+            description=(
+                f"@everyone\n\n"
+                f"**Победитель сезона:** {winner_text}\n"
+                f"**Общий банк:** `{total_bank} DC`\n"
+                f"**Выплачено:** `{total_paid} DC`\n\n"
+                + "\n".join(lines).strip()
+                + "\n\n> Спасибо всем за участие! Новый сезон стартует вручную кнопкой администратора."
             ),
-            color=0xFFD700
+            color=0xFFD700,
         )
         e2.set_image(url=IMG_STRIPE)
-        await ch.send(embeds=[e1, e2])
+        await ch.send(content="@everyone", embeds=[e1, e2], allowed_mentions=disnake.AllowedMentions(everyone=True))
+        logger.info("post_payout_results: published to news channel %s", news_channel_id)
     except Exception as e:
         logger.exception(f"post_payout_results: {e}")
 
 
-# ============================================================
-# ВСПОМОГАТЕЛЬНОЕ
-# ============================================================
 def make_progress_bar(percent: float, length: int = 10) -> str:
     percent = max(0.0, min(1.0, percent))
     filled = int(round(percent * length))

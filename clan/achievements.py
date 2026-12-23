@@ -282,35 +282,6 @@ async def _grant_buyer_milestone_reward(user_id: int, ach_key: str, bot=None, no
                 lines.append(f"бесплатный кейс: {case_name}")
                 granted_case = True
 
-            # DM с кнопкой открытия кейса только когда кейс реально выдан сейчас
-            if bot and notify_dm and granted_case:
-                try:
-                    user = bot.get_user(user_id)
-                    if user is None:
-                        user = await bot.fetch_user(user_id)
-                    if user:
-                        disc = int(reward.get("discount") or 0)
-                        bonus_lines = []
-                        if disc > 0:
-                            bonus_lines.append(f"скидка **{disc}%** (в инвентаре)")
-                        bonus_lines.append(f"бесплатный кейс **{case_name}**")
-                        try:
-                            from notifications import emit as notify_emit
-                            notify_emit(
-                                "achievement_bonus",
-                                int(user_id),
-                                {
-                                    "bonus_name": ACHIEVEMENTS.get(ach_key, {}).get('name', ach_key),
-                                    "amount": ", ".join(bonus_lines),
-                                    "reason": "Бонус за достижение (кейс уже в инвентаре, открой в профиле)",
-                                    "dedupe_key": f"buyer_milestone:{user_id}:{ach_key}",
-                                },
-                                event_id=f"buyer_milestone:{user_id}:{ach_key}",
-                            )
-                        except Exception as _ne:
-                            logger.warning(f"buyer milestone notify {user_id}: {_ne}")
-                except Exception as e:
-                    logger.warning(f"buyer case DM {user_id}: {e}")
     except Exception as e:
         logger.warning(f"_grant_buyer_milestone_reward {user_id}/{ach_key}: {e}")
 
@@ -341,33 +312,12 @@ class FreeCaseOpenButton(disnake.ui.Button):
         return
 
 async def _send_achievement_dm(bot, user_id: int, ach_key: str, extra_lines=None):
-    try:
-        ach = ACHIEVEMENTS.get(ach_key)
-        if not ach:
-            return
-        cat_key = ach.get("category")
-        cat_label = CATEGORY_MAP.get(cat_key, {}).get("label", "")
-        reward = int(ach.get("reward", 0) or 0)
-        from notifications import emit as notify_emit
-        extra = (", ".join(extra_lines)) if extra_lines else "—"
-        notify_emit(
-            "achievement_unlocked",
-            int(user_id),
-            {
-                "name": ach.get('name'),
-                "desc": ach.get('desc'),
-                "category": cat_label,
-                "reward": f"+{reward} DC" + (f" | Бонус: {extra}" if extra_lines else ""),
-                "dedupe_key": f"ach:{user_id}:{ach_key}",
-            },
-            event_id=f"achievement_unlocked:{user_id}:{ach_key}",
-        )
-    except Exception as e:
-        logger.warning(f"_send_achievement_dm {user_id}: {e}")
+    # Achievement DM notifications removed (anti-spam/quarantine).
+    return
 
 
 # ============================================================
-# ТРИГГЕРЫ
+# UNLOCK
 # ============================================================
 async def check_and_unlock(user_id: int, trigger: str, value: int = 0,
                            bot=None, **kwargs) -> List[str]:

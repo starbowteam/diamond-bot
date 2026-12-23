@@ -203,23 +203,6 @@ async def _reward_user(user_id: int, quest_key: str, quest: dict):
     except Exception as e:
         logger.warning(f"quest achievements: {e}")
 
-    try:
-        from notifications import emit as notify_emit
-        notify_emit(
-            "clan_quest_done",
-            user_id,
-            {
-                "quest_name": quest['title'],
-                "progress": "выполнено",
-                "reward": f"+{clan_amount} DC в копилку клана",
-                "clan_name": clan['name'],
-                "dedupe_key": f"quest:{quest_id}:{user_id}",
-            },
-            event_id=f"clan_quest_done:{quest_id}:{user_id}",
-        )
-    except Exception as e:
-        logger.warning(f"quest reward notify {user_id}: {e}")
-
     await log_discord(
         title="🎯 Квест выполнен",
         description=(

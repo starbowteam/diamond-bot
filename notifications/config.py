@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 import os
 from dataclasses import dataclass
 
@@ -10,9 +10,7 @@ class NotifyBotConfig:
     name: str
 
 BOTS = [
-    NotifyBotConfig("achievements", "NOTIFY_ACHIEVEMENTS_TOKEN", "NOTIFY_ACHIEVEMENTS_ENABLED", "Достижения"),
     NotifyBotConfig("giveaways", "NOTIFY_GIVEAWAYS_TOKEN", "NOTIFY_GIVEAWAYS_ENABLED", "Розыгрыши"),
-    NotifyBotConfig("clan", "NOTIFY_CLAN_TOKEN", "NOTIFY_CLAN_ENABLED", "Клановая"),
     NotifyBotConfig("economy", "NOTIFY_ECONOMY_TOKEN", "NOTIFY_ECONOMY_ENABLED", "Экономика"),
 ]
 

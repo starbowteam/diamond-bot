@@ -259,9 +259,7 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
                     ("promo_started", {"promo_id":"deal_day_slot_test","promo_name":"Акция дня (тест)","benefit":"Скидка 20%","conditions":"Тестовая отправка из сервисного меню","ends_at":"до 00:00 МСК","buyable":True}),
                     ("dc_credit", {"amount":100,"reason":"Тестовое начисление","balance":"—"}),
                     ("dc_debit", {"amount":50,"reason":"Тестовое списание","balance":"—"}),
-                    ("achievement_unlocked", {"name":"Тестовое достижение","desc":"Проверка уведомления","category":"Система","reward":"+10 DC"}),
                     ("giveaway_joined", {"giveaway_name":"Тестовый розыгрыш","prize":"Тестовый приз","entry_no":"#1","ends_at":"скоро"}),
-                    ("clan_bonus", {"clan_name":"Кристализация","bonus":"+100 очков","reason":"Тест","season":"Сезон 1"}),
                 ]
                 for etype, payload in tests:
                     ok = notify_emit(etype, uid, payload, event_id=f"test:{etype}:{uid}:{stamp}")

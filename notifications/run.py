@@ -13,6 +13,6 @@ from notifications.bots import run_bot_sync
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
     key = (sys.argv[1] if len(sys.argv) > 1 else "").strip().lower()
-    if key not in ("achievements", "giveaways", "clan", "economy"):
-        raise SystemExit("Usage: python -m notifications.run <achievements|giveaways|clan|economy>")
+    if key not in ("giveaways", "economy"):
+        raise SystemExit("Usage: python -m notifications.run <giveaways|economy>")
     run_bot_sync(key)

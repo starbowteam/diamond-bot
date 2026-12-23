@@ -150,7 +150,6 @@ class NotificationBot(commands.InteractionBot):
             presences = {
                 "achievements": "Слежу за вашими достижениями",
                 "giveaways": "Слежу за розыгрышами",
-                "clan": "Слежу за клановым сезоном",
                 "economy": "Слежу за экономикой и акциями",
             }
             text = presences.get(self.bot_key, "Слежу за уведомлениями")

@@ -19,7 +19,6 @@ from core.schedule import (
     DEAL_RESET_HOUR, DEAL_RESET_MINUTE,
     GIFT_RESET_HOUR, GIFT_RESET_MINUTE,
     ACTIVITY_PAYOUT_HOUR, ACTIVITY_PAYOUT_MINUTE,
-    UNUSED_REMINDER_HOUR, UNUSED_REMINDER_MINUTE,
     DAILY_BONUS_HOUR, DAILY_BONUS_MINUTE,
 )
 from core.utils import (
@@ -36,7 +35,7 @@ from modules.systems import refresh_daily_deal
 from modules.dc import (
     add_dc, get_user_balance, load_shop_catalog,
     get_user_dc_data, save_user_dc_data,
-    daily_bonus, check_unused_purchases, daily_activity_payout,
+    daily_bonus, daily_activity_payout,
     CLAN_SHARE,
 )
 from modules.tg_bot import start_tg_bot
@@ -87,7 +86,6 @@ IMG_WELCOME = "https://cdn.discordapp.com/attachments/1527006158282555412/156810
 SALARY_STATE_FILE = os.path.join(DATA_DIR, "salary_state.json")
 
 _LAST_PAYOUT_DATE = None
-_LAST_REMINDER_DATE = None
 _LAST_BONUS_DATE = None
 
 ADVERTISER_PANEL_CHANNEL_ID = 1557405478890373210
@@ -858,21 +856,6 @@ async def giveaway_ending_soon_task():
         logger.exception(f"giveaway_ending_soon_task: {e}")
 
 
-@tasks.loop(minutes=1)
-async def unused_purchase_reminder_task():
-    global _LAST_REMINDER_DATE
-    await bot.wait_until_ready()
-    try:
-        now_msk = datetime.now(MSK)
-        if now_msk.hour != UNUSED_REMINDER_HOUR or now_msk.minute != UNUSED_REMINDER_MINUTE:
-            return
-        today = now_msk.date()
-        if _LAST_REMINDER_DATE == today:
-            return
-        _LAST_REMINDER_DATE = today
-        await check_unused_purchases(bot)
-    except Exception as e:
-        logger.exception(f"unused_purchase_reminder_task: {e}")
 
 @tasks.loop(minutes=1)
 async def daily_activity_payout_task():
@@ -1247,8 +1230,6 @@ async def on_ready():
             salary_advance_task.start()
         if not salary_main_task.is_running():
             salary_main_task.start()
-        if not unused_purchase_reminder_task.is_running():
-            unused_purchase_reminder_task.start()
         if not giveaway_ending_soon_task.is_running():
             giveaway_ending_soon_task.start()
         if not daily_activity_payout_task.is_running():
@@ -1290,61 +1271,7 @@ async def on_member_join(member: disnake.Member):
         except Exception as e:
             logger.error(f"Не удалось выдать роль: {e}")
 
-    try:
-        from clan.achievements import unlock_achievement
-        await unlock_achievement(member.id, "newbie", bot=bot)
-    except Exception as e:
-        logger.warning(f"newbie ach: {e}")
-
-    try:
-        data = get_dc_cache(member.id)
-        already_received = any(
-            "Приветственный бонус" in (h.get("reason", "") or "")
-            for h in data.get("history", [])
-        )
-        if not already_received:
-            await add_dc(member.id, WELCOME_BONUS_DC,
-                         "Приветственный бонус за регистрацию",
-                         notify=False, log=False)
-            try:
-                embed1 = disnake.Embed(color=6776679)
-                embed1.set_image(url=IMG_WELCOME)
-                embed2 = disnake.Embed(
-                    title="Добро пожаловать в Diamond Shop!",
-                    description=(
-                        f"> Привет, **{member.display_name}**! Рады видеть тебя на сервере.\n\n"
-                        f"На старт мы начислили тебе **{WELCOME_BONUS_DC} DC** — приветственный бонус, "
-                        f"чтобы ты сразу мог познакомиться с системой.\n\n"
-                        f"**💎 Diamond Coin (DC)** — внутренняя валюта Diamond Shop. "
-                        f"Зарабатывай её активностью и обменивай на приятные бонусы.\n\n"
-                        f"**Как получить DC:**\n"
-                        f"> • **Общение** — 1 DC за каждые 10 сообщений\n"
-                        f"> • **Голосовой чат** — 3 DC за час\n"
-                        f"> • **Отзывы** — от 20 до 100 DC (зависит от роли покупателя)\n"
-                        f"> • **Ежедневный бонус** — +10 DC с ролью «Клуб» при активности за день\n"
-                        f"> • **Ежедневный подарок** — 40–100 DC раз в 24 часа в панели профиля\n"
-                        f"> • **Казино и активности** — рулетка, блэкджек, монетка, испытания и достижения\n\n"
-                        f"**🛒 Где потратить DC:**\n"
-                        f"> Загляни в <#1462136361711829053>, открой **Каталог** и выбери валюту **Diamond Coin**.\n\n"
-                        f"**🎁 Не забудь забрать подарок:**\n"
-                        f"> Открой профиль в <#1540018373503483934> и нажми **«Ежедневный подарок»** "
-                        f"— награду можно забирать каждые 24 часа.\n\n"
-                        f"> Удачной игры и приятных покупок в Diamond Shop!"
-                    ),
-                    color=6776679
-                )
-                embed2.set_image(url=IMG_STRIPE)
-                await member.send(embeds=[embed1, embed2])
-            except Exception as e:
-                logger.warning(f"Не удалось отправить приветственное ЛС {member.id}: {e}")
-
-            await log_discord(
-                title="🎁 Приветственный бонус",
-                description=f"> **Пользователь:** {member.mention}\n> **Начислено:** `+{WELCOME_BONUS_DC} DC`",
-                color=0xffaa00
-            )
-    except Exception as e:
-        logger.exception(f"welcome bonus err: {e}")
+    # Welcome DM/bonus removed by request (anti-spam/quarantine risk).
 
     guild = member.guild
     snapshot_before = {
@@ -1833,7 +1760,7 @@ async def on_voice_state_update(member: disnake.Member, before: disnake.VoiceSta
 async def restart_all_tasks():
     tasks_to_restart = [
         review_counter_task, daily_bonus_task, daily_deal_task,
-        salary_advance_task, salary_main_task, unused_purchase_reminder_task,
+        salary_advance_task, salary_main_task,
         daily_activity_payout_task, process_ticket_updates_task
     ]
     for task in tasks_to_restart:

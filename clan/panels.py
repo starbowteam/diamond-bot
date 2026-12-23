@@ -215,21 +215,6 @@ async def send_detailed_report_dm(bot, user_id, clan_id, inter_guild):
     e3.add_field(name="✅ Плюсы", value="\n".join(f"• {p}" for p in pros) or "• Пока нет", inline=False)
     e3.add_field(name="⚠️ Минусы", value="\n".join(f"• {c}" for c in cons) or "• Пока нет", inline=False)
     
-    try:
-        from notifications import emit as notify_emit
-        notify_emit(
-            "clan_season_status",
-            int(user_id),
-            {
-                "status": "Отчёт по сезону",
-                "season": str(globals().get('current_season', 'текущий')),
-                "meaning": "Отчёт по клану сформирован. Подробности в клановой панели.",
-                "dedupe_key": f"clan_report:{user_id}",
-            },
-            event_id=f"clan_report:{user_id}:{int(time.time()//3600)}",
-        )
-    except Exception as e:
-        logger.warning(f"Не удалось отправить отчёт в ЛС {user_id}: {e}")
 
 class ClanPoolView(View):
     def __init__(self):
