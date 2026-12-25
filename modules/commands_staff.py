@@ -146,130 +146,13 @@ class ServiceActionsSelect(disnake.ui.StringSelect):
         value = inter.data.values[0]
 
         if value == "deal_restart":
-            from modules.systems import refresh_daily_deal
-            from bonus.core import CLUB_ROLE_ID, current_deal_slot
-            from core.utils import db, cur
-            from notifications import emit as notify_emit
-            deal = refresh_daily_deal(force=True)
-            if not deal:
-                return await inter.response.send_message("❌ Акция дня не настроена.", ephemeral=True)
-            slot = current_deal_slot()
-            # сброс покупок акции (текущий слот), чтобы не ловили "уже купил" после перезапуска
-            try:
-                cur.execute("DELETE FROM deal_purchases WHERE slot=?", (int(slot),))
-                db.commit()
-            except Exception:
-                pass
-            # сброс отметки анонса, чтобы расписание/повтор не блокировались
-            try:
-                from bonus.core import _load_announce_state, _save_announce_state
-                st = _load_announce_state()
-                st["slot"] = 0
-                st["message_id"] = 0
-                _save_announce_state(st)
-            except Exception:
-                pass
-            await inter.response.defer(ephemeral=True)
-            guild = inter.bot.get_guild(int(CONFIG["GUILD_ID"]))
-            if not guild:
-                return await inter.edit_original_response(content="? ?????? ?? ??????.")
-            role = guild.get_role(CLUB_ROLE_ID)
-            promo_enabled = (os.getenv("NOTIFY_PROMO_DM_ENABLED", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
-            max_recipients = max(0, int(os.getenv("NOTIFY_PROMO_MAX_RECIPIENTS", "0") or "0"))
-            members = [m for m in (role.members if role else guild.members) if not getattr(m, "bot", False)]
-            total_members = len(members)
-            if not promo_enabled:
-                logger.info(f"deal_restart skipped DM queue: promo DM disabled by={inter.author.id} slot={slot}")
-                return await inter.edit_original_response(content="?? ????? ????????????, ?? ???????? DM-???????? ????????? (`NOTIFY_PROMO_DM_ENABLED=0`).")
-            if max_recipients > 0:
-                members = members[:max_recipients]
-            ok = 0
-            fail = 0
-            for m in members:
-                try:
-                    queued = notify_emit(
-                        "promo_started",
-                        m.id,
-                        {
-                            "promo_id": f"deal_day_slot_{slot}",
-                            "promo_name": deal.get("title") or "????? ???",
-                            "benefit": deal.get("description") or deal.get("benefit") or "??????/??????",
-                            "conditions": deal.get("conditions") or "??????????? ? ????????",
-                            "ends_at": "?? ????? ??????? ?????",
-                            "buyable": True,
-                            "dedupe_key": f"slot:{slot}:manual:{int(time.time())}",
-                        },
-                        event_id=f"promo_started:slot:{slot}:user:{m.id}:manual:{int(time.time())}",
-                    )
-                    if queued:
-                        ok += 1
-                    else:
-                        fail += 1
-                except Exception:
-                    fail += 1
-            logger.info(f"deal_restart queued: ok={ok} fail={fail} total={total_members} capped={len(members)} by={inter.author.id} slot={slot}")
-            cap_note = f" (????? {max_recipients} ?? {total_members})" if max_recipients > 0 and total_members > max_recipients else ""
-            return await inter.edit_original_response(content=f"? ????? ????????????. ??????????? ?????????? ? ??????? ???????????????{cap_note}: {ok}, ??????: {fail}.")
+            return await inter.response.send_message("❌ Акция дня удалена (отключено по антиспам-политике).", ephemeral=True)
 
         if value == "test_bonus":
-            from modules.systems import refresh_daily_deal
-            from bonus.core import current_deal_slot
-            from notifications import emit as notify_emit
-            await inter.response.defer(ephemeral=True)
-            deal = refresh_daily_deal()
-            stamp = int(time.time())
-            results = []
-            if deal:
-                slot = current_deal_slot()
-                ok = notify_emit(
-                    "promo_started",
-                    inter.author.id,
-                    {
-                        "promo_id": f"deal_day_slot_{slot}",
-                        "promo_name": deal.get("title") or "Акция дня",
-                        "benefit": deal.get("description") or deal.get("benefit") or "Скидка/бонус",
-                        "conditions": deal.get("conditions") or "Подробности в магазине",
-                        "ends_at": "до конца текущей акции",
-                        "buyable": True,
-                    },
-                    event_id=f"test:promo:{inter.author.id}:{stamp}",
-                )
-                results.append(f"{'✅' if ok else '⚠️'} Акция дня поставлена в очередь")
-            else:
-                results.append("⚠️ Акция дня не настроена")
-            ok2 = notify_emit(
-                "daily_gift_available",
-                inter.author.id,
-                {"gift_name": "Ежедневный подарок", "available_until": "до 00:00 МСК", "claimable": True, "gift_id": "daily"},
-                event_id=f"test:gift:{inter.author.id}:{stamp}",
-            )
-            results.append(f"{'✅' if ok2 else '⚠️'} Ежедневный подарок поставлен в очередь")
-            return await inter.edit_original_response(content="**Тест бонус-уведомлений**\n" + "\n".join(results) + "\n\nПроверяй ЛС от бота «Экономика».")
-
+            return await inter.response.send_message("❌ Бонус/акция дня отключены (без ЛС-рассылок).", ephemeral=True)
 
         if value == "test_notifications":
-            await inter.response.defer(ephemeral=True)
-            try:
-                from notifications import emit as notify_emit
-                from datetime import datetime, timezone, timedelta
-                uid = inter.author.id
-                stamp = datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')
-                sent = []
-                tests = [
-                    ("promo_started", {"promo_id":"deal_day_slot_test","promo_name":"Акция дня (тест)","benefit":"Скидка 20%","conditions":"Тестовая отправка из сервисного меню","ends_at":"до 00:00 МСК","buyable":True}),
-                    ("dc_credit", {"amount":100,"reason":"Тестовое начисление","balance":"—"}),
-                    ("dc_debit", {"amount":50,"reason":"Тестовое списание","balance":"—"}),
-                    ("giveaway_joined", {"giveaway_name":"Тестовый розыгрыш","prize":"Тестовый приз","entry_no":"#1","ends_at":"скоро"}),
-                ]
-                for etype, payload in tests:
-                    ok = notify_emit(etype, uid, payload, event_id=f"test:{etype}:{uid}:{stamp}")
-                    sent.append(f"{'✅' if ok else '⚠️'} {etype}")
-                return await inter.edit_original_response(
-                    content="**Тест уведомлений запущен**\n" + "\n".join(sent) + "\n\nПроверяй ЛС от соответствующих notify-ботов (без дублей от основного бота)."
-                )
-            except Exception as e:
-                logger.exception(f"test_notifications: {e}")
-                return await inter.edit_original_response(content=f"❌ Ошибка теста уведомлений: {str(e)[:300]}")
+            return await inter.response.send_message("❌ ЛС-уведомления отключены (антиспам).", ephemeral=True)
 
         if value == "system_tests":
             await inter.response.defer(ephemeral=True)

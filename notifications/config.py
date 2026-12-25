@@ -9,11 +9,8 @@ class NotifyBotConfig:
     enabled_env: str
     name: str
 
-BOTS = [
-    NotifyBotConfig("giveaways", "NOTIFY_GIVEAWAYS_TOKEN", "NOTIFY_GIVEAWAYS_ENABLED", "Розыгрыши"),
-    NotifyBotConfig("economy", "NOTIFY_ECONOMY_TOKEN", "NOTIFY_ECONOMY_ENABLED", "Экономика"),
-]
-
+# All DM notify bots removed (anti-spam/quarantine). Keep config shape for safety.
+BOTS = []
 BOT_BY_KEY = {b.key: b for b in BOTS}
 
 

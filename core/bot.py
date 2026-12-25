@@ -16,7 +16,6 @@ from core.salary import (
 )
 from core.schedule import (
     MSK_OFFSET_HOURS,
-    DEAL_RESET_HOUR, DEAL_RESET_MINUTE,
     GIFT_RESET_HOUR, GIFT_RESET_MINUTE,
     ACTIVITY_PAYOUT_HOUR, ACTIVITY_PAYOUT_MINUTE,
     DAILY_BONUS_HOUR, DAILY_BONUS_MINUTE,
@@ -31,7 +30,6 @@ from core.utils import (
     get_dc_cache, save_dc_cache, sync_dc_to_json,
 )
 
-from modules.systems import refresh_daily_deal
 from modules.dc import (
     add_dc, get_user_balance, load_shop_catalog,
     get_user_dc_data, save_user_dc_data,
@@ -763,7 +761,68 @@ async def daily_gift_reminder_task():
         logger.exception(f"daily_gift_reminder_task: {e}")
 
 
-_LAST_DEAL_DATE = None
+
+@tasks.loop(minutes=1)
+async def daily_bonus_task():
+    global _LAST_BONUS_DATE
+    await bot.wait_until_ready()
+    try:
+        now_msk = datetime.now(MSK)
+        if now_msk.hour != DAILY_BONUS_HOUR or now_msk.minute != DAILY_BONUS_MINUTE:
+            return
+        today = now_msk.date()
+        if _LAST_BONUS_DATE == today:
+            return
+        _LAST_BONUS_DATE = today
+        logger.info("Запуск ежедневного клубного бонуса (23:59 МСК)")
+        await daily_bonus()
+    except Exception as e:
+        logger.exception(f"daily_bonus_task: {e}")
+
+@tasks.loop(hours=6)
+async def daily_gift_reminder_task():
+    await bot.wait_until_ready()
+    try:
+        from core.utils import CONFIG, get_item, give_item, GUILD_ID
+        from modules.dc import get_daily_gift_status
+        from notifications import emit as notify_emit
+        guild = bot.get_guild(int(CONFIG.get("GUILD_ID") or GUILD_ID))
+        if not guild:
+            return
+        club_role = guild.get_role(CONFIG["ROLE_IDS"].get("club"))
+        members = [m for m in (club_role.members if club_role else guild.members) if not m.bot]
+        sent = 0
+        for m in members:
+            try:
+                status = get_daily_gift_status(m.id)
+                if not status.get("ready"):
+                    continue
+                # anti-spam: once per 20 hours
+                if get_item(m.id, "daily_gift_reminder") is not None:
+                    continue
+                give_item(m.id, "daily_gift_reminder", hours=20)
+                ok = notify_emit(
+                    "daily_gift_available",
+                    m.id,
+                    {
+                        "gift_name": "Ежедневный подарок",
+                        "available_until": "до 00:00 МСК",
+                        "claimable": True,
+                        "gift_id": "daily",
+                    },
+                    event_id=f"daily_gift_available:{m.id}:{datetime.now(MSK).strftime('%Y-%m-%d')}:reminder",
+                )
+                if ok:
+                    sent += 1
+                await asyncio.sleep(0.1)
+            except Exception:
+                pass
+        if sent:
+            logger.info(f"daily_gift_reminder queued={sent}")
+    except Exception as e:
+        logger.exception(f"daily_gift_reminder_task: {e}")
+
+
 
 @tasks.loop(minutes=1)
 async def daily_deal_task():
@@ -1075,8 +1134,7 @@ async def on_ready():
             TarologyView,
             DCView, AdminView,
         )
-        from bonus.views import DealDMView
-
+    
         bot.add_view(TicketPanelView())
         bot.add_view(TicketPaidView())
         bot.add_view(TicketView())
@@ -1090,7 +1148,6 @@ async def on_ready():
         bot.add_view(QuestionTicketView())
         bot.add_view(DCView())
         bot.add_view(AdminView())
-        bot.add_view(DealDMView())
         try:
             from modules.hr_bot import WorkPanelView as HRWorkPanelView, DecisionView as HRDecisionView, post_work_panel as send_hr_work_panel
             bot.add_view(HRWorkPanelView())
@@ -1222,8 +1279,6 @@ async def on_ready():
             review_counter_task.start()
         if not daily_bonus_task.is_running():
             daily_bonus_task.start()
-        if not daily_deal_task.is_running():
-            daily_deal_task.start()
         if not daily_gift_reset_task.is_running():
             daily_gift_reset_task.start()
         if not salary_advance_task.is_running():
@@ -1759,7 +1814,7 @@ async def on_voice_state_update(member: disnake.Member, before: disnake.VoiceSta
 
 async def restart_all_tasks():
     tasks_to_restart = [
-        review_counter_task, daily_bonus_task, daily_deal_task,
+        review_counter_task, daily_bonus_task,
         salary_advance_task, salary_main_task,
         daily_activity_payout_task, process_ticket_updates_task
     ]
