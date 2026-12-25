@@ -148,9 +148,7 @@ class NotificationBot(commands.InteractionBot):
         log.info(f"[notify:{self.bot_key}] ready as {self.user} ({self.user.id})")
         try:
             presences = {
-                "achievements": "Слежу за вашими достижениями",
                 "giveaways": "Слежу за розыгрышами",
-                "economy": "Слежу за экономикой и акциями",
             }
             text = presences.get(self.bot_key, "Слежу за уведомлениями")
             await self.change_presence(activity=disnake.Game(name=text), status=disnake.Status.online)

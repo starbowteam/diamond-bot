@@ -9,8 +9,10 @@ class NotifyBotConfig:
     enabled_env: str
     name: str
 
-# All DM notify bots removed (anti-spam/quarantine). Keep config shape for safety.
-BOTS = []
+# Only giveaways notify bot kept (user requested). Other DM notify bots removed (anti-spam).
+BOTS = [
+    NotifyBotConfig("giveaways", "NOTIFY_GIVEAWAYS_TOKEN", "NOTIFY_GIVEAWAYS_ENABLED", "Розыгрыши"),
+]
 BOT_BY_KEY = {b.key: b for b in BOTS}
 
 
