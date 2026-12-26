@@ -147,8 +147,8 @@ def _bottom(img, d, y):
         d.text((tx, y + 40 + i * 19), line, font=_font(14), fill=TEXT_SOFT)
 
 
-def _footer(d):
-    y = H - 52
+def _footer(d, canvas_h=None):
+    y = (canvas_h or H) - 52
     d.line((PAD, y - 12, W - PAD, y - 12), fill=STACK_HDR + (255,), width=2)
     _draw_icon(d, PAD + 10, y + 8, I_COINS, 15, DIM)
     d.text((PAD + 34, y), "Все суммы указаны в Diamond Coins", font=_font(13), fill=DIM)
@@ -159,16 +159,23 @@ def _footer(d):
 
 
 def render_salary_card() -> io.BytesIO:
-    img = Image.new("RGBA", (W, H), BG + (255,))
+    rows = len(SALARY_ROLE_ORDER)
+    table_top = 230
+    table_h = 44 + 8 + rows * (96 + 8)
+    bottom_h = 86
+    footer_space = 70
+    canvas_h = max(H, table_top + table_h + 16 + bottom_h + footer_space)
+
+    img = Image.new("RGBA", (W, canvas_h), BG + (255,))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((14, 14, W - 15, H - 15), radius=R,
+    d.rounded_rectangle((14, 14, W - 15, canvas_h - 15), radius=R,
                         fill=CARD_TOP + (255,), outline=CARD_BRD + (255,), width=3)
 
     _header(d)
     _section_title(img, d, 152)
-    table_end = _table(img, d, 230)
+    table_end = _table(img, d, table_top)
     _bottom(img, d, table_end + 16)
-    _footer(d)
+    _footer(d, canvas_h)
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
