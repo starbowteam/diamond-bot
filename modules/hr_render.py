@@ -80,11 +80,13 @@ def _table(img, d, y):
 
     row_y = y + header_h + gap
     PALE_PINK = (244, 182, 210)
+    PEACH = (255, 214, 178)  # orange-whitish
     role_accents = {
         1471844291595731016: SILVER,    # Селлерс
         1513935883475226796: PALE_PINK, # Ассистент
         1580435620055093278: PURPLE,    # Селектор
-        1457964854441672806: BLUE,      # Адвертисер
+        1457964854441672806: BLUE,
+        1539523399611580476: PEACH,     # Контент Мейкер (MT)      # Адвертисер
     }
     for i, role_id in enumerate(SALARY_ROLE_ORDER):
         info = SALARY_ROLES[role_id]
@@ -198,6 +200,7 @@ def render_worker_rules() -> io.BytesIO:
     y += 24
 
     PALE_PINK = (244, 182, 210)
+    PEACH = (255, 214, 178)  # orange-whitish
     blocks = [
         {
             "title": "Селлерс",

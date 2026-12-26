@@ -58,12 +58,13 @@ IMG_WORK_TOP = (
 
 # направление -> роль
 WORK_ROLES = {
-    "advertiser": 1457964854441672806,  # Адвертисер
+    "advertiser": 1457964854441672806,  # Рекламер
     "selector": 1580435620055093278,    # Селектор
     "assistant": 1513935883475226796,   # Ассистент
-    "seller": 1471844291595731016,      # Селлерс
+    "seller": 1471844291595731016,      # Продавец
+    "content_maker": 1539523399611580476,  # Контент Мейкер (MT)
 }
-DIRECTION_ORDER = ["advertiser", "selector", "assistant", "seller"]
+DIRECTION_ORDER = ["advertiser", "selector", "assistant", "seller", "content_maker"]
 
 # направление -> префикс ника
 NICK_PREFIX = {
@@ -71,6 +72,7 @@ NICK_PREFIX = {
     "selector": "SC",
     "assistant": "OS",
     "seller": "SL",
+    "content_maker": "MT",
 }
 
 EMBED_COLOR = 0x2b2d31
