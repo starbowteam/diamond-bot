@@ -1173,6 +1173,34 @@ async def on_ready():
                     logger.warning("Auto-role repair startup error: %s", e)
             bot.loop.create_task(_run_auto_role_repair())
 
+        async def _run_staff_common_role_sync():
+            try:
+                guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
+                if not guild:
+                    return
+                from core.salary import SALARY_ROLE_ORDER
+                common_role_id = 1423360115335106570
+                common_role = guild.get_role(common_role_id)
+                if not common_role:
+                    logger.warning("Staff common role not found: %s", common_role_id)
+                    return
+                work_role_ids = set(int(x) for x in SALARY_ROLE_ORDER)
+                added = 0
+                for member in guild.members:
+                    if member.bot:
+                        continue
+                    has_work = any(r.id in work_role_ids for r in member.roles)
+                    if has_work and common_role not in member.roles:
+                        try:
+                            await member.add_roles(common_role, reason="Startup: sync common staff role")
+                            added += 1
+                        except Exception as e:
+                            logger.warning("Staff common role add failed for %s: %s", member.id, e)
+                logger.info("Staff common role sync done: added=%s", added)
+            except Exception as e:
+                logger.warning("Staff common role sync error: %s", e)
+        bot.loop.create_task(_run_staff_common_role_sync())
+
         guild = bot.get_guild(int(CONFIG["GUILD_ID"]))
         counts = {}
         if guild:
