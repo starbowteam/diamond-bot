@@ -188,17 +188,17 @@
     "items": {
       "ads_everyone_forever": {
         "name": "Реклама @everyone (Навсегда)",
-        "price": 4300,
+        "price": 7310,
         "description": "Реклама с пингом @everyone на постоянной основе"
       },
       "ads_here_forever": {
         "name": "Реклама @here (Навсегда)",
-        "price": 2200,
+        "price": 3740,
         "description": "Реклама с пингом @here на постоянной основе"
       },
       "ads_noping_forever": {
         "name": "Реклама без пинга (Навсегда)",
-        "price": 1100,
+        "price": 1870,
         "description": "Реклама без пингов на постоянной основе"
       }
     }
@@ -209,17 +209,17 @@
     "items": {
       "ads_everyone_24h": {
         "name": "Реклама @everyone (24ч)",
-        "price": 1100,
+        "price": 1870,
         "description": "Реклама с пингом @everyone на 24 часа"
       },
       "ads_here_24h": {
         "name": "Реклама @here (24ч)",
-        "price": 850,
+        "price": 1440,
         "description": "Реклама с пингом @here на 24 часа"
       },
       "ads_noping_24h": {
         "name": "Реклама без пинга (24ч)",
-        "price": 500,
+        "price": 850,
         "description": "Реклама без пингов на 24 часа"
       }
     }
@@ -230,17 +230,17 @@
     "items": {
       "ads_everyone_personal": {
         "name": "Личный канал @everyone (1 нед)",
-        "price": 3900,
+        "price": 6630,
         "description": "Личный канал с возможностью пинга @everyone на неделю"
       },
       "ads_here_personal": {
         "name": "Личный канал @here (1 нед)",
-        "price": 2200,
+        "price": 3740,
         "description": "Личный канал с возможностью пинга @here на неделю"
       },
       "ads_noping_personal": {
         "name": "Личный канал без пинга (1 нед)",
-        "price": 1700,
+        "price": 2890,
         "description": "Личный канал без возможности пингов на неделю"
       }
     }
