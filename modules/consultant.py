@@ -3238,9 +3238,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
         
         if sess.get("abuse_closed"): return
 
-        try:
-            if await _check_and_close_abuse(channel, user_id, user_text): return
-        except Exception: pass
+        # Abuse/profanity/sex auto-close disabled by request (manual noise). Escalate only for unknown item cases.
         if sess.get("escalated"): return
         if is_ai_muted(channel.id): return
         if sess["message_count"] >= SESSION_MAX_MESSAGES:
@@ -3253,11 +3251,7 @@ async def _handle_dialog(channel, author, user_text: str, is_fallback: bool = Fa
             # Клиент не подтвердил прошлый состав — старое предложение больше не действует.
             update_session(channel.id, pending_items="", pending_discount=0, pending_at=0)
 
-        # Анализ капса (агрессия)
-        caps_ratio = sum(1 for c in user_text if c.isupper()) / max(len(user_text), 1)
-        if caps_ratio > 0.6 and len(user_text) > 10:
-            await escalate(channel, "Клиент злится (капс)", user_text)
-            return
+        # CAPS/escalation removed by request: no manual escalation for caps.
 
         # Скидка = скидка в тикете, но не меньше глобальной системной скидки сервера.
         ticket_discount = await get_ticket_discount(channel)
