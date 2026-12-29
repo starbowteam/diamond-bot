@@ -954,7 +954,63 @@ class WorkPanelSelect(disnake.ui.Select):
                         ephemeral=True,
                     )
                 stats = get_user_ref_stats(inter.author.id)
-                leaderboard = get_ref_leaderboard(limit=8)
+                leaderboard = get_ref_leaderboard(limit=200)
+                by_uid = {int(r.get("user_id") or 0): r for r in leaderboard}
+
+                guild = inter.guild
+                # include all AD members (even with 0 referrals)
+                ad_role = guild.get_role(WORK_ROLES["advertiser"]) if guild else None
+                ad_members = list(ad_role.members) if ad_role else []
+                # ensure author is present too
+                if inter.author not in ad_members:
+                    ad_members.append(inter.author)
+
+                merged = []
+                seen = set()
+                for m in ad_members:
+                    uid = int(m.id)
+                    seen.add(uid)
+                    row = dict(by_uid.get(uid) or {})
+                    row.setdefault("user_id", uid)
+                    row.setdefault("total", 0)
+                    row.setdefault("rewarded", 0)
+                    row.setdefault("alive", 0)
+                    row.setdefault("earned", int(row.get("rewarded") or 0) * 50)
+                    row["name"] = m.display_name
+                    merged.append(row)
+
+                # include any referrers not in AD role (safety)
+                for uid, row in by_uid.items():
+                    if uid in seen:
+                        continue
+                    row = dict(row)
+                    name = None
+                    if guild and uid:
+                        mem = guild.get_member(uid)
+                        if mem:
+                            name = mem.display_name
+                    if not name:
+                        try:
+                            u = inter.client.get_user(uid) or await inter.client.fetch_user(uid)
+                            name = getattr(u, "global_name", None) or getattr(u, "name", None)
+                        except Exception:
+                            name = None
+                    row["name"] = name or f"ID {uid}"
+                    merged.append(row)
+
+                leaderboard = sorted(
+                    merged,
+                    key=lambda r: (int(r.get("rewarded") or 0), int(r.get("total") or 0), int(r.get("earned") or 0), -int(r.get("user_id") or 0)),
+                    reverse=True,
+                )
+                # keep top 8, but ensure current user is visible
+                top = leaderboard[:8]
+                me_id = int(inter.author.id)
+                if not any(int(r.get("user_id") or 0) == me_id for r in top):
+                    me_row = next((r for r in leaderboard if int(r.get("user_id") or 0) == me_id), None)
+                    if me_row:
+                        top = top[:7] + [me_row]
+                leaderboard = top
                 buf = await asyncio.to_thread(
                     brender.render_ref_panel,
                     inter.author.id,

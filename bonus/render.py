@@ -518,10 +518,10 @@ def render_ref_panel(user_id, username, stats, link_url, leaderboard=None):
 
     list_y = th_y + 30
     list_bottom = BODY_Y + BODY_H - 12 - 22
-    row_h = 86
-    row_gap = 8
+    row_h = 78
+    row_gap = 6
 
-    rows = (leaderboard or [])[:7]
+    rows = (leaderboard or [])[:8]
 
     if not rows:
         cx2 = (rpx1 + rpx2) // 2
@@ -553,10 +553,10 @@ def render_ref_panel(user_id, username, stats, link_url, leaderboard=None):
             _icon(d, av_x + 22, ry + row_h // 2 + 1, I_USER, 18, SILVER_HI)
 
             uid_val = int(row.get("user_id") or 0)
-            name = f"ID {uid_val}"
+            name = str(row.get("name") or f"ID {uid_val}")
             name = _el(d, name, _font(18), col_x[2] - (col_x[1] + 60) - 10)
             d.text((col_x[1] + 56, ry + row_h // 2 - 20), name, font=_font(18), fill=TEXT)
-            tag = "ты" if is_me else "AD"
+            tag = "ты • AD" if is_me else "AD"
             d.text((col_x[1] + 56, ry + row_h // 2 + 4), tag, font=_font(12), fill=GREEN if is_me else MUTED)
 
             rewarded = int(row.get("rewarded") or 0)
