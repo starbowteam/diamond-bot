@@ -230,7 +230,7 @@ class ShopGiftModal(Modal):
         )
 
     async def callback(self, inter: disnake.ModalInteraction):
-        recipient = self.text_values["recipient_id"].strip()
+        recipient = inter.text_values["recipient_id"].strip()
         if not recipient.isdigit():
             return await inter.response.send_message(
                 "ID должен состоять только из цифр.", ephemeral=True
