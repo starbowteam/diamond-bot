@@ -402,7 +402,7 @@ def render_deal_success(user_id, deal, outcome):
 def render_ref_panel(user_id, username, stats, link_url, leaderboard=None):
     """Панель рефералов AD: общий топ + личная статистика + награды."""
     leaderboard = leaderboard or []
-    img, d = _canvas("Реферальная система")
+    img, d = _canvas("Панель рекламщика")
 
     left_w = 430
     gap = 24

@@ -885,7 +885,7 @@ class WorkPanelSelect(disnake.ui.Select):
                     emoji=disnake.PartialEmoji(name="cakleb", id=1553236134316875846),
                 ),
                 SelectOption(
-                    label="Топ рефералов AD",
+                    label="Панель Рекламщика",
                     description="Топ рекламщиков, награды и твоя ссылка",
                     value="ref",
                     emoji=disnake.PartialEmoji(name="wmore", id=1552330925684162580),
