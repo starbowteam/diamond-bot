@@ -633,15 +633,42 @@ async def update_user_roles(member: disnake.Member, count: int, keep_pka: bool =
                 description=f"> **Пользователь:** {member.mention}\n> **Роль:** {role.mention}\n> **Отзывов:** `{count}`",
                 color=0xff6600
             )
+    buyer_bonus_map = {
+        role_ids.get("bronze"):    {"name": "Bronze Buyer",    "bonuses": "• Базовый статус покупателя\n• Накопление отзывов и прогресса"},
+        role_ids.get("silver"):    {"name": "Silver Buyer",    "bonuses": "• Скидка 2% (по системе достижений)\n• Статус Silver Buyer"},
+        role_ids.get("gold"):      {"name": "Gold Buyer",      "bonuses": "• Скидка 5% (по системе достижений)\n• Бесплатный кейс (по системе достижений)\n• Статус Gold Buyer"},
+        role_ids.get("diamond"):   {"name": "Diamond Buyer",   "bonuses": "• Скидка 7% (по системе достижений)\n• Бесплатный кейс (по системе достижений)\n• Статус Diamond Buyer"},
+        role_ids.get("crystalis"): {"name": "Crystalis Buyer", "bonuses": "• Скидка 10% (по системе достижений)\n• Бесплатный кейс (по системе достижений)\n• Статус Crystalis Buyer"},
+        role_ids.get("pka"):       {"name": "PKA",             "bonuses": "• Скидка 15% (по системе достижений)\n• Бесплатный кейс (по системе достижений)\n• Максимальный статус покупателя"},
+        role_ids.get("club"):      {"name": "Club",            "bonuses": "• Доступ к клубным возможностям и активностям сервера"},
+    }
+
     for rid in to_add:
         role = guild.get_role(rid)
         if role:
             await member.add_roles(role)
             await log_discord(
-                title="🔄 Выдана роль покупателя",
-                description=f"> **Пользователь:** {member.mention}\n> **Роль:** {role.mention}\n> **Отзывов:** `{count}`",
+                title="?? Роль покупателя выдана",
+                description=f"> **Пользователь:** {member.mention}\n> **Роль:** {role.mention}\n> **Отзывы:** `{count}`",
                 color=0x00ff00
             )
+
+            info = buyer_bonus_map.get(rid)
+            if info:
+                try:
+                    embed = disnake.Embed(
+                        title=f"🎉 Новый статус: {info['name']}",
+                        description=(
+                            f"Поздравляем! Тебе выдан статус **{info['name']}**.\n\n"
+                            f"**Бонусы и преимущества:**\n{info['bonuses']}\n\n"
+                            f"Спасибо за покупки в Diamond Shop!"
+                        ),
+                        color=0xD4AF37,
+                    )
+                    embed.set_image(url="https://cdn.discordapp.com/attachments/1527006158282555412/1537851307757539390/image.png?ex=6aba8d23&is=6ab93ba3&hm=ae3ed04a3d7751d003df0753d1784af492fd0ad971a033f3dafca3a5b57cb26d&")
+                    await member.send(embed=embed)
+                except Exception as e:
+                    logger.warning(f"Buyer role DM failed for {member.id} ({rid}): {e}")
 
 
 # ============================================================
