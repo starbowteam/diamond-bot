@@ -516,6 +516,13 @@ async def _approve(inter: disnake.MessageInteraction):
             f"❌ Не удалось выдать роль: `{str(e)[:180]}`", ephemeral=True
         )
 
+    try:
+        common_role = guild.get_role(HR_STAFF_COMMON_ROLE_ID)
+        if common_role and common_role not in member.roles:
+            await member.add_roles(common_role, reason=f"HR заявка {app_id}: общая рабочая роль")
+    except Exception as e:
+        logger.warning(f"HR: не удалось выдать общую рабочую роль {HR_STAFF_COMMON_ROLE_ID}: {e}")
+
     await _apply_nick_prefix(member, app.get("direction", ""))
 
     app["status"] = "approved"
