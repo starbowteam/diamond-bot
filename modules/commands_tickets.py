@@ -51,7 +51,7 @@ IMG_ORDER_PAID = "https://cdn.discordapp.com/attachments/1527006158282555412/156
 
 COLOR_GREY = 0x676767
 
-HIDDEN_FROM_TICKETS_ROLE_ID = 1513935883475226796
+HIDDEN_FROM_TICKETS_ROLE_ID = 0  # disabled
 PAY_CONFIRM_DELAY_SECONDS = 60
 QUESTIONS_CATEGORY_ID = 1569979195369725973
 # Медленный режим в тикет-чатах: у бота есть время подумать, клиент не спамит.
