@@ -399,159 +399,187 @@ def render_deal_success(user_id, deal, outcome):
 # ═══════════════════════════════════════════════════
 # ЭКРАН 2: РЕФ-ПАНЕЛЬ
 # ═══════════════════════════════════════════════════
-def render_ref_panel(user_id, username, stats, link_url):
-    img, d = _canvas("реферальная система")
+def render_ref_panel(user_id, username, stats, link_url, leaderboard=None):
+    """Панель рефералов AD: общий топ + личная статистика + награды."""
+    leaderboard = leaderboard or []
+    img, d = _canvas("Реферальная система")
 
-    left_w = 420; gap = 24
+    left_w = 430
+    gap = 24
     lx1, lx2 = PAD_X, PAD_X + left_w
     rx1, rx2 = lx2 + gap, W - PAD_X
 
+    # ── Левая колонка: профиль + награды ──
     _panel(img, d, (lx1, BODY_Y, lx2 - 12, BODY_Y + BODY_H - 12), radius=20)
     x1, y1 = lx1, BODY_Y
     x2 = lx2 - 12
     pad = 24
     cx = (x1 + x2) // 2
 
-    av_size = 140
+    av_size = 128
     av_cy = y1 + pad + av_size // 2
     r = av_size // 2
-    _grad(img, (cx - r, av_cy - r, cx + r, av_cy + r), GREEN, SILVER, alpha=70, radius=r)
-    d.ellipse((cx - r - 2, av_cy - r - 2, cx + r + 2, av_cy + r + 2), outline=GREEN + (255,), width=5)
-    _icon(d, cx, av_cy + 1, I_USER, 60, TEXT)
+    _grad(img, (cx - r, av_cy - r, cx + r, av_cy + r), GREEN, BLUE, alpha=75, radius=r)
+    d.ellipse((cx - r - 2, av_cy - r - 2, cx + r + 2, av_cy + r + 2), outline=GREEN + (255,), width=4)
+    _icon(d, cx, av_cy + 1, I_USER, 54, TEXT)
 
-    nick_y = y1 + pad + av_size + 18
+    nick_y = y1 + pad + av_size + 16
     nick = _el(d, username, _font(24), (x2 - x1) - 2 * pad)
     nw = _tw(d, nick, _font(24))
     d.text((cx - nw // 2, nick_y), nick, font=_font(24), fill=TEXT)
 
-    uid_y = nick_y + 34
-    uid_text = f"UID · {user_id}"
+    uid_y = nick_y + 32
+    uid_text = f"AD • ID {user_id}"
     uw = _tw(d, uid_text, _font(13))
     d.text((cx - uw // 2, uid_y), uid_text, font=_font(13), fill=MUTED)
 
-    sep_y = uid_y + 26
+    sep_y = uid_y + 24
     d.line((x1 + pad, sep_y, x2 - pad, sep_y), fill=STACK_HDR + (255,), width=2)
 
-    grid_y = sep_y + 16
+    # личная статистика (компактно)
+    grid_y = sep_y + 14
     grid_w = (x2 - pad) - (x1 + pad)
     cg = 12
     cw = (grid_w - cg) // 2
-    ch_ = 110
-
+    ch_ = 92
     items = [
-        ("ЗАРАБОТАНО",   f"{stats.get('earned', 0)} DC", GREEN),
-        ("ПРИГЛАШЕНО",   stats.get("total", 0),    SILVER),
-        ("ЗАСЧИТАНО",    stats.get("rewarded", 0), GREEN),
-        ("В ХОЛДЕ",      stats.get("on_review", 0), GOLD),
+        ("ТВОЙ ЗАРАБОТОК", f"{stats.get('earned', 0)} DC", GREEN),
+        ("ЗАЧТЕНО",        str(stats.get("rewarded", 0)),  SILVER_HI),
+        ("ВСЕГО ПРИГЛАШЕНО", str(stats.get("total", 0)),   BLUE),
+        ("В ОЖИДАНИИ",     str(stats.get("on_review", 0)), GOLD),
     ]
     for i, (lbl, val, color) in enumerate(items):
-        r_, c_ = divmod(i, 2)
-        cx1 = x1 + pad + c_ * (cw + cg)
-        cy1 = grid_y + r_ * (ch_ + cg)
-        d.rounded_rectangle((cx1, cy1, cx1 + cw, cy1 + ch_), radius=16, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
-        d.text((cx1 + 18, cy1 + 16), lbl, font=_font(11), fill=MUTED)
-        vf = _font(28)
+        rr, cc = divmod(i, 2)
+        cx1 = x1 + pad + cc * (cw + cg)
+        cy1 = grid_y + rr * (ch_ + cg)
+        d.rounded_rectangle((cx1, cy1, cx1 + cw, cy1 + ch_), radius=14, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
+        d.text((cx1 + 16, cy1 + 14), lbl, font=_font(10), fill=MUTED)
+        vf = _font(26)
         v = str(val)
-        while _tw(d, v, vf) > cw - 36 and vf.size > 16:
+        while _tw(d, v, vf) > cw - 32 and vf.size > 14:
             vf = _font(vf.size - 2)
-        d.text((cx1 + 18, cy1 + 44), v, font=vf, fill=color)
+        d.text((cx1 + 16, cy1 + 40), v, font=vf, fill=color)
 
-    hint_y = BODY_Y + BODY_H - 12 - pad - 150
-    _grad(img, (x1 + pad, hint_y, x2 - pad, hint_y + 150), GREEN, GREEN, alpha=15, radius=16)
-    d.rounded_rectangle((x1 + pad, hint_y, x2 - pad, hint_y + 150), radius=16, outline=GREEN + (200,), width=2)
+    # блок наград (другой стиль)
+    rew_y = grid_y + 2 * (ch_ + cg) + 10
+    rew_h = BODY_Y + BODY_H - 12 - pad - rew_y
+    if rew_h < 150:
+        rew_h = 150
+    _panel(img, d, (x1 + pad, rew_y, x2 - pad, rew_y + rew_h), radius=16)
+    d.text((x1 + pad + 18, rew_y + 14), "НАГРАДЫ ЗА ПРИГЛАШЕНИЕ", font=_font(11), fill=MUTED)
 
-    # Белая иконка
-    _icon(d, x1 + pad + 32, hint_y + 30, I_GIFT, 20, TEXT)
-    d.text((x1 + pad + 54, hint_y + 20), "КАК ЗАРАБОТАТЬ", font=_font(12), fill=TEXT)
+    reward_rows = [
+        ("+50 DC", "тебе на баланс", GREEN),
+        ("+50 DC", "в копилку клана", BLUE),
+        ("1 час",  "минимум на сервере", GOLD),
+    ]
+    ry0 = rew_y + 44
+    for i, (big, desc, color) in enumerate(reward_rows):
+        ry = ry0 + i * 40
+        if ry + 30 > rew_y + rew_h - 10:
+            break
+        # маркер
+        _alpha(img, (x1 + pad + 16, ry + 2, x1 + pad + 90, ry + 30), color, alpha=28, radius=8)
+        d.rounded_rectangle((x1 + pad + 16, ry + 2, x1 + pad + 90, ry + 30), radius=8, outline=color + (180,), width=1)
+        bw = _tw(d, big, _font(13))
+        d.text((x1 + pad + 53 - bw // 2, ry + 7), big, font=_font(13), fill=color)
+        d.text((x1 + pad + 102, ry + 8), desc, font=_font(14), fill=SILVER_HI)
 
-    for i, ln in enumerate([
-        "50 DC на баланс за друга",
-        "50 DC в копилку клана",
-        "Порог зачёта — 1 час",
-    ]):
-        dy = hint_y + 60 + i * 26
-        # Белые точки
-        d.ellipse((x1 + pad + 24, dy + 6, x1 + pad + 32, dy + 14), fill=(255, 255, 255, 255))
-        d.text((x1 + pad + 44, dy), ln, font=_font(15), fill=SILVER_HI)
+    note = "Считаются только реальные люди. Защита от накрутки активна."
+    note = _el(d, note, _font(11), (x2 - x1) - 2 * pad - 36)
+    d.text((x1 + pad + 18, rew_y + rew_h - 28), note, font=_font(11), fill=DIM)
 
+    # ── Правая колонка: общий топ AD ──
     _panel(img, d, (rx1, BODY_Y, rx2 - 12, BODY_Y + BODY_H - 12), radius=20)
-    rpx1 = rx1 + 28; rpx2 = rx2 - 12 - 28; rpy = BODY_Y + 24
+    rpx1 = rx1 + 28
+    rpx2 = rx2 - 12 - 28
+    rpy = BODY_Y + 24
 
-    d.text((rpx1, rpy), "👥 Мои приглашённые", font=_font(32), fill=TEXT)
-    sub = f"{stats['total']} чел. · {stats['rewarded']} засчитано · {stats['on_review']} в холде"
-    sw = _tw(d, sub, _font(14))
-    d.text((rpx2 - sw, rpy + 14), sub, font=_font(14), fill=MUTED)
+    d.text((rpx1, rpy), "Топ рекламщиков AD", font=_font(32), fill=TEXT)
+    sub = "Общий рейтинг по подтверждённым приглашениям"
+    sw = _tw(d, sub, _font(13))
+    # если не влезает справа - под заголовком
+    if sw > (rpx2 - rpx1 - 320):
+        d.text((rpx1, rpy + 44), sub, font=_font(13), fill=MUTED)
+        sep_y2 = rpy + 72
+    else:
+        d.text((rpx2 - sw, rpy + 14), sub, font=_font(13), fill=MUTED)
+        sep_y2 = rpy + 52
+    d.line((rpx1, sep_y2, rpx2, sep_y2), fill=STACK_HDR + (255,), width=2)
 
-    sep_y = rpy + 52
-    d.line((rpx1, sep_y, rpx2, sep_y), fill=STACK_HDR + (255,), width=2)
-
-    col_x = [rpx1, rpx1 + 86, rpx2 - 700, rpx2 - 470, rpx2 - 230]
-    th_y = sep_y + 14
-    for x, lbl in zip(col_x[1:], ["ПОЛЬЗОВАТЕЛЬ", "ВХОД", "ВЫХОД", "СТАТУС"]):
-        d.text((x, th_y), lbl, font=_font(11), fill=MUTED)
+    col_x = [rpx1, rpx1 + 70, rpx1 + 320, rpx2 - 320, rpx2 - 170, rpx2 - 40]
+    th_y = sep_y2 + 14
+    for x, lbl in zip(col_x, ["#", "РЕКЛАМЩИК", "ЗАЧТЕНО", "ВСЕГО", "ЗАРАБОТАЛ"]):
+        if lbl == "ЗАРАБОТАЛ":
+            tw = _tw(d, lbl, _font(11))
+            d.text((x - tw, th_y), lbl, font=_font(11), fill=MUTED)
+        else:
+            d.text((x, th_y), lbl, font=_font(11), fill=MUTED)
 
     list_y = th_y + 30
     list_bottom = BODY_Y + BODY_H - 12 - 22
-    row_h = 100
-    row_gap = 10
+    row_h = 86
+    row_gap = 8
 
-    rows = stats.get("rows", [])[:5]
+    rows = (leaderboard or [])[:7]
 
     if not rows:
         cx2 = (rpx1 + rpx2) // 2
         cy2 = (list_y + list_bottom) // 2
         _icon(d, cx2, cy2 - 20, I_ELL, 40, DIM)
-        msg = "Пока никого не пригласил"
+        msg = "Пока нет данных по рефералам"
         mw = _tw(d, msg, _font(18))
         d.text((cx2 - mw // 2, cy2 + 30), msg, font=_font(18), fill=DIM)
     else:
         for i, row in enumerate(rows):
             ry = list_y + i * (row_h + row_gap)
-            if ry + row_h > list_bottom: break
+            if ry + row_h > list_bottom:
+                break
 
-            rewarded = row.get("rewarded", 0)
-            on_review = (not rewarded and row.get("left_at") and (row["left_at"] - row["joined_at"]) < 3600)
+            is_me = int(row.get("user_id") or 0) == int(user_id)
+            place = i + 1
+            row_bg = (48, 58, 52) if is_me else INNER_BG
+            row_brd = GREEN if is_me else INNER_BRD
+            d.rounded_rectangle((rpx1, ry, rpx2, ry + row_h), radius=14, fill=row_bg + (255,), outline=row_brd + (255,), width=2 if not is_me else 3)
 
-            d.rounded_rectangle((rpx1, ry, rpx2, ry + row_h), radius=14, fill=INNER_BG + (255,), outline=INNER_BRD + (255,), width=2)
+            # place badge
+            place_color = GOLD if place == 1 else (SILVER_HI if place == 2 else ((205, 127, 50) if place == 3 else MUTED))
+            ptxt = f"#{place}"
+            d.text((col_x[0] + 8, ry + row_h // 2 - 12), ptxt, font=_font(18), fill=place_color)
 
-            av_x = col_x[0] + 18
-            d.ellipse((av_x, ry + row_h // 2 - 26, av_x + 52, ry + row_h // 2 + 26), fill=(58, 58, 64))
-            _icon(d, av_x + 26, ry + row_h // 2 + 1, I_USER, 22, SILVER_HI)
+            # avatar placeholder
+            av_x = col_x[0] + 54
+            d.ellipse((av_x, ry + row_h // 2 - 22, av_x + 44, ry + row_h // 2 + 22), fill=(58, 58, 64), outline=row_brd + (255,), width=2)
+            _icon(d, av_x + 22, ry + row_h // 2 + 1, I_USER, 18, SILVER_HI)
 
-            d.text((col_x[1], ry + row_h // 2 - 24), f"ID {row['member_id']}", font=_font(17), fill=TEXT)
-            d.text((col_x[1], ry + row_h // 2 + 4), "участник", font=_font(12), fill=MUTED)
+            uid_val = int(row.get("user_id") or 0)
+            name = f"ID {uid_val}"
+            name = _el(d, name, _font(18), col_x[2] - (col_x[1] + 60) - 10)
+            d.text((col_x[1] + 56, ry + row_h // 2 - 20), name, font=_font(18), fill=TEXT)
+            tag = "ты" if is_me else "AD"
+            d.text((col_x[1] + 56, ry + row_h // 2 + 4), tag, font=_font(12), fill=GREEN if is_me else MUTED)
 
-            try:
-                jdt = datetime.fromtimestamp(row["joined_at"], timezone.utc)
-                jd = jdt.strftime("%d.%m.%Y"); jt = jdt.strftime("%H:%M")
-            except Exception:
-                jd, jt = "—", "—"
-            d.text((col_x[2], ry + row_h // 2 - 20), jd, font=_font(15), fill=SILVER_HI)
-            d.text((col_x[2], ry + row_h // 2 + 4), jt, font=_font(12), fill=MUTED)
+            rewarded = int(row.get("rewarded") or 0)
+            total = int(row.get("total") or 0)
+            earned = int(row.get("earned") or 0)
 
-            if row.get("left_at"):
-                try:
-                    ldt = datetime.fromtimestamp(row["left_at"], timezone.utc)
-                    ld = ldt.strftime("%d.%m.%Y"); lt = ldt.strftime("%H:%M")
-                except Exception:
-                    ld, lt = "—", "—"
-                d.text((col_x[3], ry + row_h // 2 - 20), ld, font=_font(15), fill=SILVER_HI)
-                d.text((col_x[3], ry + row_h // 2 + 4), lt, font=_font(12), fill=MUTED)
-            else:
-                d.text((col_x[3], ry + row_h // 2 - 10), "—", font=_font(15), fill=DIM)
+            d.text((col_x[2], ry + row_h // 2 - 12), str(rewarded), font=_font(20), fill=GREEN)
+            d.text((col_x[3], ry + row_h // 2 - 12), str(total), font=_font(18), fill=SILVER_HI)
 
-            if rewarded:
-                txt, color = "✓ ЗАСЧИТАН", GREEN
-            elif on_review:
-                txt, color = "⚠ В ХОЛДЕ", GOLD
-            else:
-                txt, color = "… на сервере", BLUE
+            earn_txt = f"{earned} DC"
+            etw = _tw(d, earn_txt, _font(17))
+            pill_x1 = col_x[4] - etw - 28
+            pill_x2 = col_x[4] + 10
+            pill_y1 = ry + row_h // 2 - 16
+            pill_y2 = ry + row_h // 2 + 16
+            _alpha(img, (pill_x1, pill_y1, pill_x2, pill_y2), GREEN, alpha=28, radius=10)
+            d.rounded_rectangle((pill_x1, pill_y1, pill_x2, pill_y2), radius=10, outline=GREEN + (180,), width=1)
+            d.text((pill_x2 - 14 - etw, pill_y1 + 6), earn_txt, font=_font(17), fill=GREEN)
 
-            tw_ = _tw(d, txt, _font(13))
-            bx = col_x[4]
-            _alpha(img, (bx, ry + row_h // 2 - 16, bx + tw_ + 28, ry + row_h // 2 + 16), color, alpha=30, radius=9)
-            d.rounded_rectangle((bx, ry + row_h // 2 - 16, bx + tw_ + 28, ry + row_h // 2 + 16), radius=9, outline=color + (220,), width=2)
-            d.text((bx + 14, ry + row_h // 2 - 10), txt, font=_font(13), fill=color)
+    # footer hint
+    foot = "Ссылка для приглашений отправлена отдельным сообщением ниже."
+    fw = _tw(d, foot, _font(12))
+    d.text(((rpx1 + rpx2 - fw) // 2, BODY_Y + BODY_H - 12 - 30), foot, font=_font(12), fill=DIM)
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, "PNG")

@@ -260,6 +260,28 @@ async def ref_reward_task(bot):
         logger.exception(f"ref_reward_task: {e}")
 
 
+def get_ref_leaderboard(limit: int = 10) -> list[dict]:
+    rows = cur.execute(
+        """
+        SELECT ref_user_id as user_id,
+               COUNT(*) as total,
+               SUM(CASE WHEN rewarded=1 THEN 1 ELSE 0 END) as rewarded,
+               SUM(CASE WHEN is_bot=0 AND is_fake=0 AND left_at IS NULL THEN 1 ELSE 0 END) as alive
+        FROM invites
+        WHERE ref_user_id IS NOT NULL AND is_bot=0 AND is_fake=0
+        GROUP BY ref_user_id
+        ORDER BY rewarded DESC, total DESC, alive DESC
+        LIMIT ?
+        """, (limit,)
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["earned"] = int(d.get("rewarded") or 0) * REF_REWARD_BALANCE
+        out.append(d)
+    return out
+
+
 def start_referral_tasks(bot):
     if not ref_reward_task.is_running():
         ref_reward_task.start(bot)

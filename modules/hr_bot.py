@@ -885,8 +885,8 @@ class WorkPanelSelect(disnake.ui.Select):
                     emoji=disnake.PartialEmoji(name="cakleb", id=1553236134316875846),
                 ),
                 SelectOption(
-                    label="Мои рефералы",
-                    description="Ссылка и статистика приглашений",
+                    label="Топ рефералов AD",
+                    description="Топ рекламщиков, награды и твоя ссылка",
                     value="ref",
                     emoji=disnake.PartialEmoji(name="wmore", id=1552330925684162580),
                 ),
@@ -939,12 +939,12 @@ class WorkPanelSelect(disnake.ui.Select):
         if value == "ref":
             if not _is_advertiser(inter.author):
                 return await inter.response.send_message(
-                    "⛔ «Мои рефералы» доступны только Адвертисеру.",
+                    "❌ Эта панель доступна только рекламщикам (AD).",
                     ephemeral=True,
                 )
             await inter.response.defer(ephemeral=True)
             try:
-                from core.referrals import ensure_user_ref_link, get_user_ref_stats
+                from core.referrals import ensure_user_ref_link, get_user_ref_stats, get_ref_leaderboard
                 from bonus import render as brender
 
                 link = await ensure_user_ref_link(inter.client, inter.author.id)
@@ -954,20 +954,22 @@ class WorkPanelSelect(disnake.ui.Select):
                         ephemeral=True,
                     )
                 stats = get_user_ref_stats(inter.author.id)
+                leaderboard = get_ref_leaderboard(limit=8)
                 buf = await asyncio.to_thread(
                     brender.render_ref_panel,
                     inter.author.id,
                     inter.author.display_name,
                     stats,
                     link.get("invite_url", ""),
+                    leaderboard,
                 )
                 file = disnake.File(buf, filename="refs.png")
                 e1 = disnake.Embed(color=EMBED_COLOR)
                 e1.set_image(url="attachment://refs.png")
                 ref_url = link.get("invite_url", "")
                 e2 = disnake.Embed(
-                    title="Твоя реферальная ссылка",
-                    description=f"Ссылка (вечная, для отслеживания приглашений):\n```\n{ref_url}\n```",
+                    title="🔗 Твоя реферальная ссылка",
+                    description=f"Ссылка (личная, для приглашений):\n```\n{ref_url}\n```",
                     color=EMBED_COLOR,
                 )
                 e2.set_image(url=IMG_STRIPE)
