@@ -838,6 +838,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="🔥Пересобрать кланы", description="Снять роли у всех и исключить игроков", emoji="⚠️", value="rebuild_clans"),
             SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
             SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
+            SelectOption(label="🧹Обнулить мой вклад", description="Сбросить ваш вклад в текущем сезоне до 0", emoji="🧹", value="reset_my_contribution"),
             SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
             SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
         ]
@@ -851,6 +852,19 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         # Отчёт — открывает модалку, defer не нужен
         if value == "report":
             await inter.response.send_modal(ClanReportModal())
+            return
+
+        if value == "reset_my_contribution":
+            await inter.response.defer(with_message=True, ephemeral=True)
+            try:
+                from clan.core import reset_user_contribution, get_current_cycle
+                cycle = get_current_cycle()
+                cycle_id = cycle["id"] if cycle else 0
+                removed = reset_user_contribution(inter.author.id, cycle_id=cycle_id)
+                await inter.edit_original_response(content=f"✅ Ваш вклад в текущем сезоне обнулён. Удалено: **{removed} DC**.")
+            except Exception as e:
+                logger.exception(f"reset_my_contribution: {e}")
+                await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:200]}")
             return
 
         if value == "start_league_v2":

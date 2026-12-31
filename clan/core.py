@@ -1774,6 +1774,22 @@ def get_user_contribution(user_id: int, cycle_id: Optional[int] = None) -> int:
     return row["s"] or 0
 
 
+def reset_user_contribution(user_id: int, cycle_id: Optional[int] = None) -> int:
+    """Удаляет вклад пользователя за цикл (по умолчанию текущий). Возвращает сумму удалённого вклада."""
+    if cycle_id is None:
+        cycle = get_current_cycle()
+        cycle_id = cycle["id"] if cycle else 0
+    row = cur.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS s FROM clan_contributions WHERE cycle_id=? AND user_id=?",
+        (cycle_id, int(user_id)),
+    ).fetchone()
+    removed = int(row["s"] or 0)
+    cur.execute("DELETE FROM clan_contributions WHERE cycle_id=? AND user_id=?", (cycle_id, int(user_id)))
+    db.commit()
+    logger.info(f"clan contribution reset: user={user_id} cycle={cycle_id} removed={removed}")
+    return removed
+
+
 def get_last_contributions(clan_id: int, limit: int = 5) -> List[dict]:
     if HARD_EXCLUDED_USERS:
         ids = list(HARD_EXCLUDED_USERS)
