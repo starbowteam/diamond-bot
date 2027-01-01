@@ -1204,9 +1204,22 @@ def start_clan_tasks(bot):
 
 @tasks.loop(minutes=1)
 async def _clan_cycle_task(bot):
-    """Авто-завершение сезона отключено: управление только вручную через кнопку 'Начало новой клановой лиги'."""
+    """Авто-завершение сезона по ends_at (MSK timestamp) и запуск нового."""
     await bot.wait_until_ready()
-    return
+    try:
+        cycle = get_current_cycle()
+        if not cycle:
+            return
+        now_ts = int(time.time())
+        ends_at = int(cycle.get("ends_at") or 0)
+        if ends_at <= 0 or now_ts < ends_at:
+            return
+        logger.info(f"Clan season auto-close: season={cycle.get('number')} ended_at={ends_at} now={now_ts}")
+        closed = close_cycle_and_pay(bot)
+        if closed:
+            logger.info(f"Clan season auto-close: season {cycle.get('number')} closed")
+    except Exception as e:
+        logger.exception(f"_clan_cycle_task: {e}")
 
 @tasks.loop(minutes=1)
 async def _clan_daily_reset_task(bot):
