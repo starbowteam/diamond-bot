@@ -1430,7 +1430,7 @@ def close_cycle_and_pay(bot) -> bool:
     logger.info(f"Клан-лига: {get_season_title(cycle['number'])} закрыт, total_pool={total_pool}, рассчитано={total_paid}")
 
     async def _delayed_start():
-        await asyncio.sleep(300)
+        await asyncio.sleep(60)
         if get_current_cycle():
             logger.info("Клан-лига: delayed_start пропущен — активный сезон уже есть")
             return
