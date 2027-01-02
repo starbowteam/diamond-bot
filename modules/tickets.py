@@ -412,7 +412,6 @@ def _draw_right_head(d, x1, y1, x2, title: str, sub: str):
 REQUISITES = [
     ("Т-Банк",     "2200 7020 8029 9345", I_BUILDING),
     ("ОзонБанк",   "2204 3204 4881 5151", I_BUILDING),
-    ("СБП",        "+7 983 694 76 41",    I_MOBILE),
 ]
 
 def generate_receipt_png(
@@ -657,14 +656,6 @@ REQ_OPTIONS = {
         "title": "Т-Банк",
         "value": "2200 7020 8029 9345",
         "type": "Карта",
-    },
-    "sbp": {
-        "label": "СБП",
-        "description": "Система быстрых платежей · телефон",
-        "emoji": EMOJI_PHONE,
-        "title": "СБП (Система быстрых платежей)",
-        "value": "+7 983 694 76 41",
-        "type": "Телефон",
     },
     "ozon": {
         "label": "ОзонБанк",
