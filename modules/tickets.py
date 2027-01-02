@@ -571,7 +571,7 @@ def generate_receipt_png(
     grid_x2 = req_x2 - pad_req
     grid_w = grid_x2 - grid_x1
     cell_gap = 16
-    cols = 3 if len(REQUISITES) <= 3 else 2
+    cols = max(1, min(len(REQUISITES), 2))
     cell_w = (grid_w - cell_gap * (cols - 1)) // cols
     cell_h = 126
     rows_n = (len(REQUISITES) + cols - 1) // cols
