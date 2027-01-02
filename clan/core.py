@@ -1299,10 +1299,11 @@ async def close_cycle_and_pay(bot) -> bool:
                 except Exception as e:
                     logger.warning(f"season payout add_dc failed user={m['user_id']} amount={payout}: {e}")
 
+            _ensure_clan_payouts_cols()
             cur.execute(
-                "INSERT INTO clan_payouts (cycle_id, clan_id, user_id, weight, bonus_mult, final_amount, paid_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()) if credited or payout == 0 else 0)
+                "INSERT INTO clan_payouts (cycle_id, clan_id, user_id, weight, bonus_mult, final_amount, paid_at, credited_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()) if credited or payout == 0 else 0, int(time.time()) if credited else 0)
             )
 
             if m["place"]:
@@ -1801,6 +1802,51 @@ def reset_user_contribution(user_id: int, cycle_id: Optional[int] = None) -> int
     db.commit()
     logger.info(f"clan contribution reset: user={user_id} cycle={cycle_id} removed={removed}")
     return removed
+
+
+def _ensure_clan_payouts_cols():
+    try:
+        cur.execute("ALTER TABLE clan_payouts ADD COLUMN credited_at INTEGER DEFAULT 0")
+        db.commit()
+    except Exception:
+        pass
+
+
+async def payout_season_dc(season_number: int, *, force: bool = False) -> dict:
+    """Выдать DC за сезон по уже рассчитанным clan_payouts. Идемпотентно."""
+    _ensure_clan_payouts_cols()
+    row = cur.execute("SELECT id, number FROM clan_cycle WHERE number=? ORDER BY id DESC LIMIT 1", (int(season_number),)).fetchone()
+    if not row:
+        return {"ok": False, "error": f"Сезон {season_number} не найден", "paid_users": 0, "paid_dc": 0}
+    cycle_id = int(row["id"])
+    rows = cur.execute(
+        "SELECT id, user_id, final_amount, COALESCE(credited_at,0) AS credited_at FROM clan_payouts WHERE cycle_id=? AND COALESCE(final_amount,0) > 0 ORDER BY id ASC",
+        (cycle_id,),
+    ).fetchall()
+    paid_users = 0
+    paid_dc = 0
+    skipped = 0
+    errors = 0
+    from modules.dc import add_dc
+    for r in rows:
+        uid = int(r["user_id"])
+        amount = int(r["final_amount"] or 0)
+        credited_at = int(r["credited_at"] or 0)
+        if amount <= 0:
+            continue
+        if credited_at and not force:
+            skipped += 1
+            continue
+        try:
+            await add_dc(uid, amount, f"Выплата за сезон: Сезон {int(season_number)}")
+            cur.execute("UPDATE clan_payouts SET credited_at=? WHERE id=?", (int(time.time()), int(r["id"])))
+            db.commit()
+            paid_users += 1
+            paid_dc += amount
+        except Exception as e:
+            errors += 1
+            logger.warning(f"payout_season_dc failed season={season_number} user={uid} amount={amount}: {e}")
+    return {"ok": True, "season": int(season_number), "cycle_id": cycle_id, "paid_users": paid_users, "paid_dc": paid_dc, "skipped": skipped, "errors": errors}
 
 
 def get_last_contributions(clan_id: int, limit: int = 5) -> List[dict]:

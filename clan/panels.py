@@ -838,6 +838,7 @@ class ClanAdminSelect(disnake.ui.StringSelect):
             SelectOption(label="🔥Пересобрать кланы", description="Снять роли у всех и исключить игроков", emoji="⚠️", value="rebuild_clans"),
             SelectOption(label="🏆Пересчитать достижения", description="Выдать всем заслуженные ачивки и DC по ним", emoji="🏆", value="recalc_ach"),
             SelectOption(label="💸Выдать всем бонус", description="+100 DC в копилку", emoji="💰", value="give_bonus"),
+            SelectOption(label="💰Выдать выплаты за 1 сезон", description="Начислить DC по рассчитанным выплатам сезона 1", emoji="💰", value="payout_season_1"),
             SelectOption(label="🧹Обнулить мой вклад", description="Сбросить ваш вклад в текущем сезоне до 0", emoji="🧹", value="reset_my_contribution"),
             SelectOption(label="📄Отчёт по клану в ЛС", description="Полная статистика + список с ролями", emoji="📋", value="report"),
             SelectOption(label="🔁Обновить панель", description="Пересобрать панель", emoji="♻️", value="refresh"),
@@ -852,6 +853,27 @@ class ClanAdminSelect(disnake.ui.StringSelect):
         # Отчёт — открывает модалку, defer не нужен
         if value == "report":
             await inter.response.send_modal(ClanReportModal())
+            return
+
+        if value == "payout_season_1":
+            await inter.response.defer(with_message=True, ephemeral=True)
+            try:
+                from clan.core import payout_season_dc
+                res = await payout_season_dc(1, force=False)
+                if not res.get("ok"):
+                    return await inter.edit_original_response(content=f"❌ {res.get('error','Ошибка выплаты')}")
+                await inter.edit_original_response(
+                    content=(
+                        f"✅ **Выплаты за сезон 1 обработаны**\n\n"
+                        f"> Начислено пользователям: **{res.get('paid_users',0)}**\n"
+                        f"> Сумма DC: **{res.get('paid_dc',0)}**\n"
+                        f"> Уже были выданы (пропущено): **{res.get('skipped',0)}**\n"
+                        f"> Ошибок: **{res.get('errors',0)}**"
+                    )
+                )
+            except Exception as e:
+                logger.exception(f"payout_season_1: {e}")
+                await inter.edit_original_response(content=f"❌ Ошибка: {str(e)[:300]}")
             return
 
         if value == "reset_my_contribution":
