@@ -1215,7 +1215,7 @@ async def _clan_cycle_task(bot):
         if ends_at <= 0 or now_ts < ends_at:
             return
         logger.info(f"Clan season auto-close: season={cycle.get('number')} ended_at={ends_at} now={now_ts}")
-        closed = close_cycle_and_pay(bot)
+        closed = await close_cycle_and_pay(bot)
         if closed:
             logger.info(f"Clan season auto-close: season {cycle.get('number')} closed")
     except Exception as e:

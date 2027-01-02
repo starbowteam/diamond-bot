@@ -1018,7 +1018,7 @@ async def start_league_v2(guild: disnake.Guild, bot) -> dict:
         # проще: пометим цикл finished после close_cycle_and_pay? Нет.
         # Безопасный путь: вызываем close_cycle_and_pay, затем стартуем новый вручную (он будет последним).
         try:
-            closed = close_cycle_and_pay(bot)
+            closed = await close_cycle_and_pay(bot)
             result["closed_v1"] = bool(closed)
         except Exception as e:
             logger.exception(f"start_league_v2 close_cycle: {e}")
@@ -1132,7 +1132,7 @@ def start_new_cycle(force_short: bool = False) -> dict:
     return cycle
 
 
-def close_cycle_and_pay(bot) -> bool:
+async def close_cycle_and_pay(bot) -> bool:
     cycle = get_current_cycle()
     if not cycle:
         return False
@@ -1285,11 +1285,24 @@ def close_cycle_and_pay(bot) -> bool:
             else:
                 m["reason"] = "доля вышла меньше 1 DC"
 
-            # Выплаты вручную (по решению админа): бот только считает и фиксирует.
+            # Автоматическая выдача DC за сезон + фиксация выплаты.
+            credited = False
+            if payout > 0:
+                try:
+                    from modules.dc import add_dc
+                    await add_dc(
+                        m["user_id"],
+                        int(payout),
+                        f"Выплата за сезон: {get_season_title(cycle['number'])} ({c['name']})",
+                    )
+                    credited = True
+                except Exception as e:
+                    logger.warning(f"season payout add_dc failed user={m['user_id']} amount={payout}: {e}")
+
             cur.execute(
                 "INSERT INTO clan_payouts (cycle_id, clan_id, user_id, weight, bonus_mult, final_amount, paid_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()))
+                (cycle_id, c["id"], m["user_id"], m["weight"], m["bonus"], payout, int(time.time()) if credited or payout == 0 else 0)
             )
 
             if m["place"]:
